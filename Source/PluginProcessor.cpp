@@ -142,9 +142,9 @@ void LastBarFXProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     juce::ScopedNoDenormals noDenormals;
     const int n = buffer.getNumSamples();
     const int numIn = getTotalNumInputChannels();
-    for (int ch = numIn; ch < getTotalNumOutputChannels(); ++ch)
-        buffer.clear (ch, 0, n);
-    if (numIn == 0 || ringSize == 0) return;
+    if (numIn == 0 || ringSize == 0 || buffer.getNumChannels() == 0) return;   // nunca callar al host: el audio queda como llego
+    for (int ch = numIn; ch < juce::jmin (getTotalNumOutputChannels(), buffer.getNumChannels()); ++ch)
+        buffer.copyFrom (ch, 0, buffer, 0, 0, n);                                   // salida extra = copia de la voz, no silencio
 
     bool isPlaying = false;
     if (auto* ph = getPlayHead())
@@ -165,11 +165,12 @@ void LastBarFXProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     midi.clear();
 
     // trozos de como mucho maxBlock: el host puede mandar bloques mas grandes de lo anunciado
-    float* chans[2] = { buffer.getWritePointer (0), buffer.getWritePointer (numIn > 1 ? 1 : 0) };
+    const int usable = juce::jmin (numIn, buffer.getNumChannels());
+    float* chans[2] = { buffer.getWritePointer (0), buffer.getWritePointer (usable > 1 ? 1 : 0) };
     for (int off = 0; off < n; off += maxBlock)
     {
         float* io[2] = { chans[0] + off, chans[1] + off };
-        processChunk (io, juce::jmin (2, numIn), juce::jmin (maxBlock, n - off), midi, off);
+        processChunk (io, juce::jmin (2, usable), juce::jmin (maxBlock, n - off), midi, off);
     }
 }
 
@@ -228,6 +229,15 @@ void LastBarFXProcessor::processChunk (float* const* io, int numCh, int n, juce:
     const bool bypass = p ("bypass") > 0.5f;
     wetGain.setTargetValue (bypass ? 0.0f : (smart ? juce::Decibels::decibelsToGain (loudCompDb.load()) : 1.0f));
 
+    // Proteccion: si el efecto produjera valores invalidos (NaN/inf), se descarta y la voz pasa intacta.
+    // (comprobacion por bits: funciona aunque el compilador use matematica rapida)
+    auto bad = [] (float v) { uint32_t u; std::memcpy (&u, &v, 4); return (u & 0x7f800000u) == 0x7f800000u; };
+    {
+        bool broken = false;
+        for (int c = 0; c < 2 && ! broken; ++c) { auto* d = wet.getReadPointer (c); for (int i = 0; i < n; ++i) if (bad (d[i]) || std::abs (d[i]) > 64.0f) { broken = true; break; } }
+        if (broken) { wet.clear(); engine.reset(); limGain = 1.0f; }
+    }
+    if (bad (limGain) || limGain <= 0.0f) limGain = 1.0f;
     const float* wl = wet.getReadPointer (0);
     const float* wr = wet.getReadPointer (1);
     const float ceiling = 0.966f;                                      // -0.3 dBFS
@@ -240,6 +250,7 @@ void LastBarFXProcessor::processChunk (float* const* io, int numCh, int n, juce:
         float l, r;
         if (numCh > 1) { l = io[0][i] + wl[i] * g; r = io[1][i] + wr[i] * g; }
         else           { l = r = io[0][i] + 0.5f * (wl[i] + wr[i]) * g; }
+        if (bad (l) || bad (r)) { l = io[0][i]; r = numCh > 1 ? io[1][i] : l; }   // nunca devolver basura ni silencio
 
         const float pk = juce::jmax (std::abs (l), std::abs (r));
         if (pk > 1.0f) clipped = true;

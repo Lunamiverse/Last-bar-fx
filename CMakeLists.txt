@@ -75,3 +75,12 @@ if (LASTBARFX_TESTS)
     target_link_libraries (LastBarFXTests PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats LastBarFXFonts
         PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endif()
+
+# Host minimo que carga el VST3 compilado (como un DAW) y comprueba que el audio pasa
+if (LASTBARFX_TESTS)
+    juce_add_console_app (LastBarFXHostCheck PRODUCT_NAME "LastBarFXHostCheck")
+    target_sources (LastBarFXHostCheck PRIVATE Tests/host/HostCheck.cpp)
+    target_compile_definitions (LastBarFXHostCheck PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_AU=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries (LastBarFXHostCheck PRIVATE juce::juce_audio_processors juce::juce_audio_formats juce::juce_audio_utils
+        PUBLIC juce::juce_recommended_config_flags)
+endif()
