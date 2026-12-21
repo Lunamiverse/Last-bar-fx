@@ -324,7 +324,15 @@ int main (int argc, char** argv)
             p.applyPreset ("f:Space Out");
             // anunciamos 512 pero mandamos otro tamano (como hacen algunos hosts)
             p.setPlayConfigDetails (2, 2, rate, 512);
-            auto r = run (p, vL->audio, rate, block);
+            // la voz se remuestrea a la frecuencia de la prueba (si no, las pausas cambiarian de duracion)
+            juce::AudioBuffer<float> src (vL->audio.getNumChannels(), (int) (vL->audio.getNumSamples() * rate / 48000.0) + 8);
+            src.clear();
+            for (int ch = 0; ch < src.getNumChannels(); ++ch)
+            {
+                juce::LagrangeInterpolator li;
+                li.process (48000.0 / rate, vL->audio.getReadPointer (ch), src.getWritePointer (ch), src.getNumSamples() - 8);
+            }
+            auto r = run (p, src, rate, block);
             const bool ok = ! r.nan && r.peak <= 1.0f && r.triggers.size() >= 3;
             line ("- " + juce::String (rate / 1000.0, 1) + " kHz, bloque " + juce::String (block) + ": " + juce::String ((int) r.triggers.size()) + " disparos, pico "
                   + juce::String (juce::Decibels::gainToDecibels (r.peak), 1) + " dBFS " + (ok ? "✅" : "❌"));

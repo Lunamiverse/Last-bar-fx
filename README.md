@@ -8,7 +8,7 @@ Formatos: **VST3** (Mac y Windows) y **AU** (Mac). Sin inteligencia artificial, 
 
 ## Qué hace hoy (fase 1)
 
-- **Detección automática del final de frase** por energía de la voz (envolvente con histéresis). Modos: cada frase, cada 2, cada 4, final de verso, o solo MIDI/botón (DISPARAR o una nota MIDI disparan al final de la palabra actual).
+- **Detección automática del final de frase** por energía de la voz, con umbral adaptativo: mide el ruido de fondo de la pista y funciona con ruido de habitación, reverb grabada o voces bajas. Va en la pista del mixer que tiene solo la voz. Modos: cada frase, cada 2, cada 4, final de verso, o solo MIDI/botón (DISPARAR o una nota MIDI disparan al final de la palabra actual).
 - **127 presets de fábrica** organizados en **Genre DNA**: Trap, Melodic Trap, Drill, UK Drill, NY Drill, Hip-Hop, Boom Bap, R&B, Alternative R&B, Soul, Reggaetón, Latin Trap, Dembow, Pop, Hyperpop, Afrobeats, Dancehall, Afrobeat, Experimental y **Detroit FX**.
 - **Navegador**: Todos / My Favorites / Recientes / Mis presets, búsqueda, filtro por posición (First / Middle / Last), por tipo de efecto, por género, y mezcla de 2 géneros sin duplicados.
 - **Presets propios**: guardar, guardar como, renombrar, duplicar, borrar y restaurar.

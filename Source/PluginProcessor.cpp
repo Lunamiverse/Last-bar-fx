@@ -177,7 +177,7 @@ void LastBarFXProcessor::processChunk (float* const* io, int numCh, int n, juce:
 {
     const double sr = getSampleRate();
     const int mode = (int) p ("detect");
-    detector.thresholdDb = -15.0f - p ("sens") * 0.55f;
+    detector.sensitivity = p ("sens");
     detector.phraseGapMs = mode == 3 ? juce::jmax (p ("gap") * 4.0f, 1200.0f) : p ("gap");
 
     auto get = [this] (const char* id) { return p (id); };
