@@ -45,7 +45,7 @@ Cada push a `main` compila el plugin en GitHub Actions. En la pestaña **Actions
 
 ## Compilar tú mismo
 
-Necesitas CMake 3.22+ y un compilador (Xcode en Mac, Visual Studio 2022 en Windows). JUCE 8.0.4 se descarga solo.
+Necesitas CMake 3.22+ y un compilador (Xcode en Mac, Visual Studio en Windows). JUCE 8.0.4 se descarga solo.
 
 ```
 cmake -B build -DCMAKE_BUILD_TYPE=Release

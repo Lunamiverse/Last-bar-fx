@@ -34,7 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure
-        run: cmake -B build -G "Visual Studio 17 2022" -A x64 -DLASTBARFX_TESTS=OFF
+        run: cmake -B build -A x64 -DLASTBARFX_TESTS=OFF
       - name: Build
         run: cmake --build build --config Release --target LastBarFX_VST3
       - uses: actions/upload-artifact@v4
