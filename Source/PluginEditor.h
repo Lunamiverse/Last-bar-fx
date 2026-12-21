@@ -29,8 +29,10 @@ public:
     void paint (juce::Graphics&) override;
     void mouseUp (const juce::MouseEvent&) override;
     void tick();
-    juce::String presetName, tip;
-    juce::Colour accent { juce::Colours::white };
+    juce::String presetName, presetTag, presetDesc, tip;
+    bool modified = false;
+    juce::Colour genreColour { juce::Colours::white };
+    std::function<void()> onNameClick;
 private:
     LastBarFXProcessor& proc;
     static constexpr int hist = 220;
@@ -38,7 +40,7 @@ private:
     std::array<bool, hist> voiced {}, fired {};
     int head = 0, lastTrig = 0, flash = 0;
     float inLv = 0, outLv = 0;
-    juce::Rectangle<float> clipLed;
+    juce::Rectangle<float> clipLed, nameArea;
 };
 
 class IconButton : public juce::Button
@@ -47,6 +49,7 @@ public:
     enum Kind { dice, star, left, right, close, undoI, redoI, power, more, edit, swap };
     IconButton (Kind k) : juce::Button ("icon"), kind (k) {}
     bool on = false;
+    juce::Colour ink { juce::Colours::transparentBlack };   // color fijo (botones sobre la pantalla)
     void paintButton (juce::Graphics&, bool over, bool down) override;
 private:
     Kind kind;
@@ -144,6 +147,7 @@ private:
     void showABMenu();
     void askName (const juce::String& title, const juce::String& initial, std::function<void (juce::String)> done);
     void refreshAll();
+    void openBrowser();
 
     LastBarFXProcessor& proc;
     MinimalLookAndFeel lnf;
@@ -154,7 +158,9 @@ private:
                undoBtn { IconButton::undoI }, redoBtn { IconButton::redoI }, moreBtn { IconButton::more },
                powerBtn { IconButton::power }, abMenu { IconButton::swap };
     juce::TextButton slotA { "A" }, slotB { "B" };
-    juce::Rectangle<int> presetArea;
+    juce::Rectangle<int> presetArea, topBar, screenBezel, logoPlate, grille;
+    int bottomLineY = 0;
+    juce::Image metalImg;
     ActivityDisplay activity;
 
     juce::Slider amount, mix, sens, gap, tail;
