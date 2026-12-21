@@ -2,7 +2,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "PluginProcessor.h"
 
-// Estilo minimalista: fondo oscuro, un solo color de acento (el del genero), lineas finas.
+// Estilo "dark luxury": superficies carbon, acento violeta, tipografia Inter.
 struct MinimalLookAndFeel : public juce::LookAndFeel_V4
 {
     MinimalLookAndFeel();
@@ -17,6 +17,11 @@ struct MinimalLookAndFeel : public juce::LookAndFeel_V4
     void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
     juce::Font getPopupMenuFont() override;
     juce::Label* createSliderTextBox (juce::Slider&) override;
+    juce::Font getLabelFont (juce::Label&) override;
+    juce::Font getAlertWindowMessageFont() override;
+    juce::Font getAlertWindowTitleFont() override;
+    juce::Font getTextButtonFont (juce::TextButton&, int) override;
+    void drawPopupMenuBackground (juce::Graphics&, int w, int h) override;
     void fillTextEditorBackground (juce::Graphics&, int w, int h, juce::TextEditor&) override;
     void drawTextEditorOutline (juce::Graphics&, int w, int h, juce::TextEditor&) override;
 };
@@ -35,10 +40,10 @@ public:
     std::function<void()> onNameClick;
 private:
     LastBarFXProcessor& proc;
-    static constexpr int hist = 220;
-    std::array<float, hist> level {};
+    static constexpr int hist = 300;     // 10 s a 30 fps
+    std::array<float, hist> level {}, outHist {};
     std::array<bool, hist> voiced {}, fired {};
-    int head = 0, lastTrig = 0, flash = 0;
+    int head = 0, lastTrig = 0, flash = 0, age = 1000;
     float inLv = 0, outLv = 0;
     juce::Rectangle<float> clipLed, nameArea;
 };
@@ -131,6 +136,16 @@ private:
 };
 
 //==============================================================================
+// Lienzo a tamano base (1040x680); el editor lo escala para cualquier tamano de ventana.
+struct Canvas : public juce::Component
+{
+    std::function<void (juce::Graphics&)> painter;
+    std::function<void (juce::Point<int>)> onClick;
+    void paint (juce::Graphics& g) override { if (painter) painter (g); }
+    void mouseUp (const juce::MouseEvent& e) override { if (onClick && e.mouseWasClicked()) onClick (e.getPosition()); }
+};
+
+//==============================================================================
 class LastBarFXEditor : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
@@ -139,6 +154,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void mouseUp (const juce::MouseEvent&) override;
+    void uiTickForTests() { timerCallback(); }   // solo para capturas automaticas
 
 private:
     void timerCallback() override;
@@ -148,6 +164,8 @@ private:
     void askName (const juce::String& title, const juce::String& initial, std::function<void (juce::String)> done);
     void refreshAll();
     void openBrowser();
+    void layout();
+    void paintContent (juce::Graphics&);
 
     LastBarFXProcessor& proc;
     MinimalLookAndFeel lnf;
@@ -158,9 +176,10 @@ private:
                undoBtn { IconButton::undoI }, redoBtn { IconButton::redoI }, moreBtn { IconButton::more },
                powerBtn { IconButton::power }, abMenu { IconButton::swap };
     juce::TextButton slotA { "A" }, slotB { "B" };
-    juce::Rectangle<int> presetArea, topBar, screenBezel, logoPlate, grille;
-    int bottomLineY = 0;
-    juce::Image metalImg;
+    Canvas content;
+    juce::Rectangle<int> presetArea, detectGroup, outputGroup;
+    int footerY = 0, lastTrigSeen = 0;
+    float fireFlash = 0.0f;
     ActivityDisplay activity;
 
     juce::Slider amount, mix, sens, gap, tail;

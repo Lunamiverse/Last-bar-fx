@@ -14,7 +14,8 @@ Formatos: **VST3** (Mac y Windows) y **AU** (Mac). Sin inteligencia artificial, 
 - **Presets propios**: guardar, guardar como, renombrar, duplicar, borrar y restaurar.
 - **A/B** con copiar y swap, **Undo/Redo**, **Random Magic** (dado), **Bypass** sin clicks.
 - **Smart Mix**: iguala el volumen de la cola entre presets, compensación de ganancia y protección contra clipping (limitador a -0.3 dBFS). Se puede apagar.
-- Medidores IN/OUT, indicador de clip y vista de la última palabra capturada.
+- Visualizador en tiempo real: la voz, la cola del efecto, el umbral adaptativo y cada final detectado. Medidores IN/OUT, indicador de clip y la última palabra capturada.
+- Ventana escalable del 70 % al 160 %.
 - Latencia **0**: la voz seca pasa intacta y el efecto se suma encima.
 - Motor: pitch tipo cinta o vocal (con formantes independientes), 2 armonías, reverse, stutter de la última sílaba, filtro con barrido, saturación con oversampling 2x, compresor, crush, ring mod, eco modulado con sync al BPM y ping-pong, chorus y una reverb FDN de 8 líneas con freeze.
 
@@ -81,5 +82,7 @@ cmake --build build --target LastBarFXTests
 - **Fase 3**: captura sincronizada con el timeline, Smart Region FX Editor (regiones con su propia cadena, Reverse Reverb antes de la palabra, Flanger, Phaser), Smart Verse FX (primera, media y última frase) y los presets FIRST de Detroit.
 
 ## Licencia
+
+La tipografía es [Inter](https://rsms.me/inter/) (SIL Open Font License, ver `Resources/fonts/Inter-LICENSE.txt`).
 
 Usa [JUCE](https://juce.com), que se licencia bajo AGPLv3 o con licencia comercial de JUCE. Para vender el plugin con código cerrado hace falta una licencia comercial de JUCE.

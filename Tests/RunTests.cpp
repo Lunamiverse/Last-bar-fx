@@ -4,6 +4,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_dsp/juce_dsp.h>
 #include "../Source/PluginProcessor.h"
+#include "../Source/PluginEditor.h"
 
 namespace
 {
@@ -205,6 +206,33 @@ int main (int argc, char** argv)
     auto voices = loadVoices (voicesDir);
     if (voices.empty()) { std::cout << "no hay voces en " << voicesDir.getFullPathName() << "\n"; return 2; }
     const double sr = 48000.0;
+
+    // Captura de la interfaz con audio real pasando (para revisar el visualizador):
+    // LastBarFXTests <voces> <png> --snapshot <voz> <segundos>
+    if (argc >= 6 && juce::String (argv[3]) == "--snapshot")
+    {
+        const Voice* v = &voices[0];
+        for (auto& vv : voices) if (vv.name == argv[4]) v = &vv;
+        const double at = juce::String (argv[5]).getDoubleValue();
+        LastBarFXProcessor p;
+        p.applyPreset ("f:Space Out");
+        std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+        auto* lb = dynamic_cast<LastBarFXEditor*> (ed.get());
+        bool done = false;
+        run (p, v->audio, sr, 400, [&] (int bi, juce::int64 pos)
+        {
+            if (bi % 4 == 0 && lb != nullptr) lb->uiTickForTests();
+            if (! done && pos >= (juce::int64) (at * sr))
+            {
+                done = true;
+                auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 2.0f);
+                juce::FileOutputStream os (out); os.setPosition (0); os.truncate();
+                juce::PNGImageFormat().writeImageToStream (img, os);
+            }
+        });
+        std::cout << (done ? "captura guardada\n" : "no se llego al tiempo pedido\n");
+        return done ? 0 : 1;
+    }
     const auto& factory = getFactoryPresets();
 
     line ("# LAST BAR FX - Reporte de pruebas automaticas");
