@@ -34,7 +34,7 @@ jobs:
           cd out && ditto -c -k --sequesterRsrc . ../LastBarFX-macOS.zip
       - name: Probar el plugin dentro de un host (como FL Studio) y validar el AU
         run: |
-          HC=$(find build -name LastBarFXHostCheck -type f -perm -u+x | head -1)
+          HC="build/LastBarFXHostCheck_artefacts/Release/LastBarFXHostCheck"
           "$HC" "out/Last Bar FX.vst3"
           mkdir -p ~/Library/Audio/Plug-Ins/Components
           cp -R "out/Last Bar FX.component" ~/Library/Audio/Plug-Ins/Components/
