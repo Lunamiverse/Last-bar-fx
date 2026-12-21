@@ -1,0 +1,499 @@
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+#include "TestSignals.h"
+#include <cstring>
+
+//==============================================================================
+float measureTailLoudnessDb (const std::map<juce::String, float>& values, double sr)
+{
+    TailEngine e;
+    e.prepare (sr, 512);
+    auto get = [&values] (const char* id) -> float
+    {
+        if (std::strcmp (id, "amount") == 0) return 0.7f;     // se mide con INTENSIDAD y MIX fijos:
+        if (std::strcmp (id, "mix") == 0)    return 1.0f;     // asi esos knobs siguen funcionando
+        if (std::strcmp (id, "trim") == 0)   return 0.0f;
+        auto it = values.find (id);
+        if (it != values.end()) return it->second;
+        auto* s = findSpec (id);
+        return s != nullptr ? s->def : 0.0f;
+    };
+    const auto s = TailEngine::makeSettings (get, 120.0, sr);
+
+    juce::AudioBuffer<float> word;
+    testsignals::makeSpeechWord (word, sr);
+    const int len = word.getNumSamples();
+    juce::AudioBuffer<float> ring (2, len + 16);
+    ring.clear();
+    for (int c = 0; c < 2; ++c) ring.copyFrom (c, 0, word, c, 0, len);
+    e.trigger (ring, ring.getNumSamples(), 0, len, s);
+
+    // loudness "momentaneo": RMS en ventanas de 400 ms, nos quedamos con el maximo
+    const int block = 512, winBlocks = juce::jmax (1, (int) (0.4 * sr / block));
+    std::vector<double> energies;
+    juce::AudioBuffer<float> io (2, block);
+    const int maxBlocks = (int) (9.0 * sr / block);
+    for (int b = 0; b < maxBlocks && e.isActive(); ++b)
+    {
+        io.clear();
+        e.process (io, block, s);
+        double sum = 0;
+        for (int c = 0; c < 2; ++c) { auto* d = io.getReadPointer (c); for (int i = 0; i < block; ++i) sum += d[i] * d[i]; }
+        energies.push_back (sum * 0.5);
+    }
+    double best = 0, run = 0;
+    for (size_t i = 0; i < energies.size(); ++i)
+    {
+        run += energies[i];
+        if (i >= (size_t) winBlocks) run -= energies[i - (size_t) winBlocks];
+        best = juce::jmax (best, run / (winBlocks * block));
+    }
+    const double ref = testsignals::rms (word);
+    return (float) (10.0 * std::log10 (best + 1e-12) - 20.0 * std::log10 (ref + 1e-12));
+}
+
+//==============================================================================
+juce::AudioProcessorValueTreeState::ParameterLayout LastBarFXProcessor::createLayout()
+{
+    using namespace juce;
+    AudioProcessorValueTreeState::ParameterLayout l;
+    for (auto& s : paramSpecs())
+    {
+        const ParameterID pid { s.id, 1 };
+        const auto name = String::fromUTF8 (s.name);
+        if (s.kind == ParamSpec::Bool)
+            l.add (std::make_unique<AudioParameterBool> (pid, name, s.def > 0.5f));
+        else if (s.kind == ParamSpec::Choice)
+            l.add (std::make_unique<AudioParameterChoice> (pid, name, StringArray::fromTokens (String::fromUTF8 (s.choices), "|", ""), (int) s.def));
+        else
+        {
+            NormalisableRange<float> r (s.lo, s.hi);
+            if (s.centre > 0) r.setSkewForCentre (s.centre);
+            l.add (std::make_unique<AudioParameterFloat> (pid, name, r, s.def));
+        }
+    }
+    return l;
+}
+
+LastBarFXProcessor::LastBarFXProcessor()
+    : AudioProcessor (BusesProperties()
+                        .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
+                        .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      apvts (*this, nullptr, "LastBarFX", createLayout())
+{
+    for (auto& s : paramSpecs())
+        raw.push_back (apvts.getRawParameterValue (s.id));
+
+    applyPreset ("f:" + getFactoryPresets().front().name);
+    undo.clearUndoHistory();
+    stable = takeSnapshot();
+    startTimerHz (5);
+}
+
+LastBarFXProcessor::~LastBarFXProcessor()
+{
+    stopTimer();
+    calibrator.removeAllJobs (true, 3000);
+}
+
+float LastBarFXProcessor::p (const char* id) const
+{
+    const auto& specs = paramSpecs();
+    for (size_t i = 0; i < specs.size(); ++i)
+        if (std::strcmp (specs[i].id, id) == 0)
+            return raw[i]->load();
+    jassertfalse;
+    return 0.0f;
+}
+
+bool LastBarFXProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    const auto out = layouts.getMainOutputChannelSet();
+    if (out != juce::AudioChannelSet::mono() && out != juce::AudioChannelSet::stereo())
+        return false;
+    return layouts.getMainInputChannelSet() == out;
+}
+
+void LastBarFXProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    maxBlock = juce::jmax (64, samplesPerBlock);
+    ringSize = (int) (4.0 * sampleRate);
+    ring.setSize (2, ringSize);
+    ring.clear();
+    wetBuf.setSize (2, maxBlock);
+    now = ringSize;
+    detector.prepare (sampleRate);
+    engine.prepare (sampleRate, maxBlock);
+    wetGain.reset (sampleRate, 0.05);
+    wetGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (loudCompDb.load()));
+    limGain = 1.0f;
+    phraseCounter = 0;
+    setLatencySamples (0);     // la voz seca pasa sin latencia; los efectos solo se suman
+}
+
+//==============================================================================
+void LastBarFXProcessor::processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer& midi)
+{
+    midi.clear();   // el audio pasa tal cual
+}
+
+void LastBarFXProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    juce::ScopedNoDenormals noDenormals;
+    const int n = buffer.getNumSamples();
+    const int numIn = getTotalNumInputChannels();
+    for (int ch = numIn; ch < getTotalNumOutputChannels(); ++ch)
+        buffer.clear (ch, 0, n);
+    if (numIn == 0 || ringSize == 0) return;
+
+    bool isPlaying = false;
+    if (auto* ph = getPlayHead())
+        if (auto pos = ph->getPosition())
+        {
+            if (auto b = pos->getBpm()) bpm = *b;
+            isPlaying = pos->getIsPlaying();
+        }
+    if (isPlaying && ! wasPlaying) phraseCounter = 0;   // "cada N frases" cuenta desde el play
+    wasPlaying = isPlaying;
+
+    // disparo manual: boton (automatizable) o cualquier nota MIDI
+    const bool fire = p ("fire") > 0.5f;
+    if (fire && ! lastFire) detector.armed = true;
+    lastFire = fire;
+    for (const auto m : midi)
+        if (m.getMessage().isNoteOn()) detector.armed = true;
+    midi.clear();
+
+    // trozos de como mucho maxBlock: el host puede mandar bloques mas grandes de lo anunciado
+    float* chans[2] = { buffer.getWritePointer (0), buffer.getWritePointer (numIn > 1 ? 1 : 0) };
+    for (int off = 0; off < n; off += maxBlock)
+    {
+        float* io[2] = { chans[0] + off, chans[1] + off };
+        processChunk (io, juce::jmin (2, numIn), juce::jmin (maxBlock, n - off), midi, off);
+    }
+}
+
+void LastBarFXProcessor::processChunk (float* const* io, int numCh, int n, juce::MidiBuffer&, int)
+{
+    const double sr = getSampleRate();
+    const int mode = (int) p ("detect");
+    detector.thresholdDb = -15.0f - p ("sens") * 0.55f;
+    detector.phraseGapMs = mode == 3 ? juce::jmax (p ("gap") * 4.0f, 1200.0f) : p ("gap");
+
+    auto get = [this] (const char* id) { return p (id); };
+    auto settings = TailEngine::makeSettings (get, bpm, sr);
+    const auto wordMax = (juce::int64) (p ("wordMax") * 0.001 * sr);
+
+    const float* inL = io[0];
+    const float* inR = io[numCh > 1 ? 1 : 0];
+    auto* rl = ring.getWritePointer (0);
+    auto* rr = ring.getWritePointer (1);
+    float inPk = 0;
+
+    for (int i = 0; i < n; ++i, ++now)
+    {
+        const int w = (int) (now % ringSize);
+        rl[w] = inL[i]; rr[w] = inR[i];
+        const float x = juce::jmax (std::abs (inL[i]), std::abs (inR[i]));
+        inPk = juce::jmax (inPk, x);
+
+        PhraseDetector::Event ev;
+        const int type = detector.process (x, now, ev);
+        if (type == 0) continue;
+
+        bool doFire = type == 2;
+        if (type == 1)
+        {
+            ++phraseCounter;
+            const int every = mode == 1 ? 2 : mode == 2 ? 4 : 1;
+            doFire = mode != 4 && (phraseCounter % every) == 0;
+        }
+        if (! doFire) continue;
+
+        const juce::int64 end   = juce::jmin (ev.wordEnd, now);
+        const juce::int64 start = juce::jmax (ev.wordStart, end - wordMax, now - ringSize + 1);
+        engine.trigger (ring, ringSize, start, end, settings);
+        detector.lastFired = ev.wordStart;
+        detector.armed = false;
+        uiTriggerCount.fetch_add (1);
+    }
+
+    // la cola va a su propio buffer; luego se mezcla con el seco
+    juce::AudioBuffer<float> wet (wetBuf.getArrayOfWritePointers(), 2, n);
+    wet.clear();
+    settings.duckNow = p ("duck") > 0.5f && detector.voiced;
+    engine.process (wet, n, settings);
+
+    const bool smart = p ("smart") > 0.5f;
+    const bool bypass = p ("bypass") > 0.5f;
+    wetGain.setTargetValue (bypass ? 0.0f : (smart ? juce::Decibels::decibelsToGain (loudCompDb.load()) : 1.0f));
+
+    const float* wl = wet.getReadPointer (0);
+    const float* wr = wet.getReadPointer (1);
+    const float ceiling = 0.966f;                                      // -0.3 dBFS
+    const float rel = (float) std::exp (-1.0 / (0.12 * sr));
+    float outPk = 0;
+    bool clipped = false;
+    for (int i = 0; i < n; ++i)
+    {
+        const float g = wetGain.getNextValue();
+        float l, r;
+        if (numCh > 1) { l = io[0][i] + wl[i] * g; r = io[1][i] + wr[i] * g; }
+        else           { l = r = io[0][i] + 0.5f * (wl[i] + wr[i]) * g; }
+
+        const float pk = juce::jmax (std::abs (l), std::abs (r));
+        if (pk > 1.0f) clipped = true;
+        if (smart)
+        {
+            // limitador de seguridad: solo actua si la suma se acerca a 0 dBFS
+            if (pk * limGain > ceiling) limGain = ceiling / pk;
+            else limGain += (1.0f - limGain) * (1.0f - rel);
+            l *= limGain; r *= limGain;
+        }
+        io[0][i] = l;
+        if (numCh > 1) io[1][i] = r;
+        outPk = juce::jmax (outPk, std::abs (l), std::abs (r));
+    }
+    if (clipped && ! smart) clipFlag.store (true);
+    if (outPk > 1.0f) clipFlag.store (true);
+
+    inPeak.store (juce::jmax (inPeak.load(), inPk));
+    outPeak.store (juce::jmax (outPeak.load(), outPk));
+    uiEnvDb.store (detector.envDb);
+    uiThresholdDb.store (detector.thresholdDb);
+    uiVoiced.store (detector.voiced);
+    uiArmed.store (detector.armed);
+}
+
+//==============================================================================
+std::map<juce::String, float> LastBarFXProcessor::currentValues() const
+{
+    std::map<juce::String, float> v;
+    const auto& specs = paramSpecs();
+    for (size_t i = 0; i < specs.size(); ++i)
+        if (specs[i].inPreset) v[specs[i].id] = raw[i]->load();
+    return v;
+}
+
+void LastBarFXProcessor::loadValues (const std::map<juce::String, float>& values)
+{
+    for (auto& [id, val] : values)
+        if (auto* prm = apvts.getParameter (id))
+        {
+            const float norm = prm->convertTo0to1 (val);
+            if (std::abs (prm->getValue() - norm) > 1.0e-6f)
+                prm->setValueNotifyingHost (norm);
+        }
+}
+
+void LastBarFXProcessor::applyPreset (const juce::String& key)
+{
+    auto* pr = presets.find (key);
+    if (pr == nullptr) return;
+    loadValues (pr->v);
+    presetKey = key;
+    presets.addRecent (key);
+    commitUndo();
+}
+
+namespace
+{
+    struct SnapshotAction : juce::UndoableAction
+    {
+        SnapshotAction (LastBarFXProcessor& p, LastBarFXProcessor::Snapshot b, LastBarFXProcessor::Snapshot a) : proc (p), before (std::move (b)), after (std::move (a)) {}
+        bool perform() override { proc.restoreSnapshot (after); return true; }
+        bool undo() override    { proc.restoreSnapshot (before); return true; }
+        LastBarFXProcessor& proc;
+        LastBarFXProcessor::Snapshot before, after;
+    };
+}
+
+LastBarFXProcessor::Snapshot LastBarFXProcessor::takeSnapshot() const
+{
+    Snapshot s;
+    const auto& specs = paramSpecs();
+    for (size_t i = 0; i < specs.size(); ++i)
+        if (std::strcmp (specs[i].id, "fire") != 0 && std::strcmp (specs[i].id, "bypass") != 0)
+            s.values[specs[i].id] = raw[i]->load();
+    s.key = presetKey;
+    return s;
+}
+
+void LastBarFXProcessor::restoreSnapshot (const Snapshot& s)
+{
+    loadValues (s.values);
+    presetKey = s.key;
+    stable = s;
+}
+
+void LastBarFXProcessor::commitUndo()
+{
+    auto now = takeSnapshot();
+    if (now == stable) return;
+    undo.beginNewTransaction();
+    undo.perform (new SnapshotAction (*this, stable, now));
+    stable = now;
+}
+
+bool LastBarFXProcessor::isModified() const
+{
+    auto* pr = getCurrentPreset();
+    if (pr == nullptr) return true;
+    for (auto& [id, val] : currentValues())
+        if (auto* prm = apvts.getParameter (id))
+            if (std::abs (prm->convertTo0to1 (val) - prm->convertTo0to1 (pr->get (id.toRawUTF8()))) > 0.002f)
+                return true;
+    return false;
+}
+
+TailPreset LastBarFXProcessor::snapshot (const juce::String& name) const
+{
+    TailPreset t;
+    if (auto* cur = getCurrentPreset()) { t.genres = cur->genres; t.position = cur->position; t.description = cur->description; }
+    t.name = name;
+    t.family = "Mis presets";
+    t.v = currentValues();
+    return t;
+}
+
+//==== A/B ====
+static juce::ValueTree storeSlot (const std::map<juce::String, float>& v, const juce::String& key)
+{
+    juce::ValueTree t ("Slot");
+    t.setProperty ("key", key, nullptr);
+    for (auto& [id, val] : v) t.setProperty (juce::Identifier (id), val, nullptr);
+    return t;
+}
+
+void LastBarFXProcessor::selectSlot (int slot)
+{
+    slot = juce::jlimit (0, 1, slot);
+    if (slot == activeSlot) return;
+    slots[activeSlot] = storeSlot (currentValues(), presetKey);
+    if (! slots[slot].isValid()) slots[slot] = slots[activeSlot].createCopy();
+    activeSlot = slot;
+    std::map<juce::String, float> v;
+    for (auto& [id, val] : currentValues())
+        v[id] = (float) slots[slot].getProperty (juce::Identifier (id), val);
+    loadValues (v);
+    presetKey = slots[slot].getProperty ("key").toString();
+    commitUndo();
+}
+
+void LastBarFXProcessor::copySlot (int from, int to)
+{
+    slots[activeSlot] = storeSlot (currentValues(), presetKey);
+    if (! slots[from].isValid()) slots[from] = slots[activeSlot].createCopy();
+    slots[to] = slots[from].createCopy();
+    if (to == activeSlot)
+    {
+            std::map<juce::String, float> v;
+        for (auto& [id, val] : currentValues()) v[id] = (float) slots[to].getProperty (juce::Identifier (id), val);
+        loadValues (v);
+        presetKey = slots[to].getProperty ("key").toString();
+        commitUndo();
+    }
+}
+
+void LastBarFXProcessor::swapSlots()
+{
+    slots[activeSlot] = storeSlot (currentValues(), presetKey);
+    if (! slots[1 - activeSlot].isValid()) slots[1 - activeSlot] = slots[activeSlot].createCopy();
+    std::swap (slots[0], slots[1]);
+    std::map<juce::String, float> v;
+    for (auto& [id, val] : currentValues()) v[id] = (float) slots[activeSlot].getProperty (juce::Identifier (id), val);
+    loadValues (v);
+    presetKey = slots[activeSlot].getProperty ("key").toString();
+    commitUndo();
+}
+
+juce::String LastBarFXProcessor::slotPresetKey (int slot) const
+{
+    if (slot == activeSlot) return presetKey;
+    return slots[slot].isValid() ? slots[slot].getProperty ("key").toString() : presetKey;
+}
+
+//==== Smart loudness: re-mide en segundo plano cuando cambia el sonido ====
+void LastBarFXProcessor::timerCallback()
+{
+    static constexpr int settleMs = 300;
+    auto cur = currentValues();
+    const auto t = juce::Time::currentTimeMillis();
+    static thread_local std::map<juce::String, float>* dummy = nullptr; juce::ignoreUnused (dummy);
+    if (cur == lastCalibrated) { lastChangeMs = 0; return; }
+    if (lastChangeMs == 0) { lastChangeMs = t; return; }
+    if (t - lastChangeMs < settleMs) return;
+
+    lastCalibrated = cur;
+    lastChangeMs = 0;
+    calibrator.removeAllJobs (false, 0);
+    calibrator.addJob ([this, cur]
+    {
+        const float measured = measureTailLoudnessDb (cur, 48000.0);
+        // objetivo: la cola ~4 dB por debajo de la palabra (presencia sin tapar la voz)
+        loudCompDb.store (juce::jlimit (-18.0f, 12.0f, -4.0f - measured));
+    });
+}
+
+//==============================================================================
+int LastBarFXProcessor::getNumPrograms() { return (int) getFactoryPresets().size(); }
+
+int LastBarFXProcessor::getCurrentProgram()
+{
+    const auto& ps = getFactoryPresets();
+    for (int i = 0; i < (int) ps.size(); ++i)
+        if (presetKey == "f:" + ps[(size_t) i].name) return i;
+    return 0;
+}
+
+void LastBarFXProcessor::setCurrentProgram (int index)
+{
+    const auto& ps = getFactoryPresets();
+    if (juce::isPositiveAndBelow (index, (int) ps.size()))
+        applyPreset ("f:" + ps[(size_t) index].name);
+}
+
+const juce::String LastBarFXProcessor::getProgramName (int index)
+{
+    const auto& ps = getFactoryPresets();
+    return juce::isPositiveAndBelow (index, (int) ps.size()) ? ps[(size_t) index].name : juce::String();
+}
+
+void LastBarFXProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    auto state = apvts.copyState();
+    state.setProperty ("presetKey", presetKey, nullptr);
+    state.setProperty ("activeSlot", activeSlot, nullptr);
+    state.removeChild (state.getChildWithName ("Slots"), nullptr);
+    juce::ValueTree s ("Slots");
+    for (int i = 0; i < 2; ++i)
+        if (slots[i].isValid()) { auto c = slots[i].createCopy(); c.setProperty ("index", i, nullptr); s.appendChild (c, nullptr); }
+    state.appendChild (s, nullptr);
+    if (auto xml = state.createXml())
+        copyXmlToBinary (*xml, destData);
+}
+
+void LastBarFXProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType())) return;
+    auto state = juce::ValueTree::fromXml (*xml);
+    presetKey = state.getProperty ("presetKey", presetKey).toString();
+    activeSlot = juce::jlimit (0, 1, (int) state.getProperty ("activeSlot", 0));
+    slots[0] = slots[1] = {};
+    auto s = state.getChildWithName ("Slots");
+    for (auto c : s)
+    {
+        const int i = juce::jlimit (0, 1, (int) c.getProperty ("index", 0));
+        slots[i] = c.createCopy();
+        slots[i].removeProperty ("index", nullptr);
+    }
+    state.removeChild (s, nullptr);
+    apvts.replaceState (state);
+    undo.clearUndoHistory();
+    stable = takeSnapshot();
+}
+
+juce::AudioProcessorEditor* LastBarFXProcessor::createEditor() { return new LastBarFXEditor (*this); }
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new LastBarFXProcessor(); }

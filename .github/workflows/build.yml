@@ -1,0 +1,68 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    name: macOS (VST3 + AU, universal)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DLASTBARFX_TESTS=OFF
+      - name: Build
+        run: cmake --build build --config Release --target LastBarFX_VST3 LastBarFX_AU -- -quiet
+      - name: Ad-hoc sign
+        run: |
+          mkdir -p out
+          cp -R "build/LastBarFX_artefacts/Release/VST3/Last Bar FX.vst3" out/
+          cp -R "build/LastBarFX_artefacts/Release/AU/Last Bar FX.component" out/
+          codesign --force --deep -s - "out/Last Bar FX.vst3"
+          codesign --force --deep -s - "out/Last Bar FX.component"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LastBarFX-macOS
+          path: out/
+
+  windows:
+    name: Windows (VST3)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64 -DLASTBARFX_TESTS=OFF
+      - name: Build
+        run: cmake --build build --config Release --target LastBarFX_VST3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LastBarFX-Windows
+          path: build/LastBarFX_artefacts/Release/VST3/
+
+  tests:
+    name: Pruebas de audio (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencias
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build espeak-ng sox libasound2-dev libfreetype-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev libxinerama-dev libxrandr-dev libxrender-dev \
+            libgl1-mesa-dev libcurl4-openssl-dev
+      - name: Build
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target LastBarFXTests
+      - name: Voces de prueba
+        run: bash Tests/make_voices.sh voices
+      - name: Pruebas
+        run: ./build/LastBarFXTests_artefacts/Release/LastBarFXTests voices RESULTADOS.md
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Reporte-pruebas
+          path: RESULTADOS.md
