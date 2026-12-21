@@ -26,10 +26,18 @@ Formatos: **VST3** (Mac y Windows) y **AU** (Mac). Sin inteligencia artificial, 
 
 Las pruebas automáticas están en `Tests/` y el último reporte en [docs/RESULTADOS_PRUEBAS.md](docs/RESULTADOS_PRUEBAS.md). Usan voces **sintéticas** (espeak-ng), no grabaciones reales; todavía falta probar con acapellas reales y dentro de FL Studio.
 
-## Descargar
+## Descargar e instalar
 
-- **Mac (VST3 + AU):** [LastBarFX-macOS.zip](https://github.com/Lunamiverse/Last-bar-fx/releases/latest/download/LastBarFX-macOS.zip). Descomprime y haz click derecho > Abrir en `Instalar.command`.
-- **Windows (VST3):** [LastBarFX-Windows.zip](https://github.com/Lunamiverse/Last-bar-fx/releases/latest/download/LastBarFX-Windows.zip)
+- **Mac (VST3 + AU):** [LastBarFX-Mac-Installer.pkg](https://github.com/Lunamiverse/Last-bar-fx/releases/latest/download/LastBarFX-Mac-Installer.pkg)
+- **Windows (VST3):** [LastBarFX-Windows-Installer.exe](https://github.com/Lunamiverse/Last-bar-fx/releases/latest/download/LastBarFX-Windows-Installer.exe)
+
+Abre el instalador y listo: pone el plugin en la carpeta de plugins del sistema. Como no está firmado:
+- En Mac, la primera vez haz click derecho > **Abrir** sobre el .pkg (o Ajustes del Sistema > Privacidad y seguridad > **Abrir igualmente**).
+- En Windows, si sale "Windows protegió su PC", pulsa **Más información > Ejecutar de todas formas**.
+
+Después, en FL Studio: *Options > Manage plugins > Find more plugins*.
+
+Versión manual sin instalador: [Mac .zip](https://github.com/Lunamiverse/Last-bar-fx/releases/latest/download/LastBarFX-macOS.zip) · [Windows .zip](https://github.com/Lunamiverse/Last-bar-fx/releases/latest/download/LastBarFX-Windows.zip)
 
 ## Compilaciones de prueba
 

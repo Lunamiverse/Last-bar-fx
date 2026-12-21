@@ -26,6 +26,12 @@ jobs:
           cp packaging/mac/Instalar.command out/
           chmod +x out/Instalar.command
           cd out && ditto -c -k --sequesterRsrc . ../LastBarFX-macOS.zip
+      - name: Instalador .pkg
+        run: |
+          mkdir -p plugins
+          ditto "out/Last Bar FX.vst3" "plugins/Last Bar FX.vst3"
+          ditto "out/Last Bar FX.component" "plugins/Last Bar FX.component"
+          bash packaging/mac/build_pkg.sh plugins 0.1.${{ github.run_number }}
       - uses: actions/upload-artifact@v6
         with:
           name: LastBarFX-macOS
@@ -33,7 +39,9 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: zip-macos
-          path: LastBarFX-macOS.zip
+          path: |
+            LastBarFX-macOS.zip
+            LastBarFX-Mac-Installer.pkg
 
   windows:
     name: Windows (VST3)
@@ -46,6 +54,15 @@ jobs:
         run: cmake --build build --config Release --target LastBarFX_VST3
       - name: Zip
         run: Compress-Archive -Path "build/LastBarFX_artefacts/Release/VST3/*" -DestinationPath LastBarFX-Windows.zip
+      - name: Instalador .exe
+        env:
+          LBFX_VERSION: 0.1.${{ github.run_number }}
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          & $iscc packaging\windows\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Move-Item dist\LastBarFX-Windows-Installer.exe .
       - uses: actions/upload-artifact@v6
         with:
           name: LastBarFX-Windows
@@ -53,7 +70,9 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: zip-windows
-          path: LastBarFX-Windows.zip
+          path: |
+            LastBarFX-Windows.zip
+            LastBarFX-Windows-Installer.exe
 
   tests:
     name: Pruebas de audio (Linux)
@@ -99,9 +118,12 @@ jobs:
           target_commitish: ${{ github.sha }}
           make_latest: true
           files: |
+            LastBarFX-Mac-Installer.pkg
+            LastBarFX-Windows-Installer.exe
             LastBarFX-macOS.zip
             LastBarFX-Windows.zip
           body: |
-            **Mac:** baja `LastBarFX-macOS.zip`, descomprímelo y haz click derecho > Abrir en `Instalar.command`.
-            **Windows:** baja `LastBarFX-Windows.zip` y copia `Last Bar FX.vst3` a `C:\Program Files\Common Files\VST3\`.
-            Luego en FL Studio: Options > Manage plugins > Find more plugins.
+            **Mac:** baja `LastBarFX-Mac-Installer.pkg` y ábrelo. La primera vez macOS lo bloquea porque no está firmado por Apple: haz click derecho > Abrir (o Ajustes del Sistema > Privacidad y seguridad > Abrir igualmente).
+            **Windows:** baja `LastBarFX-Windows-Installer.exe` y ábrelo. Si sale "Windows protegió su PC", pulsa Más información > Ejecutar de todas formas.
+            El instalador pone el plugin en la carpeta de plugins. Luego en FL Studio: Options > Manage plugins > Find more plugins.
+            Los .zip son la versión manual, sin instalador.
