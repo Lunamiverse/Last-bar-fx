@@ -26,7 +26,12 @@ Formatos: **VST3** (Mac y Windows) y **AU** (Mac). Sin inteligencia artificial, 
 
 Las pruebas automáticas están en `Tests/` y el último reporte en [docs/RESULTADOS_PRUEBAS.md](docs/RESULTADOS_PRUEBAS.md). Usan voces **sintéticas** (espeak-ng), no grabaciones reales; todavía falta probar con acapellas reales y dentro de FL Studio.
 
-## Descargar sin compilar
+## Descargar
+
+- **Mac (VST3 + AU):** [LastBarFX-macOS.zip](https://github.com/Lunamiverse/Last-bar-fx/releases/latest/download/LastBarFX-macOS.zip). Descomprime y haz click derecho > Abrir en `Instalar.command`.
+- **Windows (VST3):** [LastBarFX-Windows.zip](https://github.com/Lunamiverse/Last-bar-fx/releases/latest/download/LastBarFX-Windows.zip)
+
+## Compilaciones de prueba
 
 Cada push a `main` compila el plugin en GitHub Actions. En la pestaña **Actions** → la última ejecución de *Build* → **Artifacts**:
 
