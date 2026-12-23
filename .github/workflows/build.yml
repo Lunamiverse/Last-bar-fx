@@ -8,8 +8,14 @@ on:
 
 jobs:
   macos:
-    name: macOS (VST3 + AU, universal)
-    runs-on: macos-latest
+    # GitHub a veces no tiene Macs libres de un tipo: se pide en varios tipos a la vez
+    # y se publica con el primero que termine bien.
+    name: macOS (VST3 + AU, universal) ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-14, macos-15-intel, macos-26]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
       - name: Configure
@@ -51,11 +57,11 @@ jobs:
           bash packaging/mac/build_pkg.sh plugins 0.1.${{ github.run_number }}
       - uses: actions/upload-artifact@v6
         with:
-          name: LUDDY-macOS
+          name: LUDDY-macOS-${{ matrix.os }}
           path: out/
       - uses: actions/upload-artifact@v6
         with:
-          name: zip-macos
+          name: zip-macos-${{ matrix.os }}
           path: |
             LUDDY-macOS.zip
             LUDDY-Mac-Installer.pkg
@@ -118,7 +124,8 @@ jobs:
 
   release:
     name: Publicar descarga (Release)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # publica si Windows salio bien y al menos un Mac termino (los demas pudieron quedarse sin maquina)
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.windows.result == 'success'
     needs: [macos, windows]
     runs-on: ubuntu-latest
     permissions:
@@ -128,6 +135,8 @@ jobs:
         with:
           pattern: zip-*
           merge-multiple: true
+      - name: Hay instalador de Mac?
+        run: test -f LUDDY-Mac-Installer.pkg && test -f LUDDY-Windows-Installer.exe
       - name: Copias con el nombre viejo (los links que ya compartiste siguen funcionando)
         run: |
           cp LUDDY-Mac-Installer.pkg LastBarFX-Mac-Installer.pkg
