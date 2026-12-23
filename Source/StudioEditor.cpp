@@ -2163,7 +2163,7 @@ void Editor::paintContent (juce::Graphics& g)
     if (hint.isEmpty())
     {
         if (proc.timeline.getMaxPos() <= 0) hint = "Dale play en FL con la voz sonando: LUDDY la escucha y la dibuja.";
-        else hint = "Tu voz. Elige un efecto abajo y dibujalo con el lapiz. Dos dedos arriba/abajo o pellizco = zoom; de lado = moverte. Clic en la regla = PLAY desde ahi.";
+        else hint = "Dibuja el efecto sobre la voz y dale play en FL: ya suena y sale en el export. Dos dedos arriba/abajo = zoom.";
     }
     const double sr = proc.timeline.getSampleRate();
     juce::String right;
