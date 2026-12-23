@@ -120,6 +120,7 @@ public:
     // vista general de la voz para dibujar
     static constexpr int peakShift = 8;                                  // 1 pico cada 256 muestras
     int getNumPeakBlocks() const { return (int) ((maxPos.load() >> peakShift) + 1); }
+    float getSampleAt (juce::int64 i) const { return i >= 0 && i < (juce::int64) data.size() ? data[(size_t) i] / 32767.0f : 0.0f; }
     float getPeak (int block) const { return block >= 0 && block < (int) peaks.size() ? peaks[(size_t) block] / 255.0f : 0.0f; }
     bool isHeard (int block) const { return block >= 0 && block < (int) heard.size() && heard[(size_t) block] != 0; }
     double getSampleRate() const { return sr; }

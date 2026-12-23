@@ -634,6 +634,29 @@ void WaveView::paint (juce::Graphics& g)
             for (int b = b0; b <= b1; ++b) { pk = juce::jmax (pk, tl.getPeak (b)); heard = heard || tl.isHeard (b); }
             if (heard) hs[(size_t) (x - x0)] = juce::jmin (half, juce::jmax (0.8f, pk * pk * half * 1.05f * displayGain));   // pico guardado como sqrt
         }
+        if (spp < 48.0)
+        {   // zoom profundo: se dibuja la onda real muestra por muestra (como FL al acercarse)
+            juce::Path wv;
+            const double s0 = std::floor (v0), s1 = std::ceil (v1);
+            const float amp = half * juce::jmin (displayGain, 6.0f) * 0.9f;
+            bool started = false;
+            for (double sIdx = s0; sIdx <= s1; sIdx += 1.0)
+            {
+                const auto i = (juce::int64) sIdx;
+                const float y = mid - juce::jlimit (-half, half, tl.getSampleAt (i) * amp);
+                const float x = sToX (sIdx);
+                if (! started) { wv.startNewSubPath (x, y); started = true; } else wv.lineTo (x, y);
+            }
+            g.setColour (accent.withAlpha (0.18f)); g.strokePath (wv, juce::PathStrokeType (3.0f));
+            g.setColour (accent);                   g.strokePath (wv, juce::PathStrokeType (1.3f));
+            if (spp < 6.0)
+                for (double sIdx = s0; sIdx <= s1; sIdx += 1.0)
+                {
+                    const float y = mid - juce::jlimit (-half, half, tl.getSampleAt ((juce::int64) sIdx) * amp);
+                    g.fillEllipse (sToX (sIdx) - 1.5f, y - 1.5f, 3.0f, 3.0f);
+                }
+            std::fill (hs.begin(), hs.end(), -2.0f);   // no dibujar las barras de picos encima
+        }
         // halo suave (una pasada, 3 px, muy baja opacidad) y luego el trazo neon
         g.setColour (accent.withAlpha (0.07f));
         for (int x = x0; x < x1; ++x)
@@ -641,6 +664,7 @@ void WaveView::paint (juce::Graphics& g)
         for (int x = x0; x < x1; ++x)
         {
             const float hgt = hs[(size_t) (x - x0)];
+            if (hgt <= -2.0f) continue;
             if (hgt < 0) { if ((x & 3) == 0) { g.setColour (faint.withAlpha (0.5f)); g.fillRect ((float) x, mid, 1.0f, 1.0f); } continue; }
             g.setColour (accent.withAlpha (0.88f));
             g.fillRect ((float) x, mid - hgt, 1.0f, hgt * 2.0f);
@@ -1020,7 +1044,7 @@ void WaveView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheel
 // zoom con pellizco del trackpad (Mac)
 void WaveView::mouseMagnify (const juce::MouseEvent& e, float scale)
 {
-    if (scale > 0) zoomAt (xToS (e.position.x), 1.0 / scale);
+    if (scale > 0) zoomAt (xToS (e.position.x), std::pow (1.0 / scale, 1.6));   // pellizco: zoom donde esta el puntero
 }
 
 // factor < 1 acerca, > 1 aleja. Hasta 50 ms en pantalla para elegir silabas con precision.
@@ -1030,7 +1054,7 @@ void WaveView::zoomAt (double at, double factor)
     const double sr = juce::jmax (1.0, proc.timeline.getSampleRate());
     const double total = juce::jmax ((double) proc.timeline.getMaxPos() * 1.03, 8.0 * sr);
     const double span = v1 - v0;
-    const double ns = juce::jlimit (0.05 * sr, juce::jmax (total, 8.0 * sr), span * factor);
+    const double ns = juce::jlimit (0.004 * sr, juce::jmax (total, 8.0 * sr), span * factor);   // hasta 4 ms: muestra por muestra
     const double rel = juce::jlimit (0.0, 1.0, (at - v0) / span);
     v0 = juce::jmax (0.0, at - rel * ns); v1 = v0 + ns;
     userZoomed = true;
@@ -2122,7 +2146,7 @@ void Editor::paintContent (juce::Graphics& g)
     if (hint.isEmpty())
     {
         if (proc.timeline.getMaxPos() <= 0) hint = "Dale play en FL con la voz sonando: LUDDY la escucha y la dibuja.";
-        else hint = "Tu voz. Elige un efecto abajo y dibujalo con el lapiz. + / - o Ctrl + rueda = zoom. Clic en la regla = PLAY desde ahi.";
+        else hint = "Tu voz. Elige un efecto abajo y dibujalo con el lapiz. Pellizco o + / - = zoom. Clic en la regla = PLAY desde ahi.";
     }
     const double sr = proc.timeline.getSampleRate();
     juce::String right;

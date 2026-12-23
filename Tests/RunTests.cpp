@@ -369,6 +369,7 @@ int main (int argc, char** argv)
         }
         if (le != nullptr) { le->tickForTests(); if (mode == "live") le->setLiveForTests (true); }
         ed->setSize (luddy::Editor::baseW, luddy::Editor::baseH);
+        if (le != nullptr && mode.startsWith ("zoom")) { le->selectZone (0); for (int k = 0; k < mode.substring (4).getIntValue(); ++k) le->zoomStepForTests (1); le->tickForTests(); }
         auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.5f);
         juce::FileOutputStream os (out); os.setPosition (0); os.truncate();
         juce::PNGImageFormat().writeImageToStream (img, os);
