@@ -489,7 +489,9 @@ void Timeline::requestRender (int regionId)
     auto src = std::make_shared<juce::AudioBuffer<float>> (reg->source);
     auto layers = reg->layers;
     const auto regStart = reg->start;
-    const double rate = sr, tempo = bpm;
+    double tempo = bpm;
+    if (tempoFn) { const double tb = tempoFn(); if (tb > 0) tempo = tb; }
+    const double rate = sr;
     auto fn = renderFn; auto a = alive;
     auto latest = lv;
     pool.addJob ([=]

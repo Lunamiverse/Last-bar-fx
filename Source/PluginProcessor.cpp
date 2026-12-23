@@ -90,6 +90,7 @@ LastBarFXProcessor::LastBarFXProcessor()
     undo.clearUndoHistory();
     stable = takeSnapshot();
     timeline.renderFn = &LastBarFXProcessor::renderLayers;
+    timeline.tempoFn = [this] { return effectiveBpm(); };
     startTimerHz (5);
 }
 

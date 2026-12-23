@@ -70,6 +70,9 @@ public:
     RenderFn renderFn;
     std::function<void()> onChange;          // la UI repinta
     double bpm = 120.0;
+    // tempo actual del proyecto (lo da el procesador): cada zona se prepara SIEMPRE con el tempo
+    // de ese momento, sin esperar al siguiente tic del temporizador
+    std::function<double()> tempoFn;
     bool smart = true;
 
     const std::vector<TimelineRegion>& getRegions() const { return regions; }
