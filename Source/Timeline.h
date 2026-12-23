@@ -100,6 +100,7 @@ public:
     void clearCapture();
     juce::int64 getAuditionPos() const;     // -1 si no suena
     bool isRendered (int regionId) const;
+    juce::uint32 captureVersionNow() const { return captureVersion.load(); }
     // Estado de cada zona para la pantalla: preparando, lista o con error (audio que falta o danado)
     enum class ZoneState { loading, ready, error };
     ZoneState zoneState (int regionId) const;

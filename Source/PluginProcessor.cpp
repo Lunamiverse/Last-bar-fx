@@ -157,6 +157,10 @@ void LastBarFXProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     bool isPlaying = false;
     juce::int64 tlPos = -1;
     if (auto* ph = getPlayHead())
+    {
+        hostCanTransport.store (ph->canControlTransport(), std::memory_order_relaxed);
+        if (const int req = hostTransportRequest.exchange (0); req != 0 && ph->canControlTransport())
+            ph->transportPlay (req == 1);
         if (auto pos = ph->getPosition())
         {
             if (auto b = pos->getBpm()) { bpm = *b; hostBpm.store (*b); }
@@ -164,6 +168,7 @@ void LastBarFXProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
             isPlaying = pos->getIsPlaying();
             if (auto t = pos->getTimeInSamples()) tlPos = *t;
         }
+    }
     timeline.uiPlaying.store (isPlaying);
     if (tlPos >= 0) timeline.uiPlayPos.store (tlPos);
     if (isPlaying && ! wasPlaying) phraseCounter = 0;   // "cada N frases" cuenta desde el play

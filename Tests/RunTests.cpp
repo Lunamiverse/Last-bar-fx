@@ -8,6 +8,7 @@
 #include "../Source/FxRender.h"
 #include "../Source/StudioEditor.h"
 #include "../Source/Logo.h"
+#include "BinaryData.h"
 
 namespace
 {
@@ -249,56 +250,64 @@ FxLayer card (const char* id, float a, float mix) { FxLayer l; l.presetKey = juc
 
 int main (int argc, char** argv)
 {
-    // LastBarFXTests --logos <png>: hoja de los 6 emblemas con evaluacion
+    // LastBarFXTests --logos <png>: los 6 simbolos minimos, planos primero
     if (argc >= 3 && juce::String (argv[1]) == "--logos")
     {
         juce::ScopedJuceInitialiser_GUI gui;
-        const int W = 1500, cw = 470, chH = 430, H = 110 + 2 * chH + 20;
+        auto semi = juce::Typeface::createSystemTypefaceFor (BinaryData::InterSemiBold_ttf, BinaryData::InterSemiBold_ttfSize);
+        auto reg  = juce::Typeface::createSystemTypefaceFor (BinaryData::InterRegular_ttf, BinaryData::InterRegular_ttfSize);
+        auto font = [&] (bool b, float h, float k) { return juce::Font (juce::FontOptions (b ? semi : reg).withHeight (h)).withExtraKerningFactor (k); };
+        const int W = 1600, rowH = 196, H = 96 + rowH * 6 + 10;
         juce::Image img (juce::Image::ARGB, W, H, true);
         juce::Graphics g (img);
-        const juce::Colour bg (0xff080a09), card (0xff111713), white (0xfff1f5f1), dim (0xff858d87), line (0xff1f2721), neon (0xff39ff14);
+        const juce::Colour bg (0xff080a09), white (0xfff1f5f1), dim (0xff858d87), line (0xff1f2721), neon (0xff39ff14), paper (0xffeef0ee), ink (0xff0b0d0c);
         g.fillAll (bg);
-        g.setColour (white); g.setFont (juce::FontOptions (22.0f, juce::Font::bold));
-        g.drawText ("LUDDY  /  6 emblemas abstractos", 40, 24, 900, 30, juce::Justification::centredLeft);
-        g.setColour (dim); g.setFont (juce::FontOptions (13.0f));
-        g.drawText ("cada uno: neon sobre negro (grande)  |  cromo  |  monocromo  |  32 px y 16 px    evaluacion 1-5: originalidad / memoria / lujo / escala / audio", 40, 56, 1400, 20, juce::Justification::centredLeft);
-        const int scores[6][5] = { { 5, 5, 5, 5, 4 }, { 4, 3, 4, 4, 3 }, { 3, 3, 3, 4, 4 }, { 2, 3, 3, 2, 3 }, { 3, 4, 4, 5, 5 }, { 4, 3, 4, 3, 3 } };
+        g.setColour (white); g.setFont (font (true, 18, 0.04f));
+        g.drawText ("LUDDY  /  6 simbolos minimos", 40, 22, 900, 26, juce::Justification::centredLeft);
+        g.setColour (dim); g.setFont (font (false, 11.5f, 0.06f));
+        g.drawText ("PLANO SIN EFECTOS   |   MONOCROMO   |   NEON COMO LUZ   |   32 PX   |   16 PX   |   CON NOMBRE", 40, 52, 1200, 16, juce::Justification::centredLeft);
         for (int c = 0; c < 6; ++c)
         {
-            const float x = 30.0f + (c % 3) * (cw + 15), y = 100.0f + (c / 3) * chH;
-            auto cr = juce::Rectangle<float> (x, y, (float) cw, chH - 15.0f);
-            const bool best = c == luddy::logo::brand;
-            g.setColour (card); g.fillRoundedRectangle (cr, 4);
-            g.setColour (best ? neon : line); g.drawRoundedRectangle (cr, 4, best ? 1.5f : 1.0f);
-            g.setColour (best ? neon : white); g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
-            g.drawText (juce::String (c + 1) + "  " + luddy::logo::conceptName (c) + (best ? "   <- el mas fuerte (refinado)" : ""), (int) x + 18, (int) y + 14, cw - 30, 18, juce::Justification::centredLeft);
-            g.setColour (dim); g.setFont (juce::FontOptions (11.5f));
-            g.drawFittedText (luddy::logo::conceptIdea (c), (int) x + 18, (int) y + 34, cw - 36, 30, juce::Justification::topLeft, 2);
-            auto big = juce::Rectangle<float> (x + 18, y + 72, 220, 220);
-            g.setColour (bg); g.fillRect (big); g.setColour (line); g.drawRect (big, 1.0f);
-            luddy::logo::drawMark (g, c, big.reduced (30), 0, bg);
-            auto ch = juce::Rectangle<float> (x + 250, y + 72, 105, 105);
-            g.setColour (bg); g.fillRect (ch); luddy::logo::drawMark (g, c, ch.reduced (14), 2, bg);
-            auto mo = juce::Rectangle<float> (x + 250, y + 187, 105, 105);
-            g.setColour (juce::Colour (0xff161616)); g.fillRect (mo); luddy::logo::drawMark (g, c, mo.reduced (14), 1, juce::Colour (0xff161616));
-            auto s32 = juce::Rectangle<float> (x + 372, y + 90, 32, 32);
-            g.setColour (juce::Colour (0xff0b0e0c)); g.fillRoundedRectangle (s32.expanded (8), 8);
-            luddy::logo::drawMark (g, c, s32, 0, juce::Colour (0xff0b0e0c));
-            auto s16 = juce::Rectangle<float> (x + 380, y + 150, 16, 16);
-            g.setColour (juce::Colour (0xff0b0e0c)); g.fillRoundedRectangle (s16.expanded (5), 5);
-            luddy::logo::drawMark (g, c, s16, 0, juce::Colour (0xff0b0e0c));
-            const char* crit[] = { "ORIGINAL", "MEMORIA", "LUJO", "ESCALA", "AUDIO" };
-            int total = 0;
-            for (int k = 0; k < 5; ++k)
-            {
-                total += scores[c][k];
-                const float yy = y + 306 + k * 17.0f;
-                g.setColour (dim); g.setFont (juce::FontOptions (10.5f));
-                g.drawText (crit[k], (int) x + 18, (int) yy, 80, 14, juce::Justification::centredLeft);
-                for (int d = 0; d < 5; ++d) { g.setColour (d < scores[c][k] ? (best ? neon : white.withAlpha (0.8f)) : line); g.fillRect (x + 100 + d * 16.0f, yy + 4, 12.0f, 6.0f); }
-            }
-            g.setColour (best ? neon : white); g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-            g.drawText (juce::String (total) + " / 25", (int) x + 200, (int) y + 306, 80, 16, juce::Justification::centredLeft);
+            const float y = 84.0f + c * rowH;
+            g.setColour (line); g.drawHorizontalLine ((int) y, 40, (float) W - 40);
+            g.setColour (white); g.setFont (font (true, 12, 0.14f));
+            g.drawText (juce::String (c + 1).paddedLeft ('0', 2) + "  " + luddy::logo::conceptName (c), 40, (int) y + 16, 260, 16, juce::Justification::centredLeft);
+            g.setColour (dim); g.setFont (font (false, 11, 0.0f));
+            g.drawFittedText (luddy::logo::conceptIdea (c), 40, (int) y + 38, 250, 60, juce::Justification::topLeft, 4);
+            // 1) plano, sin efectos (todo blanco)
+            auto t1 = juce::Rectangle<float> (320, y + 16, 164, 164);
+            luddy::logo::drawMark (g, c, t1.reduced (26), 1, bg);
+            // 2) monocromo negro sobre papel
+            auto t2 = juce::Rectangle<float> (500, y + 16, 164, 164);
+            g.setColour (paper); g.fillRect (t2);
+            { auto m = luddy::logo::markFor (c); const float sz = t2.reduced (26).getWidth();
+              auto T = juce::AffineTransform::scale (sz / 100).translated (t2.getX() + 26, t2.getY() + 26);
+              g.setColour (ink); g.fillPath (m.main, T); g.setColour (paper); g.fillPath (m.cut, T); g.setColour (ink); g.fillPath (m.accent, T); }
+            // 3) neon como luz: el detalle emite, con un halo minimo
+            auto t3 = juce::Rectangle<float> (680, y + 16, 164, 164);
+            { auto m = luddy::logo::markFor (c); const float sz = t3.reduced (26).getWidth();
+              auto T = juce::AffineTransform::scale (sz / 100).translated (t3.getX() + 26, t3.getY() + 26);
+              auto acc = m.accent; acc.applyTransform (T);
+              juce::DropShadow (neon.withAlpha (0.35f), 14, {}).drawForPath (g, acc);
+              g.setColour (white.withAlpha (0.92f)); g.fillPath (m.main, T);
+              g.setColour (neon); g.fillPath (acc); }
+            // 4) 32 px y 5) 16 px (tamano real, en un recuadro de icono)
+            auto i32 = juce::Rectangle<float> (880, y + 66, 32, 32);
+            g.setColour (juce::Colour (0xff0e110f)); g.fillRoundedRectangle (i32.expanded (10), 9);
+            luddy::logo::drawMark (g, c, i32, 0, juce::Colour (0xff0e110f));
+            auto i16 = juce::Rectangle<float> (950, y + 74, 16, 16);
+            g.setColour (juce::Colour (0xff0e110f)); g.fillRoundedRectangle (i16.expanded (6), 5);
+            luddy::logo::drawMark (g, c, i16, 0, juce::Colour (0xff0e110f));
+            // 6) con nombre: simbolo + LUDDY en Inter con espaciado amplio
+            const float lx = 1020, ly = y + 70;
+            luddy::logo::drawMark (g, c, { lx, ly, 40, 40 }, 0, bg);
+            g.setColour (white); g.setFont (font (true, 26, 0.32f));
+            g.drawText ("LUDDY", (int) lx + 58, (int) ly + 4, 240, 32, juce::Justification::centredLeft);
+            g.setColour (dim); g.setFont (font (false, 9.5f, 0.42f));
+            g.drawText ("VOCAL SIGNAL SYSTEM", (int) lx + 60, (int) ly + 36, 240, 12, juce::Justification::centredLeft);
+            luddy::logo::drawMark (g, c, { lx + 360, ly + 6, 28, 28 }, 1, bg);
+            g.setColour (white); g.setFont (font (true, 15, 0.32f));
+            g.drawText ("LUDDY", (int) lx + 400, (int) ly + 9, 160, 22, juce::Justification::centredLeft);
         }
         juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2]));
         out.deleteFile();
@@ -335,6 +344,7 @@ int main (int argc, char** argv)
         MockHead head;
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
         auto* le = dynamic_cast<luddy::Editor*> (ed.get());
+        if (le != nullptr && std::getenv ("LUDDY_STYLE") != nullptr) le->setStyleForTests (juce::String (std::getenv ("LUDDY_STYLE")).getIntValue());
         if (le != nullptr) { if (mode.startsWith ("intro")) le->showIntroAtForTests (mode.fromFirstOccurrenceOf ("intro", false, false).getDoubleValue()); else le->skipIntroForTests(); }
         if (mode != "vacio")
         {
@@ -844,7 +854,7 @@ int main (int argc, char** argv)
         waitRendered (p);
 
         // --- la ventana: cambiar pestanas, herramientas, deshacer/rehacer, cerrar y abrir ---
-        bool keepTabs = true, keepUndo = true, keepReopen = true, keepLong = true;
+        bool keepTabs = true, keepUndo = true, keepReopen = true, keepLong = true, zoomOk = false;
         {
             std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
             auto* le = dynamic_cast<luddy::Editor*> (ed.get());
@@ -877,6 +887,13 @@ int main (int argc, char** argv)
             }
             head.playing = false;
             keepLong = le->getSelectedForTests() == zB;
+            // zoom: acercar hasta 50 ms y que la vista NO se deshaga sola con los refrescos
+            for (int k = 0; k < 12; ++k) le->zoomStepForTests (1);
+            const double spanIn = le->viewSpanForTests();
+            for (int k = 0; k < 60; ++k) le->tickForTests();
+            zoomOk = spanIn <= 0.051 * sr && std::abs (le->viewSpanForTests() - spanIn) < 1.0;
+            for (int k = 0; k < 3; ++k) le->zoomStepForTests (-1);
+            zoomOk = zoomOk && le->viewSpanForTests() > spanIn * 7.9;
         }
         {
             std::unique_ptr<juce::AudioProcessorEditor> ed2 (p.createEditor());   // FL cierra y abre la ventana
@@ -892,6 +909,8 @@ int main (int argc, char** argv)
         check (keepUndo, "seleccion con deshacer/rehacer");
         check (keepReopen, "seleccion al reabrir la ventana");
         check (keepLong, "seleccion en sesion larga");
+        line ("- Zoom con + / -: acerca hasta 50 ms y la vista no se deshaga sola: " + juce::String (zoomOk ? "✅" : "❌"));
+        check (zoomOk, "zoom de la onda");
 
         // --- cambios rapidos: el ultimo SIEMPRE gana, aunque haya trabajos a medias ---
         for (int i = 0; i < 60; ++i)

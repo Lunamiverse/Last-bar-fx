@@ -133,162 +133,101 @@ namespace luddy::logo
     inline constexpr int numConcepts = 6;
     inline const char* conceptName (int c)
     {
-        static const char* n[] = { "ORBIT SHEAR", "PHASE STEP", "MOMENTUM", "GYRO", "SIGNAL SPLIT", "MONOLITH" };
+        static const char* n[] = { "LAST BAR", "SELECT", "TAIL", "ORBIT GAP", "ECHO", "PULSE L" };
         return n[juce::jlimit (0, numConcepts - 1, c)];
     }
     inline const char* conceptIdea (int c)
     {
         static const char* n[] = {
-            "Una orbita cortada en diagonal: las dos mitades se deslizan (impulso). Nucleo neon.",
-            "Dos medios discos escalonados giran sobre un eje neon: equilibrio y rotacion.",
-            "Tres barras de velocidad mordidas por una curva celeste; la orbita queda en neon.",
-            "Dos anillos orbitales cruzados que flotan; uno de metal, uno de luz.",
-            "Un disco partido por una onda: el corte ES la senal, y se desplaza.",
-            "Un bloque esculpido con un vacio orbital y tres ranuras de frecuencia." };
+            "Tres compases y el ultimo se vuelve un punto de luz: LUDDY trabaja el final de la frase.",
+            "Dos esquinas de seleccion y el bloque elegido: marcas una parte y se queda.",
+            "Una senal que termina en curva y se apaga en tres puntos: la cola de la ultima palabra.",
+            "Una orbita abierta; el punto de luz cierra el hueco. Movimiento sin dibujar nada literal.",
+            "Una linea y sus dos repeticiones, cada vez mas cortas: el eco, en sintaxis de codigo.",
+            "Una sola linea forma la L y, al final, un unico pico de senal." };
         return n[juce::jlimit (0, numConcepts - 1, c)];
     }
 
-    inline juce::Path halfRing (float cx, float cy, float ro, float ri, float a0)
+    // Trazo comun para toda la familia: grosor fijo 7/100, puntas rectas, uniones en inglete
+    inline void strokeInto (juce::Path& dst, const juce::Path& src, float w = 7.0f, bool round = false)
     {
-        const float pi = juce::MathConstants<float>::pi;
-        juce::Path p;
-        p.addCentredArc (cx, cy, ro, ro, 0, a0, a0 + pi, true);
-        p.addCentredArc (cx, cy, ri, ri, 0, a0 + pi, a0, false);
-        p.closeSubPath();
-        return p;
+        juce::Path o;
+        juce::PathStrokeType (w, juce::PathStrokeType::mitered, round ? juce::PathStrokeType::rounded : juce::PathStrokeType::butt).createStrokedPath (o, src);
+        dst.addPath (o);
     }
 
-    // 1) ORBIT SHEAR
-    inline Mark orbitShear()
+    inline Mark lastBar()
     {
-        Mark m;
-        const float ang = -0.62f;                                   // angulo del corte
-        const juce::Point<float> along (std::cos (ang), std::sin (ang)), perp (-std::sin (ang), std::cos (ang));
-        const float a0 = juce::MathConstants<float>::halfPi + ang;  // el corte coincide con el diametro
-        // version refinada: aro mas grueso, deslizamiento de 7 y aire de 3 (se lee a 16 px)
-        auto h1 = halfRing (50, 50, 40, 20.5f, a0);
-        auto h2 = halfRing (50, 50, 40, 20.5f, a0 + juce::MathConstants<float>::pi);
-        h1.applyTransform (juce::AffineTransform::translation (perp.x * 3.5f + along.x * 7, perp.y * 3.5f + along.y * 7));
-        h2.applyTransform (juce::AffineTransform::translation (perp.x * -3.5f - along.x * 7, perp.y * -3.5f - along.y * 7));
-        m.main.addPath (h1); m.main.addPath (h2);
-        m.accent.addEllipse (50 - 6.5f, 50 - 6.5f, 13, 13);           // nucleo: la unica luz
+        Mark m; juce::Path l;
+        for (float x : { 18.0f, 34.0f, 50.0f }) { l.startNewSubPath (x, 22); l.lineTo (x, 78); }
+        strokeInto (m.main, l);
+        m.accent.addEllipse (73 - 10, 50 - 10, 20, 20);
         return m;
     }
-
-    // 2) PHASE STEP
-    inline Mark phaseStep()
+    inline Mark select()
     {
-        Mark m;
-        const float pi = juce::MathConstants<float>::pi;
-        juce::Path l; l.addPieSegment (16, 14, 60, 60, pi, 2 * pi, 0);      // medio disco izquierdo (alto)
-        juce::Path r; r.addPieSegment (24, 26, 60, 60, 0, pi, 0);           // medio disco derecho (bajo)
-        l.applyTransform (juce::AffineTransform::translation (-4, 0));
-        r.applyTransform (juce::AffineTransform::translation (4, 0));
-        m.main.addPath (l); m.main.addPath (r);
-        m.accent.addRoundedRectangle (48.6f, 8, 2.8f, 84, 1.4f);            // eje de giro
+        Mark m; juce::Path l;
+        l.startNewSubPath (16, 44); l.lineTo (16, 16); l.lineTo (44, 16);
+        l.startNewSubPath (84, 56); l.lineTo (84, 84); l.lineTo (56, 84);
+        juce::Path o;
+        juce::PathStrokeType (7.0f, juce::PathStrokeType::mitered, juce::PathStrokeType::square).createStrokedPath (o, l);
+        m.main = o;
+        m.accent.addRectangle (41, 41, 18, 18);
         return m;
     }
-
-    // 3) MOMENTUM
-    inline Mark momentum()
+    inline Mark tail()
+    {
+        Mark m; juce::Path l;
+        l.startNewSubPath (10, 30); l.lineTo (52, 30);
+        l.addCentredArc (52, 52, 22, 22, 0, 0.0f, juce::MathConstants<float>::halfPi, false);
+        strokeInto (m.main, l);
+        const float r[] = { 4.0f, 3.2f, 2.4f };
+        for (int k = 0; k < 3; ++k) m.accent.addEllipse (74 - r[k], 66 + k * 11.0f - r[k], r[k] * 2, r[k] * 2);
+        return m;
+    }
+    inline Mark orbitGap()
+    {
+        Mark m; juce::Path l;
+        const float gap = 0.62f, at = 0.78f;          // hueco centrado arriba a la derecha
+        l.addCentredArc (50, 50, 32, 32, 0, at + gap * 0.5f, at - gap * 0.5f + juce::MathConstants<float>::twoPi, true);
+        strokeInto (m.main, l);
+        m.accent.addEllipse (50 + 32 * std::sin (at) - 7, 50 - 32 * std::cos (at) - 7, 14, 14);
+        return m;
+    }
+    inline Mark echo()
     {
         Mark m;
-        const float cx = 112, cy = 50, R = 40;
-        auto edge = [&] (float y) { return cx - std::sqrt (R * R - (y - cy) * (y - cy)); };
-        const float ys[] = { 24, 43, 62 }, hgt = 13, lefts[] = { 8, 18, 28 };
+        const float dx = 0.5f, dy = -0.866f;          // 60 grados
+        const float lens[] = { 64, 46, 28 }, xs[] = { 18, 42, 66 };
         for (int k = 0; k < 3; ++k)
         {
-            const float y0 = ys[k], y1 = y0 + hgt;
-            juce::Path b;
-            b.startNewSubPath (lefts[k] + 6, y0);
-            for (float y = y0; y <= y1 + 0.01f; y += 1.0f) b.lineTo (edge (y), y);
-            b.lineTo (lefts[k], y1);
-            b.closeSubPath();
-            m.main.addPath (b);
+            juce::Path l; l.startNewSubPath (xs[k], 84); l.lineTo (xs[k] + dx * lens[k], 84 + dy * lens[k]);
+            strokeInto (k == 2 ? m.accent : m.main, l);
         }
-        juce::Path orbit;
-        const float Ra = R + 5, ya = std::asin (30.0f / Ra);
-        orbit.addCentredArc (cx, cy, Ra, Ra, 0, -juce::MathConstants<float>::halfPi - ya, -juce::MathConstants<float>::halfPi + ya, true);
-        juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded).createStrokedPath (m.accent, orbit);
+        return m;
+    }
+    inline Mark pulseL()
+    {
+        Mark m; juce::Path l;
+        l.startNewSubPath (22, 12); l.lineTo (22, 80); l.lineTo (48, 80); l.lineTo (56, 50); l.lineTo (64, 80); l.lineTo (80, 80);
+        strokeInto (m.main, l);
+        m.accent.addEllipse (88 - 4.5f, 80 - 4.5f, 9, 9);
         return m;
     }
 
-    // 4) GYRO
-    inline Mark gyro()
-    {
-        Mark m;
-        juce::Path a, b;
-        a.addEllipse (8, 34, 84, 32); a.applyTransform (juce::AffineTransform::rotation (0.5f, 50, 50));
-        b.addEllipse (8, 34, 84, 32); b.applyTransform (juce::AffineTransform::rotation (-0.5f, 50, 50));
-        juce::PathStrokeType (7.0f).createStrokedPath (m.main, a);
-        m.main.addEllipse (50 - 7, 50 - 7, 14, 14);
-        juce::PathStrokeType (13.0f).createStrokedPath (m.cut, b);          // aire alrededor del anillo de luz
-        juce::PathStrokeType (3.0f).createStrokedPath (m.accent, b);
-        // el aire no debe comerse el nucleo
-        juce::Path core; core.addEllipse (50 - 7, 50 - 7, 14, 14);
-        m.accent.addPath (core);
-        return m;
-    }
-
-    // 5) SIGNAL SPLIT
-    inline juce::Path signalWave()
-    {
-        juce::Path w;
-        for (int i = 0; i <= 84; ++i)
-        {
-            const float x = 8.0f + i, u = (float) i / 84.0f;
-            const float y = 50.0f + 9.0f * std::sin (u * juce::MathConstants<float>::twoPi * 1.5f) * std::sin (u * juce::MathConstants<float>::pi);
-            if (i == 0) w.startNewSubPath (x, y); else w.lineTo (x, y);
-        }
-        return w;
-    }
-    inline Mark signalSplit()
-    {
-        Mark m;
-        juce::Path top, bot;
-        top.addEllipse (12, 12, 76, 76);
-        bot.addEllipse (12, 12, 76, 76);
-        m.main.addEllipse (12, 12, 76, 76);
-        auto w = signalWave();
-        juce::PathStrokeType (8.0f, juce::PathStrokeType::curved, juce::PathStrokeType::butt).createStrokedPath (m.cut, w);
-        juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded).createStrokedPath (m.accent, w);
-        return m;
-    }
-
-    // 6) MONOLITH
-    inline Mark monolith()
-    {
-        Mark m;
-        juce::Path body;
-        body.addRoundedRectangle (26, 8, 48, 84, 24, 24, true, true, false, false);   // cupula arriba, base recta
-        // base biselada en diagonal (inclinacion = movimiento)
-        juce::Path slant; slant.startNewSubPath (26, 92); slant.lineTo (74, 92); slant.lineTo (74, 84); slant.closeSubPath();
-        m.main = body;
-        m.cut = slant;
-        m.cut.addEllipse (50 - 13, 32 - 13, 26, 26);                       // vacio orbital
-        for (int k = 0; k < 3; ++k)
-        {
-            const float w = 30.0f - k * 9.0f;
-            m.cut.addRectangle (50 - w * 0.5f, 56 + k * 8.0f, w, 3.0f);    // ranuras de frecuencia
-        }
-        juce::Path rim; rim.addCentredArc (50, 32, 13, 13, 0, 0.6f, 2.6f, true);
-        juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded).createStrokedPath (m.accent, rim);
-        return m;
-    }
-
-    // Emblema activo de la marca (el elegido despues de evaluar los 6)
+    // Emblema activo de la marca
     inline constexpr int brand = 0;
 
     inline Mark markFor (int concept)
     {
         switch (concept)
         {
-            case 0: return orbitShear();
-            case 1: return phaseStep();
-            case 2: return momentum();
-            case 3: return gyro();
-            case 4: return signalSplit();
-            default: return monolith();
+            case 0: return lastBar();
+            case 1: return select();
+            case 2: return tail();
+            case 3: return orbitGap();
+            case 4: return echo();
+            default: return pulseL();
         }
     }
 

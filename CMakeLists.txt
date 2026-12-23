@@ -43,7 +43,9 @@ juce_add_plugin(LastBarFX
 juce_add_binary_data(LastBarFXFonts SOURCES
     Resources/fonts/Inter-Regular.ttf
     Resources/fonts/Inter-Medium.ttf
-    Resources/fonts/Inter-SemiBold.ttf)
+    Resources/fonts/Inter-SemiBold.ttf
+    Resources/fonts/JetBrainsMono-Regular.ttf
+    Resources/fonts/JetBrainsMono-Medium.ttf)
 
 target_sources(LastBarFX PRIVATE
     Source/PluginProcessor.cpp

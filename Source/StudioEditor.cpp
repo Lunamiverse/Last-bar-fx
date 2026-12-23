@@ -10,7 +10,8 @@ namespace
     // Paleta: negro mate + verde neon (el neon solo donde hay accion)
     const juce::Colour bg0 (0xff080a09), bg1 (0xff0b0e0c), panel (0xff111713), panel2 (0xff141b16),
                        line (0xff1f2721), lineHi (0xff2e3a31), accent (0xff39ff14), accent2 (0xffb6ff00),
-                       text (0xfff1f5f1), dim (0xff858d87), faint (0xff4a524c), ink (0xff050605);
+                       text (0xfff1f5f1), dim (0xff858d87), faint (0xff626b65), ink (0xff050605);
+
 
     juce::Typeface::Ptr inter (int weight)
     {
@@ -20,8 +21,23 @@ namespace
             juce::Typeface::createSystemTypefaceFor (BinaryData::InterSemiBold_ttf, BinaryData::InterSemiBold_ttfSize) };
         return f[juce::jlimit (0, 2, weight)];
     }
+    juce::Typeface::Ptr mono (int weight)
+    {
+        static juce::Typeface::Ptr f[2] = {
+            juce::Typeface::createSystemTypefaceFor (BinaryData::JetBrainsMonoRegular_ttf, BinaryData::JetBrainsMonoRegular_ttfSize),
+            juce::Typeface::createSystemTypefaceFor (BinaryData::JetBrainsMonoMedium_ttf,  BinaryData::JetBrainsMonoMedium_ttfSize) };
+        return f[weight > 0 ? 1 : 0];
+    }
+    // Fuente de mono: rotulos tecnicos (estilos TERMINAL y SIGNAL LAB)
+    juce::Font M (float h, int weight = 0, float kern = 0.0f)
+    {
+        return juce::Font (juce::FontOptions (mono (weight)).withHeight (h)).withExtraKerningFactor (kern);
+    }
+    // Texto: en TERMINAL / SIGNAL LAB la microtipografia (<= 13 px) es monoespaciada
     juce::Font F (float h, int weight = 0, float kern = 0.0f)
     {
+        h = juce::jmax (h, 9.5f);                         // nada por debajo de 9.5 px: se tiene que leer
+        if (style != Style::anodized && h <= 13.0f) return M (h * 0.94f, weight >= 2 ? 1 : 0, kern * 0.25f);
         return juce::Font (juce::FontOptions (inter (weight)).withHeight (h)).withExtraKerningFactor (kern);
     }
 
@@ -90,6 +106,12 @@ namespace
     // Pozo empotrado: la superficie baja, sombra interior arriba, labio de luz abajo, oclusion en el borde
     void recess (juce::Graphics& g, juce::Rectangle<float> r, float radius, juce::Colour fill)
     {
+        if (style == Style::terminal)
+        {   // TERMINAL: sin volumen, solo el negro y una linea fina
+            g.setColour (ink.withAlpha (0.6f)); g.fillRect (r);
+            g.setColour (line); g.drawRect (r, 1.0f);
+            return;
+        }
         // labio exterior: el borde de la placa atrapa la luz abajo y se oscurece arriba
         g.setColour (juce::Colours::white.withAlpha (0.07f));
         g.drawRoundedRectangle (r.expanded (1.0f).translated (0, 1.0f), radius + 1, 1.0f);
@@ -259,6 +281,13 @@ void Look::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce:
         if (on) { g.setColour (col); g.fillRect (r.getX(), r.getY(), r.getWidth(), 2.0f); }
         return;
     }
+    if (luddy::style == Style::terminal && (style == "primary" || (style == "toggle" && on)))
+    {
+        g.setColour (over ? panel : bg0); g.fillRect (r);
+        g.setColour (line.brighter (0.15f)); g.drawRect (r, 1.0f);
+        if (style == "toggle") { g.setColour (accent); g.fillRect (r.getX() + 1, r.getBottom() - 2, r.getWidth() - 2, 1.0f); }
+        return;
+    }
     if (style == "primary")
     {
         g.setColour (accent.withAlpha (down ? 0.22f : (over ? 0.14f : 0.08f)));
@@ -282,6 +311,14 @@ void Look::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce:
         g.fillRoundedRectangle (r, 2.0f);
         g.setColour (on ? col : lineHi);
         g.drawRoundedRectangle (r, 2.0f, 1.0f);
+        return;
+    }
+    if (luddy::style == Style::terminal)
+    {
+        g.setColour (down ? panel2 : (over ? panel : bg0));
+        g.fillRect (r);
+        g.setColour (over ? lineHi.brighter (0.3f) : line.brighter (0.15f));
+        g.drawRect (r, 1.0f);
         return;
     }
     g.setColour (down ? panel2.brighter (0.06f) : (over ? panel2 : panel));
@@ -401,6 +438,7 @@ void WaveView::showAll()
     v0 = 0;
     v1 = juce::jmax ((double) proc.timeline.getMaxPos() * 1.03, 8.0 * sr);
     hasView = true;
+    userZoomed = false;
 }
 
 void WaveView::ensureView()
@@ -471,7 +509,7 @@ void WaveView::tick()
     const double maxP = (double) tl.getMaxPos();
     const double sr = juce::jmax (1.0, tl.getSampleRate());
     // la vista crece con la captura mientras no hayas hecho zoom
-    if (maxP > v1 * 0.97 && v0 == 0 && (v1 - v0) < 40.0 * sr) v1 = maxP * 1.1;
+    if (! userZoomed && maxP > v1 * 0.97 && v0 == 0 && (v1 - v0) < 40.0 * sr) v1 = maxP * 1.1;
     // seguir al cabezal de FL cuando sale de la pantalla
     juce::int64 ph = tl.uiPlaying.load() ? tl.uiPlayPos.load() : tl.getAuditionPos();
     if (ph >= 0 && drag == Drag::none)
@@ -533,6 +571,32 @@ void WaveView::paint (juce::Graphics& g)
     // linea central (0)
     g.setColour (line.withAlpha (0.8f));
     g.drawHorizontalLine ((int) W.getCentreY(), W.getX(), W.getRight());
+    if (style == Style::lab)
+    {   // reticula de medicion: niveles a -6 / -12 dB y puntos de 1/16 (luz verde muy tenue)
+        const float half0 = W.getHeight() * 0.42f;
+        for (float db : { -6.0f, -12.0f })
+        {
+            const float a = std::sqrt (juce::Decibels::decibelsToGain (db));     // misma escala que la onda
+            const float dy = a * a * half0 * 1.05f * displayGain;
+            if (dy > half0) continue;
+            for (float sgn : { -1.0f, 1.0f })
+            {
+                const float yy = W.getCentreY() + sgn * dy;
+                for (float x = W.getX(); x < W.getRight(); x += 6.0f) { g.setColour (accent.withAlpha (0.06f)); g.fillRect (x, yy, 2.0f, 1.0f); }
+            }
+            g.setColour (faint);
+            g.setFont (::M (8.0f));
+            g.drawText (juce::String ((int) db) + "dB", juce::Rectangle<float> (W.getRight() - 40, W.getCentreY() - dy - 11, 36, 10), juce::Justification::centredRight);
+        }
+        const double s16 = ed.beatSamples() * 0.25;
+        if (s16 / (v1 - v0) * W.getWidth() > 9)
+            for (double t = std::ceil (v0 / s16) * s16; t < v1; t += s16)
+            {
+                const float x = sToX (t);
+                g.setColour (accent.withAlpha (0.08f));
+                g.fillRect (x - 0.5f, W.getCentreY() - 1.5f, 1.0f, 3.0f);
+            }
+    }
 
     // forma de onda
     const float mid = W.getCentreY(), half = W.getHeight() * 0.42f;
@@ -550,6 +614,17 @@ void WaveView::paint (juce::Graphics& g)
     {
         const int x0 = (int) W.getX(), x1 = (int) W.getRight();
         const double spp = (v1 - v0) / W.getWidth();
+        // ganancia de PANTALLA (no toca el audio): la voz mas fuerte llega al 85 % del alto,
+        // asi una voz grabada bajita se ve grande. Se recalcula solo cuando cambia la captura.
+        if (displayGainVersion != tl.captureVersionNow())
+        {
+            displayGainVersion = tl.captureVersionNow();
+            float mx = 0.0f;
+            const int nb = (int) (tl.getMaxPos() >> Timeline::peakShift) + 1;
+            for (int b = 0; b < nb; ++b) mx = juce::jmax (mx, tl.getPeak (b));
+            const float mxSq = mx * mx * 1.05f;
+            displayGain = mxSq > 0.02f ? juce::jlimit (1.0f, 12.0f, 0.85f / mxSq) : 1.0f;
+        }
         std::vector<float> hs ((size_t) juce::jmax (0, x1 - x0), -1.0f);
         for (int x = x0; x < x1; ++x)
         {
@@ -557,7 +632,7 @@ void WaveView::paint (juce::Graphics& g)
             const int b0 = (int) ((juce::int64) s0 >> Timeline::peakShift), b1 = juce::jmax (b0, (int) ((juce::int64) s1 >> Timeline::peakShift));
             float pk = 0; bool heard = false;
             for (int b = b0; b <= b1; ++b) { pk = juce::jmax (pk, tl.getPeak (b)); heard = heard || tl.isHeard (b); }
-            if (heard) hs[(size_t) (x - x0)] = juce::jmax (0.8f, pk * pk * half * 1.05f);   // pico guardado como sqrt
+            if (heard) hs[(size_t) (x - x0)] = juce::jmin (half, juce::jmax (0.8f, pk * pk * half * 1.05f * displayGain));   // pico guardado como sqrt
         }
         // halo suave (una pasada, 3 px, muy baja opacidad) y luego el trazo neon
         g.setColour (accent.withAlpha (0.07f));
@@ -608,17 +683,18 @@ void WaveView::paint (juce::Graphics& g)
                 const double T = ed.beatSamples() * (r.layers[0].values.count ("size") ? (r.layers[0].values.at ("size") >= 1.5f ? 2.0 : r.layers[0].values.at ("size") >= 0.5f ? 1.0 : 0.5) : 1.0);
                 const float pa = sToX ((double) r.start - T);
                 juce::Path tri; tri.addTriangle (pa, mid, a, mid - half * 0.55f, a, mid + half * 0.55f);
-                g.setGradientFill (juce::ColourGradient (col.withAlpha (0.0f), pa, mid, col.withAlpha (0.16f), a, mid, false));
+                g.setGradientFill (juce::ColourGradient (col.withAlpha (0.0f), pa, mid, col.withAlpha (luddy::style == Style::terminal ? 0.06f : 0.16f), a, mid, false));
                 g.fillPath (tri);
             }
             if (key == "fx:revverb" || key == "fx:throw" || key == "fx:delay" || ! key.startsWith ("fx:"))
             {
                 const float ta = b, tb = juce::jmin (W.getRight(), b + juce::jmax (30.0f, (b - a) * 1.5f));
                 juce::Path tri; tri.addTriangle (ta, mid - half * 0.45f, ta, mid + half * 0.45f, tb, mid);
-                g.setGradientFill (juce::ColourGradient (col.withAlpha (0.14f), ta, mid, col.withAlpha (0.0f), tb, mid, false));
+                g.setGradientFill (juce::ColourGradient (col.withAlpha (luddy::style == Style::terminal ? 0.05f : 0.14f), ta, mid, col.withAlpha (0.0f), tb, mid, false));
                 g.fillPath (tri);
             }
-            g.setColour (col.withAlpha (sel ? 0.20f : 0.11f));
+            const bool quiet = luddy::style == Style::terminal;
+            g.setColour (col.withAlpha (quiet ? (sel ? 0.10f : 0.04f) : (sel ? 0.20f : 0.11f)));
             g.fillRect (zr);
             if (key == "fx:stutter")          // los PASOS dentro de la zona
             {
@@ -634,8 +710,9 @@ void WaveView::paint (juce::Graphics& g)
                     g.fillRect (juce::Rectangle<float> (sa + 1, mid - half * 0.35f, juce::jmax (1.0f, sb - sa - 2), half * 0.7f));
                 }
             }
-            g.setColour (col.withAlpha (sel ? 0.95f : 0.55f));
+            g.setColour (col.withAlpha (sel ? 0.95f : (quiet ? 0.0f : 0.55f)));
             g.drawRect (zr, sel ? 1.5f : 1.0f);
+            if (quiet) { g.setColour (col.withAlpha (0.8f)); g.fillRect (zr.getX(), zr.getY(), zr.getWidth(), 1.0f); }
             g.fillRect (juce::Rectangle<float> (a, bot + 3, b - a, 2.0f));
             // asas para estirar: barras finas en los bordes
             for (float hx : { a, b })
@@ -646,6 +723,7 @@ void WaveView::paint (juce::Graphics& g)
             // etiqueta
             auto name = ed.fxName (key);
             if (r.layers.size() > 1) name << " +" << (int) r.layers.size() - 1;
+            if (style == Style::lab) name = "0x" + juce::String::toHexString (r.id).paddedLeft ('0', 2).toUpperCase() + "  " + name;
             g.setFont (F (9.5f, 2, 0.08f));
             const float tw = (float) juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), name) + 14.0f;
             auto chip = juce::Rectangle<float> (a + 2, top + 6 + (float) lane * 18.0f, tw, 15.0f);
@@ -737,7 +815,7 @@ void WaveView::paint (juce::Graphics& g)
             const double s0 = total * i / n, s1 = total * (i + 1) / n;
             float pk = 0;
             for (auto b = (juce::int64) s0 >> Timeline::peakShift; b <= ((juce::int64) s1 >> Timeline::peakShift); b += 4) pk = juce::jmax (pk, tl.getPeak ((int) b));
-            const float hh = pk * pk * (M.getHeight() * 0.36f);
+            const float hh = juce::jmin (M.getHeight() * 0.4f, pk * pk * (M.getHeight() * 0.36f) * displayGain);
             g.setColour (accent.withAlpha (0.35f));
             g.fillRect (M.getX() + 6 + (float) i, M.getCentreY() - hh, 1.0f, hh * 2);
         }
@@ -755,7 +833,7 @@ void WaveView::paint (juce::Graphics& g)
         g.drawRect (juce::Rectangle<float> (va, M.getY() + 3, juce::jmax (6.0f, vb - va), M.getHeight() - 6), 1.0f);
     }
     // pantalla empotrada: sombra interior y labio de luz
-    innerShadow (g, getLocalBounds().toFloat(), 4.0f);
+    if (style != Style::terminal) innerShadow (g, getLocalBounds().toFloat(), 4.0f);
     juce::ignoreUnused (sr);
 }
 
@@ -925,14 +1003,11 @@ void WaveView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheel
     const double sr = juce::jmax (1.0, proc.timeline.getSampleRate());
     const double total = juce::jmax ((double) proc.timeline.getMaxPos() * 1.03, 8.0 * sr);
     const double span = v1 - v0;
-    if (e.mods.isCommandDown() || e.mods.isCtrlDown())
+    if (e.mods.isCommandDown() || e.mods.isCtrlDown() || e.mods.isAltDown())
     {
-        // Ctrl + rueda = zoom alrededor del raton
-        const double at = xToS (e.position.x);
-        const double f = std::pow (0.82, (double) (w.deltaY != 0 ? w.deltaY : w.deltaX) * 4.0);
-        const double ns = juce::jlimit (0.4 * sr, juce::jmax (total, 8.0 * sr), span * f);
-        const double rel = (at - v0) / span;
-        v0 = juce::jmax (0.0, at - rel * ns); v1 = v0 + ns;
+        // Ctrl / Cmd / Alt + rueda = zoom alrededor del raton (FL a veces se queda con Ctrl)
+        zoomAt (xToS (e.position.x), std::pow (0.82, (double) (w.deltaY != 0 ? w.deltaY : w.deltaX) * 4.0));
+        return;
     }
     else
     {
@@ -940,6 +1015,34 @@ void WaveView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheel
         v0 = juce::jlimit (0.0, juce::jmax (0.0, total - span), v0 + d); v1 = v0 + span;
     }
     repaint();
+}
+
+// zoom con pellizco del trackpad (Mac)
+void WaveView::mouseMagnify (const juce::MouseEvent& e, float scale)
+{
+    if (scale > 0) zoomAt (xToS (e.position.x), 1.0 / scale);
+}
+
+// factor < 1 acerca, > 1 aleja. Hasta 50 ms en pantalla para elegir silabas con precision.
+void WaveView::zoomAt (double at, double factor)
+{
+    ensureView();
+    const double sr = juce::jmax (1.0, proc.timeline.getSampleRate());
+    const double total = juce::jmax ((double) proc.timeline.getMaxPos() * 1.03, 8.0 * sr);
+    const double span = v1 - v0;
+    const double ns = juce::jlimit (0.05 * sr, juce::jmax (total, 8.0 * sr), span * factor);
+    const double rel = juce::jlimit (0.0, 1.0, (at - v0) / span);
+    v0 = juce::jmax (0.0, at - rel * ns); v1 = v0 + ns;
+    userZoomed = true;
+    repaint();
+}
+
+void WaveView::zoomStep (int dir)
+{
+    // botones + / - : alrededor de la zona elegida, o del centro de la vista
+    double at = (v0 + v1) * 0.5;
+    if (auto* r = proc.timeline.findRegion (ed.selected)) at = (double) (r->start + r->end) * 0.5;
+    zoomAt (at, dir > 0 ? 0.5 : 2.0);
 }
 
 //==============================================================================
@@ -984,6 +1087,12 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
         if (proc.timeline.getRegions().empty()) return;
         proc.timeline.pushUndo(); proc.timeline.clearRegions(); selectZone (0); zonesChanged();
     };
+    prep (zoomOut); zoomOut.setButtonText ("-"); zoomOut.setTooltip ("Alejar (o Ctrl/Alt + rueda, o pellizco)");
+    zoomOut.onClick = [this] { wave.zoomStep (-1); };
+    prep (zoomIn); zoomIn.setButtonText ("+"); zoomIn.setTooltip ("Acercar a la zona elegida (o Ctrl/Alt + rueda, o pellizco)");
+    zoomIn.onClick = [this] { wave.zoomStep (1); };
+    prep (zoomFit); zoomFit.setButtonText ("TODO"); zoomFit.getProperties().set ("fontSize", 9.5); zoomFit.setTooltip ("Ver toda la voz");
+    zoomFit.onClick = [this] { wave.showAll(); wave.repaint(); };
     prep (undoB, {}, "undo"); undoB.setTooltip ("Deshacer (Ctrl+Z)");
     undoB.onClick = [this] { proc.timeline.undo(); zonesChanged(); selectZone (selected); };
     prep (redoB, {}, "redo"); redoB.setTooltip ("Rehacer (Ctrl+Shift+Z)");
@@ -993,6 +1102,13 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
     {
         auto& tl = proc.timeline;
         if (tl.isAuditioning()) { tl.stopAudition(); return; }
+        // si el host deja que un plugin le de play (no todos lo permiten), PLAY arranca el proyecto
+        // y LUDDY sigue al cabezal; si no, se escucha la voz capturada con los efectos
+        if (proc.hostCanTransport.load())
+        {
+            proc.hostTransportRequest.store (tl.uiPlaying.load() ? 2 : 1);
+            return;
+        }
         if (loop.getToggleState())
         {
             if (auto* r = tl.findRegion (selected)) tl.playRange (std::max<juce::int64> (0, r->start - (juce::int64) beatSamples()), r->end + (juce::int64) (beatSamples() * 2), true);
@@ -1637,6 +1753,8 @@ bool Editor::keyPressed (const juce::KeyPress& k)
         || k == juce::KeyPress ('y', juce::ModifierKeys::commandModifier, 0)) { tl.redo(); zonesChanged(); selectZone (selected); return true; }
     if ((k.isKeyCode (juce::KeyPress::deleteKey) || k.isKeyCode (juce::KeyPress::backspaceKey)) && selected != 0)
     { tl.pushUndo(); tl.removeRegion (selected); selectZone (0); zonesChanged(); return true; }
+    if (k.getTextCharacter() == '+' || k.getTextCharacter() == '=') { wave.zoomStep (1); return true; }
+    if (k.getTextCharacter() == '-') { wave.zoomStep (-1); return true; }
     if (k.getTextCharacter() == 'b') { tools[0].triggerClick(); return true; }
     if (k.getTextCharacter() == 'e') { tools[1].triggerClick(); return true; }
     if (k.getTextCharacter() == 'c') { tools[2].triggerClick(); return true; }
@@ -1647,7 +1765,7 @@ bool Editor::keyPressed (const juce::KeyPress& k)
 void Editor::mouseDown (const juce::MouseEvent& e)
 {
     const auto p = e.getEventRelativeTo (&content).position;
-    if (bpmBox.toFloat().contains (p)) { draggingBpm = true; bpmDragStart = proc.effectiveBpm(); }
+    if (bpmBox.toFloat().contains (p) && proc.hostBpm.load() <= 0) { draggingBpm = true; bpmDragStart = proc.effectiveBpm(); }   // con FL, el tempo es el de FL
     else if (sigBox.toFloat().contains (p))
     {
         // compas a mano (si FL no lo manda): 4/4 -> 3/4 -> 6/8
@@ -1690,6 +1808,7 @@ void Editor::timerCallback()
     presetName.setButtonText (fxName (libraryKey));
     repaint (hintArea.transformedBy (content.getTransform()));
     repaint (bpmBox.transformedBy (content.getTransform()).expanded (4));
+    if (style == Style::lab) repaint (juce::Rectangle<int> (70, 50, 230, 16).transformedBy (content.getTransform()));
 }
 
 void Editor::resized()
@@ -1726,6 +1845,9 @@ void Editor::layout()
     int x = 30;
     for (auto& t : tools) { t.setBounds (x, 92, 38, 32); x += 42; }
     capture.setBounds (206, 92, 100, 32);
+    zoomOut.setBounds (312, 92, 26, 32);
+    zoomIn.setBounds (340, 92, 26, 32);
+    zoomFit.setBounds (368, 92, 32, 32);
     clear.setBounds (414, 92, 92, 32);
     undoB.setBounds (512, 92, 34, 32);
     redoB.setBounds (550, 92, 34, 32);
@@ -1761,25 +1883,54 @@ void Editor::paint (juce::Graphics& g)
 void Editor::paintContent (juce::Graphics& g)
 {
     const auto all = juce::Rectangle<float> (0, 0, (float) baseW, (float) baseH);
-    // placa frontal: grafito cepillado con luz de estudio (textura fisica cacheada)
-    g.drawImage (brushedPlate(), all, juce::RectanglePlacement::stretchToFit);
-    // chaflan mecanizado del borde de la placa
-    auto frame = all.reduced (6.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.85f));
-    g.drawRoundedRectangle (all.reduced (0.5f), 2.0f, 1.0f);
-    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.16f), 0, frame.getY(), juce::Colours::white.withAlpha (0.02f), 0, frame.getBottom(), false));
-    g.drawRoundedRectangle (frame, 3.0f, 1.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.5f));
-    g.drawRoundedRectangle (frame.expanded (1.0f), 4.0f, 1.0f);
-    for (auto p : { juce::Point<float> (18, 18), { (float) baseW - 18, 18 }, { 18, (float) baseH - 18 }, { (float) baseW - 18, (float) baseH - 18 } })
-        screw (g, p, p.x * 0.013f + p.y * 0.021f);
-    engrave (g, 24.0f, 976.0f, 80.0f);
-    // marca: simbolo + logotipo dibujado
-    logo::drawMark (g, logo::brand, { 24, 22, 46, 46 }, 0, bg0);
-    logo::drawWordmark (g, 82, 32, 22, text);
-    g.setColour (dim);
-    g.setFont (F (8.5f, 2, 0.22f));
-    g.drawText ("VOCAL FX TIMELINE", juce::Rectangle<float> (83, 58, 240, 12), juce::Justification::centredLeft);
+    if (style == Style::terminal)
+    {   // TERMINAL: negro plano; la estructura la dan lineas de 1 px
+        g.setColour (bg0); g.fillRect (all);
+        g.setColour (line); g.drawRect (all.reduced (6.0f), 1.0f);
+        g.drawHorizontalLine (80, 24.0f, 976.0f);
+    }
+    else
+    {
+        // placa frontal: grafito cepillado con luz de estudio (textura fisica cacheada)
+        g.drawImage (brushedPlate(), all, juce::RectanglePlacement::stretchToFit);
+        if (style == Style::lab) { g.setColour (juce::Colours::black.withAlpha (0.35f)); g.fillRect (all); }   // LAB: placa mas oscura
+        auto frame = all.reduced (6.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.85f));
+        g.drawRoundedRectangle (all.reduced (0.5f), 2.0f, 1.0f);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.16f), 0, frame.getY(), juce::Colours::white.withAlpha (0.02f), 0, frame.getBottom(), false));
+        g.drawRoundedRectangle (frame, 3.0f, 1.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.5f));
+        g.drawRoundedRectangle (frame.expanded (1.0f), 4.0f, 1.0f);
+        if (style == Style::anodized)
+            for (auto p : { juce::Point<float> (18, 18), { (float) baseW - 18, 18 }, { 18, (float) baseH - 18 }, { (float) baseW - 18, (float) baseH - 18 } })
+                screw (g, p, p.x * 0.013f + p.y * 0.021f);
+        engrave (g, 24.0f, 976.0f, 80.0f);
+    }
+    // marca: simbolo + LUDDY
+    logo::drawMark (g, logo::brand, { 28, 30, 30, 30 }, 0, bg0);
+    g.setColour (text);
+    g.setFont (juce::Font (juce::FontOptions (inter (2)).withHeight (19.0f)).withExtraKerningFactor (0.32f));
+    g.drawText ("LUDDY", juce::Rectangle<float> (72, 28, 200, 22), juce::Justification::centredLeft);
+    if (style == Style::lab)
+    {
+        // estado del sistema en microtexto: datos reales, no decoracion
+        const double srr = proc.getSampleRate();
+        const bool cap = proc.timeline.captureOn.load() && proc.timeline.uiPlaying.load();
+        juce::String st;
+        st << "SR " << juce::String (srr / 1000.0, 1) << "K  BUF " << proc.getBlockSize() << "  ZN " << juce::String ((int) proc.timeline.getRegions().size()).paddedLeft ('0', 2);
+        g.setColour (dim); g.setFont (M (8.5f, 0, 0.02f));
+        g.drawText (st, juce::Rectangle<float> (73, 52, 190, 12), juce::Justification::centredLeft);
+        g.setColour (cap ? accent : faint);
+        g.fillRect (240.0f, 56.0f, 4.0f, 4.0f);
+        g.setFont (M (8.5f, 0, 0.02f));
+        g.drawText (cap ? "REC" : "IDLE", juce::Rectangle<float> (248, 52, 40, 12), juce::Justification::centredLeft);
+    }
+    else
+    {
+        g.setColour (dim);
+        g.setFont (F (8.5f, 2, 0.22f));
+        g.drawText (style == Style::terminal ? "vocal_signal_system" : "VOCAL SIGNAL SYSTEM", juce::Rectangle<float> (73, 52, 240, 12), juce::Justification::centredLeft);
+    }
 
     // BPM / compas
     auto box = [&] (juce::Rectangle<int> r, const juce::String& label, const juce::String& value, const juce::String& sub)
@@ -1794,9 +1945,9 @@ void Editor::paintContent (juce::Graphics& g)
         g.drawText (sub, rf.withTrimmedTop (31).withHeight (10), juce::Justification::centred);
     };
     const double bpm = proc.effectiveBpm();
-    const bool fromHost = proc.manualBpm <= 0 && proc.hostBpm.load() > 0;
+    const bool fromHost = proc.hostBpm.load() > 0;
     box (bpmBox, "BPM", std::abs (bpm - std::round (bpm)) < 0.01 ? juce::String ((int) std::round (bpm)) : juce::String (bpm, 1),
-         proc.manualBpm > 0 ? "MANUAL" : (fromHost ? "DE FL STUDIO" : "ARRASTRA"));
+         fromHost ? "SYNC FL" : (proc.manualBpm > 0 ? "MANUAL" : "ARRASTRA"));
     box (sigBox, "COMPAS", juce::String (proc.sigNum.load()) + "/" + juce::String (proc.sigDen.load()), "");
 
     // separadores de la barra (ranuras grabadas)
@@ -1814,7 +1965,18 @@ void Editor::paintContent (juce::Graphics& g)
     }
 
     // panel del efecto
-    recess (g, panelArea.toFloat(), 4.0f, panel.withAlpha (0.72f));
+    recess (g, panelArea.toFloat(), 4.0f, panel.withAlpha (style == Style::lab ? 0.45f : 0.72f));
+    if (style == Style::lab)
+    {   // marcas de registro en las esquinas (como un panel de instrumento)
+        auto pr = panelArea.toFloat().reduced (5.0f);
+        g.setColour (accent.withAlpha (0.45f));
+        for (auto c : { pr.getTopLeft(), pr.getTopRight(), pr.getBottomLeft(), pr.getBottomRight() })
+        {
+            const float sx = c.x < pr.getCentreX() ? 1.0f : -1.0f, sy = c.y < pr.getCentreY() ? 1.0f : -1.0f;
+            g.fillRect (juce::Rectangle<float> (c.x, c.y, 8.0f * sx, 1.0f).withPosition (sx > 0 ? c.x : c.x - 8, c.y));
+            g.fillRect (juce::Rectangle<float> (sx > 0 ? c.x : c.x - 1, sy > 0 ? c.y : c.y - 8, 1.0f, 8.0f));
+        }
+    }
     const bool isPreset = currentFx == "preset";
     auto* c = fx::findCard (currentFx);
     const auto col = isPreset ? juce::Colour (0xffc9d1cb) : juce::Colour (c->colour);
@@ -1884,22 +2046,38 @@ void Editor::paintContent (juce::Graphics& g)
 
     // PANTALLA (ayuda)
     recess (g, hintArea.toFloat(), 3.0f, ink.withAlpha (0.85f));
-    g.setColour (text);
-    g.setFont (F (10.0f, 2, 0.16f));
-    g.drawText ("PANTALLA", hintArea.withTrimmedLeft (16).withWidth (90), juce::Justification::centredLeft);
+    if (style == Style::anodized)
+    {
+        g.setColour (text);
+        g.setFont (F (10.0f, 2, 0.16f));
+        g.drawText ("PANTALLA", hintArea.withTrimmedLeft (16).withWidth (90), juce::Justification::centredLeft);
+    }
+    else
+    {   // linea de comandos: el aviso es la "salida" del sistema
+        g.setColour (accent);
+        g.setFont (M (11.0f, 1));
+        g.drawText ("luddy:~$", hintArea.withTrimmedLeft (16).withWidth (90), juce::Justification::centredLeft);
+    }
     g.setColour (dim);
     g.setFont (F (12.0f));
     auto hint = wave.hint;
     if (hint.isEmpty())
     {
         if (proc.timeline.getMaxPos() <= 0) hint = "Dale play en FL con la voz sonando: LUDDY la escucha y la dibuja.";
-        else hint = "Tu voz. Elige un efecto abajo y dibujalo con el lapiz. Ctrl + rueda = zoom. Clic en la regla = PLAY desde ahi.";
+        else hint = "Tu voz. Elige un efecto abajo y dibujalo con el lapiz. + / - o Ctrl + rueda = zoom. Clic en la regla = PLAY desde ahi.";
     }
     const double sr = proc.timeline.getSampleRate();
     juce::String right;
     if (sr > 0 && proc.timeline.getMaxPos() > 0)
         right = fmtTime ((double) proc.timeline.getMaxPos() / sr) + " capturado  |  " + juce::String ((int) proc.timeline.getRegions().size()) + " zonas";
-    g.drawText (hint, hintArea.withTrimmedLeft (110).withTrimmedRight (220), juce::Justification::centredLeft);
+    g.drawText (hint, hintArea.withTrimmedLeft (style == Style::anodized ? 110 : 96).withTrimmedRight (220), juce::Justification::centredLeft);
+    if (style != Style::anodized && (juce::Time::getMillisecondCounter() / 530) % 2 == 0)
+    {   // cursor de bloque que parpadea al final del texto
+        const float tw = (float) juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), hint);
+        const float cx = (float) hintArea.getX() + 96 + juce::jmin (tw + 4.0f, (float) hintArea.getWidth() - 330);
+        g.setColour (accent.withAlpha (0.85f));
+        g.fillRect (cx, (float) hintArea.getCentreY() - 6, 6.0f, 12.0f);
+    }
     g.setColour (faint);
     g.setFont (F (10.5f, 1));
     g.drawText (right, hintArea.withTrimmedRight (16), juce::Justification::centredRight);

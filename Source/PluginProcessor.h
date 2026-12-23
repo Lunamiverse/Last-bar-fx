@@ -87,8 +87,12 @@ public:
     std::atomic<bool> liveMode { false };
     std::atomic<double> hostBpm { 0.0 };              // 0 = el host no lo dice
     std::atomic<int> sigNum { 4 }, sigDen { 4 };
+    // pedir PLAY/STOP al host (solo si el host lo permite; se ejecuta en el hilo de audio)
+    std::atomic<int> hostTransportRequest { 0 };   // 0 nada, 1 play, 2 stop
+    std::atomic<bool> hostCanTransport { false };
     double manualBpm = 0.0;                           // BPM puesto a mano (0 = el del host)
-    double effectiveBpm() const { return manualBpm > 0 ? manualBpm : (hostBpm.load() > 0 ? hostBpm.load() : 120.0); }     // false = linea de tiempo; true = modo en vivo de antes
+    // el tempo de FL SIEMPRE manda cuando FL lo da; el manual solo sirve si el host no manda tempo
+    double effectiveBpm() const { return hostBpm.load() > 0 ? hostBpm.load() : (manualBpm > 0 ? manualBpm : 120.0); }     // false = linea de tiempo; true = modo en vivo de antes
     FxLayer makeLayer (const juce::String& presetKey) const;   // preset + intensidad actual
     static void renderLayers (const juce::AudioBuffer<float>& mono, const std::vector<FxLayer>& layers,
                               double sr, double bpm, Timeline::RenderOut& out);

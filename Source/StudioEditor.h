@@ -19,6 +19,10 @@ namespace luddy
 {
     enum class Tool { draw, erase, split, hand };
 
+    // Direccion visual (tokens de diseno). La logica no cambia entre estilos.
+    enum class Style { anodized, terminal, lab };
+    inline Style style = Style::anodized;   // direccion por defecto hasta que se elija
+
     struct Look : public juce::LookAndFeel_V4
     {
         Look();
@@ -37,6 +41,7 @@ namespace luddy
 
     class WaveView : public juce::Component
     {
+        friend class Editor;
     public:
         WaveView (LastBarFXProcessor&, Editor&);
         void paint (juce::Graphics&) override;
@@ -46,6 +51,10 @@ namespace luddy
         void mouseMove (const juce::MouseEvent&) override;
         void mouseExit (const juce::MouseEvent&) override;
         void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+        void mouseMagnify (const juce::MouseEvent&, float scale) override;
+        void zoomAt (double atSample, double factor);
+        void zoomStep (int dir);
+        bool userZoomed = false;
         void tick();
 
         juce::Rectangle<float> ruler() const   { return getLocalBounds().toFloat().removeFromTop (22.0f); }
@@ -67,6 +76,8 @@ namespace luddy
         Editor& ed;
         double v0 = 0, v1 = 0;
         bool hasView = false;
+        float displayGain = 1.0f;
+        juce::uint32 displayGainVersion = 0xffffffffu;
         enum class Drag { none, create, erase, moveZone, startEdge, endEdge, minimap, ruler } drag = Drag::none;
         juce::int64 dragA = 0, dragB = 0, moveOrigS = 0, moveOrigE = 0;
         int dragZone = 0;
@@ -141,6 +152,9 @@ namespace luddy
         void tickForTests() { timerCallback(); }
         void setFxForTests (const juce::String& id) { selectFx (id); }
         void setLiveForTests (bool on) { setLive (on); }
+        void setStyleForTests (int st) { style = (Style) st; repaint(); content.repaint(); wave.repaint(); }
+        double viewSpanForTests() const { return wave.v1 - wave.v0; }
+        void zoomStepForTests (int d) { wave.zoomStep (d); }
         void skipIntroForTests() { intro.skip(); intro.setVisible (false); }
         void showIntroAtForTests (double t) { intro.setTimeForTests (t); }
 
@@ -173,6 +187,7 @@ namespace luddy
 
         WaveView wave;
         std::array<juce::TextButton, 4> tools;
+        juce::TextButton zoomOut, zoomIn, zoomFit;
         juce::TextButton capture, clear { "LIMPIAR" }, undoB, redoB, play { "PLAY" }, loop { "REPETIR" }, grid, autoB { "AUTO" }, menuB;
         DragButton toDaw { "A TU DAW" };
         juce::TextButton presetPrev, presetNext, presetName;
