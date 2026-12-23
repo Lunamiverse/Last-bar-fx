@@ -526,6 +526,7 @@ void LastBarFXProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.appendChild (timeline.toValueTree(), nullptr);
     state.setProperty ("liveMode", liveMode.load(), nullptr);
     state.setProperty ("manualBpm", manualBpm, nullptr);
+    state.setProperty ("bpmManual", bpmManual.load(), nullptr);
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -551,7 +552,9 @@ void LastBarFXProcessor::setStateInformation (const void* data, int sizeInBytes)
     state.removeChild (state.getChildWithName ("Timeline"), nullptr);
     state.removeProperty ("liveMode", nullptr);
     manualBpm = (double) state.getProperty ("manualBpm", 0.0);
+    bpmManual.store ((bool) state.getProperty ("bpmManual", false));
     state.removeProperty ("manualBpm", nullptr);
+    state.removeProperty ("bpmManual", nullptr);
     apvts.replaceState (state);
     timeline.fromValueTree (tlTree);
     undo.clearUndoHistory();

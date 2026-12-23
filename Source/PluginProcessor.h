@@ -92,7 +92,13 @@ public:
     std::atomic<bool> hostCanTransport { false };
     double manualBpm = 0.0;                           // BPM puesto a mano (0 = el del host)
     // el tempo de FL SIEMPRE manda cuando FL lo da; el manual solo sirve si el host no manda tempo
-    double effectiveBpm() const { return hostBpm.load() > 0 ? hostBpm.load() : (manualBpm > 0 ? manualBpm : 120.0); }     // false = linea de tiempo; true = modo en vivo de antes
+    // Por defecto sigue a FL. En MANUAL (lo eliges tu, a proposito) manda tu numero; sin tempo del host, tambien.
+    std::atomic<bool> bpmManual { false };
+    double effectiveBpm() const
+    {
+        if (bpmManual.load() && manualBpm > 0) return manualBpm;
+        return hostBpm.load() > 0 ? hostBpm.load() : (manualBpm > 0 ? manualBpm : 120.0);
+    }     // false = linea de tiempo; true = modo en vivo de antes
     FxLayer makeLayer (const juce::String& presetKey) const;   // preset + intensidad actual
     static void renderLayers (const juce::AudioBuffer<float>& mono, const std::vector<FxLayer>& layers,
                               double sr, double bpm, Timeline::RenderOut& out);

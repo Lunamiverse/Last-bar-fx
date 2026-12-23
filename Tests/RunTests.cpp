@@ -989,6 +989,26 @@ int main (int argc, char** argv)
             line ("- Audio de una zona que falta en el proyecto: la zona NO se borra, se marca ERROR (\"" + r.timeline.zoneError (zC) + "\"), las demas suenan: " + (missOk ? "✅" : "❌"));
         }
         check (missOk, "audio que falta");
+
+        // --- BPM: sigue a FL por defecto; MANUAL a proposito gana sobre FL y se guarda con el proyecto ---
+        {
+            LastBarFXProcessor b;
+            MockHead hb; hb.bpm = 140.0; hb.playing = false;
+            b.setPlayHead (&hb); b.setPlayConfigDetails (2, 2, sr, 512); b.prepareToPlay (sr, 512);
+            juce::AudioBuffer<float> blk (2, 512); blk.clear(); juce::MidiBuffer mm; b.processBlock (blk, mm);
+            const bool follows = std::abs (b.effectiveBpm() - 140.0) < 1e-6;
+            b.manualBpm = 92.0; b.bpmManual.store (true);
+            const bool manWins = std::abs (b.effectiveBpm() - 92.0) < 1e-6;
+            juce::MemoryBlock bm; b.getStateInformation (bm);
+            LastBarFXProcessor b2; b2.setStateInformation (bm.getData(), (int) bm.getSize());
+            b2.setPlayHead (&hb); b2.setPlayConfigDetails (2, 2, sr, 512); b2.prepareToPlay (sr, 512); b2.processBlock (blk, mm);
+            const bool kept = b2.bpmManual.load() && std::abs (b2.effectiveBpm() - 92.0) < 1e-6;
+            b2.bpmManual.store (false);
+            const bool back = std::abs (b2.effectiveBpm() - 140.0) < 1e-6;
+            const bool bpmOk = follows && manWins && kept && back;
+            line ("- BPM: sigue a FL (140), MANUAL a proposito gana (92), se guarda con el proyecto y vuelve a FL: " + juce::String (bpmOk ? "✅" : "❌"));
+            check (bpmOk, "bpm manual / sync");
+        }
     }
     line ("");
     line ("---");

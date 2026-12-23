@@ -1136,6 +1136,17 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
     autoB.onClick = [this] { autoEndings(); };
     prep (menuB, {}, "menu");
     menuB.onClick = [this] { showMenu(); };
+    bpmEdit.setJustification (juce::Justification::centred);
+    bpmEdit.setInputRestrictions (5, "0123456789.");
+    bpmEdit.setFont (F (15.0f, 2));
+    bpmEdit.setColour (juce::TextEditor::backgroundColourId, ink);
+    bpmEdit.setColour (juce::TextEditor::textColourId, accent);
+    bpmEdit.setColour (juce::TextEditor::outlineColourId, line);
+    bpmEdit.setColour (juce::TextEditor::focusedOutlineColourId, accent.withAlpha (0.6f));
+    bpmEdit.onReturnKey = [this] { const double v = bpmEdit.getText().getDoubleValue(); if (v >= 40 && v <= 240) setManualBpmValue (v); bpmEdit.setVisible (false); grabKeyboardFocus(); };
+    bpmEdit.onEscapeKey = [this] { bpmEdit.setVisible (false); grabKeyboardFocus(); };
+    bpmEdit.onFocusLost = [this] { bpmEdit.setVisible (false); };
+    content.addChildComponent (bpmEdit);
 
     // navegador de la libreria (para la pestana PRESET)
     prep (presetPrev, {}, "left");  presetPrev.onClick = [this] { presetStep (-1); };
@@ -1717,6 +1728,8 @@ void Editor::showMenu()
     m.addSectionHeader ("LUDDY");
     m.addItem (1, "Modo en vivo (deteccion automatica, la pantalla anterior)", true, proc.liveMode.load());
     m.addItem (2, "Smart Mix (limitador de seguridad)", true, proc.apvts.getRawParameterValue ("smart")->load() > 0.5f);
+    m.addItem (6, "BPM: seguir a FL Studio", true, ! proc.bpmManual.load());
+    m.addItem (7, "BPM: manual (" + juce::String (proc.manualBpm > 0 ? proc.manualBpm : proc.effectiveBpm(), 1) + ")", true, proc.bpmManual.load());
     m.addSeparator();
     m.addItem (3, "Volver a buscar los finales de frase");
     m.addItem (4, "Ver toda la voz");
@@ -1737,6 +1750,8 @@ void Editor::showMenu()
         if (r == 1) setLive (! proc.liveMode.load());
         if (r == 2) { auto* prm = proc.apvts.getParameter ("smart"); prm->setValueNotifyingHost (prm->getValue() > 0.5f ? 0.0f : 1.0f); }
         if (r == 3) { proc.timeline.analyseNow(); wave.repaint(); }
+        if (r == 6) setBpmManual (false);
+        if (r == 7) setBpmManual (true);
         if (r == 4) { wave.showAll(); wave.repaint(); }
         if (r == 5) { proc.timeline.pushUndo(); proc.timeline.clearCapture(); zonesChanged(); }
         if (r >= 20 && r <= 22) setIntroMode (r - 20);
@@ -1765,7 +1780,12 @@ bool Editor::keyPressed (const juce::KeyPress& k)
 void Editor::mouseDown (const juce::MouseEvent& e)
 {
     const auto p = e.getEventRelativeTo (&content).position;
-    if (bpmBox.toFloat().contains (p) && proc.hostBpm.load() <= 0) { draggingBpm = true; bpmDragStart = proc.effectiveBpm(); }   // con FL, el tempo es el de FL
+    if (bpmBox.toFloat().contains (p))
+    {
+        // franja de abajo del cuadro = interruptor SYNC FL / MANUAL (a proposito, no por accidente)
+        if (p.y >= (float) bpmBox.getBottom() - 13.0f) { setBpmManual (! proc.bpmManual.load()); return; }
+        if (proc.bpmManual.load() || proc.hostBpm.load() <= 0) { draggingBpm = true; bpmDragStart = proc.effectiveBpm(); }
+    }
     else if (sigBox.toFloat().contains (p))
     {
         // compas a mano (si FL no lo manda): 4/4 -> 3/4 -> 6/8
@@ -1780,15 +1800,43 @@ void Editor::mouseDown (const juce::MouseEvent& e)
 void Editor::mouseDrag (const juce::MouseEvent& e)
 {
     if (! draggingBpm) return;
-    proc.manualBpm = juce::jlimit (40.0, 240.0, std::round (bpmDragStart - e.getDistanceFromDragStartY() * 0.25));
+    setManualBpmValue (bpmDragStart - e.getDistanceFromDragStartY() * 0.25);
+}
+
+void Editor::setManualBpmValue (double v)
+{
+    proc.manualBpm = juce::jlimit (40.0, 240.0, std::round (v * 10.0) / 10.0);
+    if (proc.hostBpm.load() > 0) proc.bpmManual.store (true);
     repaint();
+}
+
+void Editor::setBpmManual (bool on)
+{
+    if (on && proc.manualBpm <= 0) proc.manualBpm = proc.effectiveBpm();   // empieza desde el tempo actual
+    proc.bpmManual.store (on);
+    repaint();
+}
+
+void Editor::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    if (bpmBox.toFloat().contains (e.getEventRelativeTo (&content).position) && (proc.bpmManual.load() || proc.hostBpm.load() <= 0))
+        setManualBpmValue (std::round (proc.effectiveBpm()) + (w.deltaY > 0 ? 1.0 : -1.0));
 }
 
 void Editor::mouseUp (const juce::MouseEvent&) { draggingBpm = false; }
 
 void Editor::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    if (bpmBox.toFloat().contains (e.getEventRelativeTo (&content).position)) { proc.manualBpm = 0; repaint(); }
+    const auto p = e.getEventRelativeTo (&content).position;
+    if (bpmBox.toFloat().contains (p) && p.y < (float) bpmBox.getBottom() - 13.0f)
+    {
+        // doble clic: escribir el BPM (pasa a MANUAL)
+        bpmEdit.setText (juce::String (proc.effectiveBpm(), std::abs (proc.effectiveBpm() - std::round (proc.effectiveBpm())) < 0.01 ? 0 : 1), false);
+        bpmEdit.setBounds (bpmBox.reduced (4, 12).translated (0, 1));
+        bpmEdit.setVisible (true);
+        bpmEdit.grabKeyboardFocus();
+        bpmEdit.selectAll();
+    }
 }
 
 void Editor::timerCallback()
@@ -1947,7 +1995,17 @@ void Editor::paintContent (juce::Graphics& g)
     const double bpm = proc.effectiveBpm();
     const bool fromHost = proc.hostBpm.load() > 0;
     box (bpmBox, "BPM", std::abs (bpm - std::round (bpm)) < 0.01 ? juce::String ((int) std::round (bpm)) : juce::String (bpm, 1),
-         fromHost ? "SYNC FL" : (proc.manualBpm > 0 ? "MANUAL" : "ARRASTRA"));
+         "");
+    {
+        // interruptor de dos posiciones en la base del cuadro: FL (sigue al proyecto) | MAN (tu numero)
+        const bool man = proc.bpmManual.load() || ! fromHost;
+        auto strip = bpmBox.toFloat().withTop ((float) bpmBox.getBottom() - 12.0f).reduced (4.0f, 1.0f);
+        auto lft = strip.withWidth (strip.getWidth() * 0.5f), rgt = strip.withTrimmedLeft (strip.getWidth() * 0.5f);
+        g.setColour (line); g.drawVerticalLine ((int) lft.getRight(), strip.getY() + 1, strip.getBottom() - 1);
+        g.setFont (F (9.5f, 2, 0.08f));
+        g.setColour (! man ? accent : faint); g.drawText (fromHost ? "FL" : "FL --", lft, juce::Justification::centred);
+        g.setColour (man ? accent2 : faint);  g.drawText ("MAN", rgt, juce::Justification::centred);
+    }
     box (sigBox, "COMPAS", juce::String (proc.sigNum.load()) + "/" + juce::String (proc.sigDen.load()), "");
 
     // separadores de la barra (ranuras grabadas)
