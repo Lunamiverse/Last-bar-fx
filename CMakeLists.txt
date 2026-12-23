@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(LastBarFX VERSION 0.1.0)
+project(LastBarFX VERSION 0.2.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,12 +24,12 @@ if(APPLE)
 endif()
 
 juce_add_plugin(LastBarFX
-    COMPANY_NAME "Last Bar FX"
+    COMPANY_NAME "LUDDY"
     BUNDLE_ID "com.lastbarfx.plugin"
     PLUGIN_MANUFACTURER_CODE Lwau
     PLUGIN_CODE Lwd1
     FORMATS ${LASTWORD_FORMATS}
-    PRODUCT_NAME "Last Bar FX"
+    PRODUCT_NAME "LUDDY"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT TRUE
     NEEDS_MIDI_OUTPUT FALSE
@@ -51,7 +51,10 @@ target_sources(LastBarFX PRIVATE
     Source/Presets.cpp
     Source/PresetManager.cpp
     Source/PhraseDetector.cpp
-    Source/TailEngine.cpp)
+    Source/TailEngine.cpp
+    Source/Timeline.cpp
+    Source/FxRender.cpp
+    Source/StudioEditor.cpp)
 
 target_compile_definitions(LastBarFX PUBLIC
     JUCE_WEB_BROWSER=0
@@ -70,8 +73,8 @@ if (LASTBARFX_TESTS)
     target_sources (LastBarFXTests PRIVATE
         Tests/RunTests.cpp
         Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/Presets.cpp
-        Source/PresetManager.cpp Source/PhraseDetector.cpp Source/TailEngine.cpp)
-    target_compile_definitions (LastBarFXTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="Last Bar FX")
+        Source/PresetManager.cpp Source/PhraseDetector.cpp Source/TailEngine.cpp Source/Timeline.cpp Source/FxRender.cpp Source/StudioEditor.cpp)
+    target_compile_definitions (LastBarFXTests PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JucePlugin_Name="LUDDY")
     target_link_libraries (LastBarFXTests PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_audio_formats LastBarFXFonts
         PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endif()
@@ -80,7 +83,7 @@ endif()
 if (LASTBARFX_TESTS)
     juce_add_console_app (LastBarFXHostCheck PRODUCT_NAME "LastBarFXHostCheck")
     target_sources (LastBarFXHostCheck PRIVATE Tests/host/HostCheck.cpp)
-    target_compile_definitions (LastBarFXHostCheck PRIVATE JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_AU=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_compile_definitions (LastBarFXHostCheck PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_PLUGINHOST_VST3=1 JUCE_PLUGINHOST_AU=1 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
     target_link_libraries (LastBarFXHostCheck PRIVATE juce::juce_audio_processors juce::juce_audio_formats juce::juce_audio_utils
         PUBLIC juce::juce_recommended_config_flags)
 endif()

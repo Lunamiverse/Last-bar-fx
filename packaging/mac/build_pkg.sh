@@ -1,14 +1,14 @@
 #!/bin/bash
-# Crea LastBarFX-Mac-Installer.pkg: instala el VST3 y el AU en /Library/Audio/Plug-Ins.
-# Uso: build_pkg.sh <carpeta con "Last Bar FX.vst3" y "Last Bar FX.component"> <version>
+# Crea LUDDY-Mac-Installer.pkg: instala el VST3 y el AU en /Library/Audio/Plug-Ins.
+# Uso: build_pkg.sh <carpeta con "LUDDY.vst3" y "LUDDY.component"> <version>
 set -euo pipefail
 SRC="$1"; VERSION="$2"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="$(mktemp -d)"
 ROOT="$WORK/root"
 mkdir -p "$ROOT/Library/Audio/Plug-Ins/VST3" "$ROOT/Library/Audio/Plug-Ins/Components"
-ditto "$SRC/Last Bar FX.vst3" "$ROOT/Library/Audio/Plug-Ins/VST3/Last Bar FX.vst3"
-ditto "$SRC/Last Bar FX.component" "$ROOT/Library/Audio/Plug-Ins/Components/Last Bar FX.component"
+ditto "$SRC/LUDDY.vst3" "$ROOT/Library/Audio/Plug-Ins/VST3/LUDDY.vst3"
+ditto "$SRC/LUDDY.component" "$ROOT/Library/Audio/Plug-Ins/Components/LUDDY.component"
 
 # Que el instalador no "reubique" el plugin si encuentra otra copia en otro lado
 pkgbuild --analyze --root "$ROOT" "$WORK/comp.plist"
@@ -22,14 +22,14 @@ pkgbuild --root "$ROOT" --component-plist "$WORK/comp.plist" --scripts "$HERE/sc
 cat > "$WORK/distribution.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <installer-gui-script minSpecVersion="2">
-  <title>Last Bar FX $VERSION</title>
+  <title>LUDDY $VERSION</title>
   <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
   <domains enable_localSystem="true"/>
   <choices-outline><line choice="default"/></choices-outline>
-  <choice id="default" title="Last Bar FX"><pkg-ref id="com.lastbarfx.plugin"/></choice>
+  <choice id="default" title="LUDDY"><pkg-ref id="com.lastbarfx.plugin"/></choice>
   <pkg-ref id="com.lastbarfx.plugin" version="$VERSION">LastBarFX.pkg</pkg-ref>
 </installer-gui-script>
 XML
-productbuild --distribution "$WORK/distribution.xml" --package-path "$WORK" LastBarFX-Mac-Installer.pkg
+productbuild --distribution "$WORK/distribution.xml" --package-path "$WORK" LUDDY-Mac-Installer.pkg
 rm -rf "$WORK"
-ls -la LastBarFX-Mac-Installer.pkg
+ls -la LUDDY-Mac-Installer.pkg

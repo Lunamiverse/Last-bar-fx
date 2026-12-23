@@ -18,47 +18,47 @@ jobs:
         run: cmake --build build --config Release --target LastBarFX_VST3 LastBarFX_AU LastBarFXHostCheck -- -quiet
       - name: Comprobar arquitecturas (Apple Silicon + Intel)
         run: |
-          lipo -info "build/LastBarFX_artefacts/Release/VST3/Last Bar FX.vst3/Contents/MacOS/Last Bar FX"
-          lipo -info "build/LastBarFX_artefacts/Release/AU/Last Bar FX.component/Contents/MacOS/Last Bar FX"
-          lipo -info "build/LastBarFX_artefacts/Release/VST3/Last Bar FX.vst3/Contents/MacOS/Last Bar FX" | grep -q arm64
-          lipo -info "build/LastBarFX_artefacts/Release/VST3/Last Bar FX.vst3/Contents/MacOS/Last Bar FX" | grep -q x86_64
+          lipo -info "build/LastBarFX_artefacts/Release/VST3/LUDDY.vst3/Contents/MacOS/LUDDY"
+          lipo -info "build/LastBarFX_artefacts/Release/AU/LUDDY.component/Contents/MacOS/LUDDY"
+          lipo -info "build/LastBarFX_artefacts/Release/VST3/LUDDY.vst3/Contents/MacOS/LUDDY" | grep -q arm64
+          lipo -info "build/LastBarFX_artefacts/Release/VST3/LUDDY.vst3/Contents/MacOS/LUDDY" | grep -q x86_64
       - name: Ad-hoc sign
         run: |
           mkdir -p out
-          cp -R "build/LastBarFX_artefacts/Release/VST3/Last Bar FX.vst3" out/
-          cp -R "build/LastBarFX_artefacts/Release/AU/Last Bar FX.component" out/
-          codesign --force --deep -s - "out/Last Bar FX.vst3"
-          codesign --force --deep -s - "out/Last Bar FX.component"
+          cp -R "build/LastBarFX_artefacts/Release/VST3/LUDDY.vst3" out/
+          cp -R "build/LastBarFX_artefacts/Release/AU/LUDDY.component" out/
+          codesign --force --deep -s - "out/LUDDY.vst3"
+          codesign --force --deep -s - "out/LUDDY.component"
           cp packaging/mac/Instalar.command out/
           chmod +x out/Instalar.command
-          cd out && ditto -c -k --sequesterRsrc . ../LastBarFX-macOS.zip
+          cd out && ditto -c -k --sequesterRsrc . ../LUDDY-macOS.zip
       - name: Probar el plugin dentro de un host (como FL Studio) y validar el AU
         run: |
           HC="build/LastBarFXHostCheck_artefacts/Release/LastBarFXHostCheck"
-          "$HC" "out/Last Bar FX.vst3"
+          "$HC" "out/LUDDY.vst3"
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R "out/Last Bar FX.component" ~/Library/Audio/Plug-Ins/Components/
+          cp -R "out/LUDDY.component" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar 2>/dev/null || true
           sleep 2
           auval -a | grep -i "last bar" || true
           auval -v aumf Lwd1 Lwau
-          "$HC" "out/Last Bar FX.component"
+          "$HC" "out/LUDDY.component"
       - name: Instalador .pkg
         run: |
           mkdir -p plugins
-          ditto "out/Last Bar FX.vst3" "plugins/Last Bar FX.vst3"
-          ditto "out/Last Bar FX.component" "plugins/Last Bar FX.component"
+          ditto "out/LUDDY.vst3" "plugins/LUDDY.vst3"
+          ditto "out/LUDDY.component" "plugins/LUDDY.component"
           bash packaging/mac/build_pkg.sh plugins 0.1.${{ github.run_number }}
       - uses: actions/upload-artifact@v6
         with:
-          name: LastBarFX-macOS
+          name: LUDDY-macOS
           path: out/
       - uses: actions/upload-artifact@v6
         with:
           name: zip-macos
           path: |
-            LastBarFX-macOS.zip
-            LastBarFX-Mac-Installer.pkg
+            LUDDY-macOS.zip
+            LUDDY-Mac-Installer.pkg
 
   windows:
     name: Windows (VST3)
@@ -70,7 +70,7 @@ jobs:
       - name: Build
         run: cmake --build build --config Release --target LastBarFX_VST3
       - name: Zip
-        run: Compress-Archive -Path "build/LastBarFX_artefacts/Release/VST3/*" -DestinationPath LastBarFX-Windows.zip
+        run: Compress-Archive -Path "build/LastBarFX_artefacts/Release/VST3/*" -DestinationPath LUDDY-Windows.zip
       - name: Instalador .exe
         env:
           LBFX_VERSION: 0.1.${{ github.run_number }}
@@ -79,17 +79,17 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
           & $iscc packaging\windows\installer.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          Move-Item dist\LastBarFX-Windows-Installer.exe .
+          Move-Item dist\LUDDY-Windows-Installer.exe .
       - uses: actions/upload-artifact@v6
         with:
-          name: LastBarFX-Windows
+          name: LUDDY-Windows
           path: build/LastBarFX_artefacts/Release/VST3/
       - uses: actions/upload-artifact@v6
         with:
           name: zip-windows
           path: |
-            LastBarFX-Windows.zip
-            LastBarFX-Windows-Installer.exe
+            LUDDY-Windows.zip
+            LUDDY-Windows-Installer.exe
 
   tests:
     name: Pruebas de audio (Linux)
@@ -128,19 +128,27 @@ jobs:
         with:
           pattern: zip-*
           merge-multiple: true
+      - name: Copias con el nombre viejo (los links que ya compartiste siguen funcionando)
+        run: |
+          cp LUDDY-Mac-Installer.pkg LastBarFX-Mac-Installer.pkg
+          cp LUDDY-Windows-Installer.exe LastBarFX-Windows-Installer.exe
+          cp LUDDY-macOS.zip LastBarFX-macOS.zip
       - uses: softprops/action-gh-release@v3
         with:
-          tag_name: v0.1.${{ github.run_number }}
-          name: Last Bar FX 0.1.${{ github.run_number }}
+          tag_name: v0.2.${{ github.run_number }}
+          name: LUDDY 0.2.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           make_latest: true
           files: |
+            LUDDY-Mac-Installer.pkg
+            LUDDY-Windows-Installer.exe
+            LUDDY-macOS.zip
             LastBarFX-Mac-Installer.pkg
             LastBarFX-Windows-Installer.exe
             LastBarFX-macOS.zip
-            LastBarFX-Windows.zip
+            LUDDY-Windows.zip
           body: |
-            **Mac:** baja `LastBarFX-Mac-Installer.pkg` y ábrelo. La primera vez macOS lo bloquea porque no está firmado por Apple: haz click derecho > Abrir (o Ajustes del Sistema > Privacidad y seguridad > Abrir igualmente).
-            **Windows:** baja `LastBarFX-Windows-Installer.exe` y ábrelo. Si sale "Windows protegió su PC", pulsa Más información > Ejecutar de todas formas.
+            **Mac:** baja `LUDDY-Mac-Installer.pkg` y ábrelo. La primera vez macOS lo bloquea porque no está firmado por Apple: haz click derecho > Abrir (o Ajustes del Sistema > Privacidad y seguridad > Abrir igualmente).
+            **Windows:** baja `LUDDY-Windows-Installer.exe` y ábrelo. Si sale "Windows protegió su PC", pulsa Más información > Ejecutar de todas formas.
             El instalador pone el plugin en la carpeta de plugins. Luego en FL Studio: Options > Manage plugins > Find more plugins.
             Los .zip son la versión manual, sin instalador.

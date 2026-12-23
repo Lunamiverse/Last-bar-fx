@@ -1,36 +1,49 @@
-# LAST BAR FX
+# LUDDY 🌙
 
-Plugin de efectos para el **final de las frases vocales**: detecta cuándo termina una frase y le pone un efecto artístico a la última palabra (reverb gigante, throw de eco, reverse, stutter, pitch, armonías…). Hecho para FL Studio, fácil y ADHD friendly: eliges un preset, ajustas INTENSIDAD y listo.
+Plugin para **dibujar efectos sobre tu voz** en FL Studio (antes se llamaba *Last Bar FX*). Le das play una vez: LUDDY escucha la voz, la dibuja con los compases de tu beat y marca solo los finales de frase. Eliges un efecto, lo dibujas con el lápiz sobre la palabra que quieras y suena **exacto en ese lugar, en tiempo, cada vez que le das play**. Puedes poner el mismo efecto o varios distintos a la vez (capas) y todo se guarda con el proyecto.
 
 Formatos: **VST3** (Mac y Windows) y **AU** (Mac). Sin inteligencia artificial, sin machine learning y sin internet: todo es DSP clásico que corre dentro del plugin.
 
-![Pantalla principal](docs/01-ui-principal.png)
+![LUDDY](docs/01-ui-principal.png)
 
-## Qué hace hoy (fase 1)
+## Cómo se usa
 
-- **Detección automática del final de frase** por energía de la voz, con umbral adaptativo: mide el ruido de fondo de la pista y funciona con ruido de habitación, reverb grabada o voces bajas. Va en la pista del mixer que tiene solo la voz. Modos: cada frase, cada 2, cada 4, final de verso, o solo MIDI/botón (DISPARAR o una nota MIDI disparan al final de la palabra actual).
-- **127 presets de fábrica** organizados en **Genre DNA**: Trap, Melodic Trap, Drill, UK Drill, NY Drill, Hip-Hop, Boom Bap, R&B, Alternative R&B, Soul, Reggaetón, Latin Trap, Dembow, Pop, Hyperpop, Afrobeats, Dancehall, Afrobeat, Experimental y **Detroit FX**.
-- **Navegador**: Todos / My Favorites / Recientes / Mis presets, búsqueda, filtro por posición (First / Middle / Last), por tipo de efecto, por género, y mezcla de 2 géneros sin duplicados.
-- **Presets propios**: guardar, guardar como, renombrar, duplicar, borrar y restaurar.
-- **A/B** con copiar y swap, **Undo/Redo**, **Random Magic** (dado), **Bypass** sin clicks.
-- **Smart Mix**: iguala el volumen de la cola entre presets, compensación de ganancia y protección contra clipping (limitador a -0.3 dBFS). Se puede apagar.
-- Visualizador en tiempo real: la voz, la cola del efecto, el umbral adaptativo y cada final detectado. Medidores IN/OUT, indicador de clip y la última palabra capturada.
-- Ventana escalable del 70 % al 160 %.
-- Latencia **0**: la voz seca pasa intacta y el efecto se suma encima.
-- Motor: pitch tipo cinta o vocal (con formantes independientes), 2 armonías, reverse, stutter de la última sílaba, filtro con barrido, saturación con oversampling 2x, compresor, crush, ring mod, eco modulado con sync al BPM y ping-pong, chorus y una reverb FDN de 8 líneas con freeze.
+1. Pon LUDDY en la pista del mixer que tiene la voz y dale **play** en FL. Arriba sale la voz con los compases (indicador **EN VIVO**).
+2. Elige un efecto en las pestañas de abajo y **dibújalo con el lápiz** sobre la palabra. O toca una de las marcas de *final de frase*, o pulsa **AUTO** para ponerlo en todos los finales.
+3. Ajusta con los modos (CORTO / MEDIO / LARGO, TELÉFONO / RADIO…), las 3 perillas y, en el stutter, los **PASOS**.
+4. **PLAY** / **REPETIR** lo escuchan dentro del plugin; **A TU DAW** te da el audio con los efectos para arrastrarlo a FL.
 
-| Genre DNA | Editar preset |
+Herramientas: lápiz, borrador, tijera y mano; **LIMPIAR**, deshacer/rehacer, **GRID** (libre, 1/16, 1/8, 1/4, compás), regla (clic = PLAY desde ahí), Ctrl + rueda = zoom, mini-mapa abajo. El BPM y el compás vienen de FL (o se ponen a mano).
+
+## Efectos
+
+| | |
 |---|---|
-| ![Genre DNA](docs/02-genre-dna.png) | ![Editar](docs/03-editar.png) |
+| **THROW** | la palabra rebota de lado a lado en tiempo y se va (1/8, 1/4, 1/2) |
+| **REVERSE** | reverb al revés que **entra** a la palabra: crece antes y termina justo donde empieza |
+| **STUTTER** | ta-ta-ta-palabra en tiempo, con 8 PASOS, ping-pong y fade in |
+| **TAPE** | tape stop al final de la zona |
+| **DEMON** | una voz grave y oscura debajo de la tuya |
+| **DOUBLER** | dos tomas extra a los lados |
+| **PHONE** | teléfono, radio o megáfono |
+| **DELAY** | delay estéreo clásico sincronizado |
+| **REVERB** | de cuarto a catedral |
+| **REV REVERB** | la cola al revés crece después de la zona y se corta en tiempo |
+| **CHORUS**, **PITCH** (con formante), **HARMONY** | |
+| **PRESET** | cualquiera de los 127 presets de la librería (Genre DNA) como zona |
+
+Cada zona se prepara de antemano a partir de la voz capturada (en segundo plano, nunca en el hilo de audio) y se suma en su posición exacta. Latencia **0**. El modo anterior (detección automática en vivo con los 127 presets, A/B, Smart Mix…) sigue en el menú: *Modo en vivo*.
+
+![Librería](docs/02-libreria.png)
 
 ## Pruebas
 
-Las pruebas automáticas están en `Tests/` y el último reporte en [docs/RESULTADOS_PRUEBAS.md](docs/RESULTADOS_PRUEBAS.md). Usan voces **sintéticas** (espeak-ng), no grabaciones reales; todavía falta probar con acapellas reales y dentro de FL Studio.
+Las pruebas automáticas están en `Tests/` y el último reporte en [docs/RESULTADOS_PRUEBAS.md](docs/RESULTADOS_PRUEBAS.md): cada efecto (nivel, picos, clicks y posición exacta), capas, deshacer, guardar y reabrir el proyecto. `Tests/host/HostCheck.cpp` carga el VST3/AU compilado como un DAW y abre un proyecto con una zona para comprobar que el eco cae exacto. Usan voces **sintéticas** (espeak-ng), no grabaciones reales; todavía falta probar con acapellas reales y dentro de FL Studio.
 
 ## Descargar e instalar
 
-- **Mac (VST3 + AU):** [LastBarFX-Mac-Installer.pkg](https://github.com/Lunamiverse/Last-bar-fx/releases/latest/download/LastBarFX-Mac-Installer.pkg)
-- **Windows (VST3):** [LastBarFX-Windows-Installer.exe](https://github.com/Lunamiverse/Last-bar-fx/releases/latest/download/LastBarFX-Windows-Installer.exe)
+- **Mac (VST3 + AU):** [LUDDY-Mac-Installer.pkg](https://github.com/Lunamiverse/Last-bar-fx/releases/latest/download/LUDDY-Mac-Installer.pkg)
+- **Windows (VST3):** [LUDDY-Windows-Installer.exe](https://github.com/Lunamiverse/Last-bar-fx/releases/latest/download/LUDDY-Windows-Installer.exe)
 
 Abre el instalador y listo: pone el plugin en la carpeta de plugins del sistema. Como no está firmado:
 - En Mac, la primera vez haz click derecho > **Abrir** sobre el .pkg (o Ajustes del Sistema > Privacidad y seguridad > **Abrir igualmente**).
@@ -38,23 +51,23 @@ Abre el instalador y listo: pone el plugin en la carpeta de plugins del sistema.
 
 Después, en FL Studio: *Options > Manage plugins > Find more plugins*.
 
-Versión manual sin instalador: [Mac .zip](https://github.com/Lunamiverse/Last-bar-fx/releases/latest/download/LastBarFX-macOS.zip) · [Windows .zip](https://github.com/Lunamiverse/Last-bar-fx/releases/latest/download/LastBarFX-Windows.zip)
+Versión manual sin instalador: [Mac .zip](https://github.com/Lunamiverse/Last-bar-fx/releases/latest/download/LUDDY-macOS.zip) · [Windows .zip](https://github.com/Lunamiverse/Last-bar-fx/releases/latest/download/LUDDY-Windows.zip)
 
 ## Compilaciones de prueba
 
 Cada push a `main` compila el plugin en GitHub Actions. En la pestaña **Actions** → la última ejecución de *Build* → **Artifacts**:
 
-- `LastBarFX-macOS`: `Last Bar FX.vst3` y `Last Bar FX.component` (Apple Silicon e Intel).
-- `LastBarFX-Windows`: `Last Bar FX.vst3`.
+- `LUDDY-macOS`: `LUDDY.vst3` y `LUDDY.component` (Apple Silicon e Intel).
+- `LUDDY-Windows`: `LUDDY.vst3`.
 
 ### Instalar
 
 - **Mac**: copia el `.vst3` a `~/Library/Audio/Plug-Ins/VST3/` y el `.component` a `~/Library/Audio/Plug-Ins/Components/`. El plugin no está firmado con un certificado de Apple, así que la primera vez hay que quitarle la cuarentena en Terminal:
   ```
-  xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"Last Bar FX.vst3"
-  xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/"Last Bar FX.component"
+  xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/"LUDDY.vst3"
+  xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/"LUDDY.component"
   ```
-- **Windows**: copia la carpeta `Last Bar FX.vst3` a `C:\Program Files\Common Files\VST3\`.
+- **Windows**: copia la carpeta `LUDDY.vst3` a `C:\Program Files\Common Files\VST3\`.
 - En FL Studio: *Options → Manage plugins → Find more plugins*, y luego ponlo en el mixer del canal de la voz.
 
 ## Compilar tú mismo

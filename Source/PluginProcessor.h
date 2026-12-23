@@ -6,6 +6,7 @@
 #include "Presets.h"
 #include "PresetManager.h"
 #include "PhraseDetector.h"
+#include "Timeline.h"
 #include "TailEngine.h"
 
 //==============================================================================
@@ -29,7 +30,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "Last Bar FX"; }
+    const juce::String getName() const override { return "LUDDY"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -81,12 +82,23 @@ public:
     std::atomic<float> loudCompDb { 0.0f };     // compensacion actual del Smart Mix
     TailEngine engine;
 
+    //==== LINEA DE TIEMPO (modo principal) ====
+    Timeline timeline;
+    std::atomic<bool> liveMode { false };
+    std::atomic<double> hostBpm { 0.0 };              // 0 = el host no lo dice
+    std::atomic<int> sigNum { 4 }, sigDen { 4 };
+    double manualBpm = 0.0;                           // BPM puesto a mano (0 = el del host)
+    double effectiveBpm() const { return manualBpm > 0 ? manualBpm : (hostBpm.load() > 0 ? hostBpm.load() : 120.0); }     // false = linea de tiempo; true = modo en vivo de antes
+    FxLayer makeLayer (const juce::String& presetKey) const;   // preset + intensidad actual
+    static void renderLayers (const juce::AudioBuffer<float>& mono, const std::vector<FxLayer>& layers,
+                              double sr, double bpm, Timeline::RenderOut& out);
+
 private:
     void timerCallback() override;
     float p (const char* id) const;      // sin asignar memoria: seguro en el hilo de audio
     void loadValues (const std::map<juce::String, float>& values);
     std::map<juce::String, float> currentValues() const;
-    void processChunk (float* const* io, int numCh, int n, juce::MidiBuffer& midi, int midiOffset);
+    void processChunk (float* const* io, int numCh, int n, juce::MidiBuffer& midi, int midiOffset, bool tlPlaying, juce::int64 tlPos);
 
     std::vector<std::atomic<float>*> raw;    // alineado con paramSpecs()
     juce::String presetKey;
@@ -100,7 +112,8 @@ private:
     juce::int64 lastChangeMs = 0;
 
     PhraseDetector detector;
-    juce::AudioBuffer<float> ring, wetBuf;
+    juce::AudioBuffer<float> ring, wetBuf, tlBuf;
+    juce::SmoothedValue<float> tlGain;
     int ringSize = 0, maxBlock = 512;
     juce::int64 now = 0;
     int phraseCounter = 0;

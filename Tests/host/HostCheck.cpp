@@ -4,6 +4,24 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <iostream>
 
+struct Head : juce::AudioPlayHead
+{
+    juce::int64 pos = 0; bool playing = true;
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        PositionInfo i; i.setIsPlaying (playing); i.setTimeInSamples (pos); i.setBpm (120.0);
+        i.setTimeSignature (TimeSignature { 4, 4 });
+        return i;
+    }
+};
+
+static float rmsRangeDb (const juce::AudioBuffer<float>& b, int from, int to)
+{
+    double s = 0; int n = 0;
+    for (int c = 0; c < b.getNumChannels(); ++c) for (int i = juce::jmax (0, from); i < juce::jmin (to, b.getNumSamples()); ++i) { s += b.getSample (c, i) * b.getSample (c, i); ++n; }
+    return (float) (10.0 * std::log10 (s / juce::jmax (1, n) + 1e-20));
+}
+
 static float rmsDb (const juce::AudioBuffer<float>& b)
 {
     double s = 0; for (int c = 0; c < b.getNumChannels(); ++c) for (int i = 0; i < b.getNumSamples(); ++i) s += b.getSample (c, i) * b.getSample (c, i);
@@ -93,6 +111,101 @@ int main (int argc, char** argv)
         if (! ok) ++fails;
         inst->releaseResources();
     }
+    // ---- Proyecto con una zona dibujada (como al abrir un proyecto de FL guardado con LUDDY) ----
+    // 1) FL reproduce la voz: el plugin la captura. 2) Se guarda el proyecto y se le anade una zona THROW
+    // en la 2a frase. 3) Se abre ese proyecto y se reproduce: el eco tiene que caer 1/4 (0.5 s a 120 BPM)
+    // despues del final de la zona, y nada antes.
+    if (isAU) std::cout << "(la prueba del proyecto con zona se hace con el VST3: el AU usa el mismo codigo)\n";
+    else
+    {
+        const double sr = 48000.0; const int block = 512;
+        juce::String err;
+        auto inst = fmt.createInstanceFromDescription (*descs[0], sr, block, err);
+        if (! inst) { std::cout << "FALLO: no se pudo crear: " << err << "\n"; ++fails; }
+        else
+        {
+            Head head;
+            inst->setPlayHead (&head);
+            inst->setRateAndBufferSizeDetails (sr, block);
+            inst->prepareToPlay (sr, block);
+            const int len = (int) (8.0 * sr);
+            juce::AudioBuffer<float> in (2, len); in.clear();
+            for (int c = 0; c < 2; ++c) in.copyFrom (c, 0, voice, juce::jmin (c, voice.getNumChannels() - 1), 0, juce::jmin (len, voice.getNumSamples()));
+            auto play = [&]
+            {
+                juce::AudioBuffer<float> out; out.makeCopyOf (in);
+                juce::MidiBuffer midi;
+                for (int pos = 0; pos < len; pos += block)
+                {
+                    head.pos = pos;
+                    juce::AudioBuffer<float> view (out.getArrayOfWritePointers(), 2, pos, juce::jmin (block, len - pos));
+                    inst->processBlock (view, midi);
+                }
+                return out;
+            };
+            play();
+            juce::MemoryBlock mb; inst->getStateInformation (mb);
+            // el host VST3 envuelve el estado del plugin: <VST3PluginState><IComponent>base64</IComponent>...
+            auto wrap = juce::AudioProcessor::getXmlFromBinary (mb.getData(), (int) mb.getSize());
+            juce::MemoryBlock inner;
+            if (wrap != nullptr && wrap->hasTagName ("VST3PluginState"))
+                if (auto* ic = wrap->getChildByName ("IComponent")) inner.fromBase64Encoding (ic->getAllSubText());
+            auto xml = juce::AudioProcessor::getXmlFromBinary (inner.getData(), (int) inner.getSize());
+            const int zs = (int) (2.0 * sr), ze = (int) (3.2 * sr);
+            bool built = false;
+            if (xml != nullptr)
+                if (auto* tlx = xml->getChildByName ("Timeline"))
+                {
+                    juce::MemoryBlock audio ((size_t) (ze - zs) * 2);
+                    auto* d = static_cast<juce::int16*> (audio.getData());
+                    for (int i = zs; i < ze; ++i) d[i - zs] = (juce::int16) juce::roundToInt (juce::jlimit (-1.0f, 1.0f, 0.5f * (in.getSample (0, i) + in.getSample (1, i))) * 32767.0f);
+                    auto* r = tlx->createNewChildElement ("Region");
+                    r->setAttribute ("start", zs); r->setAttribute ("end", ze);
+                    r->setAttribute ("base64:audio", audio.toBase64Encoding());
+                    auto* l = r->createNewChildElement ("Layer");
+                    l->setAttribute ("key", "fx:throw"); l->setAttribute ("name", "THROW");
+                    l->setAttribute ("a", 0.45); l->setAttribute ("b", 0.55); l->setAttribute ("c", 0.6); l->setAttribute ("size", 1.0);
+                    built = true;
+                }
+            if (! built) { std::cout << "FALLO: el estado no trae la linea de tiempo\n"; ++fails; }
+            else
+            {
+                juce::MemoryBlock in2; juce::AudioProcessor::copyXmlToBinary (*xml, in2);
+                auto* ic = wrap->getChildByName ("IComponent");
+                ic->deleteAllTextElements();
+                ic->addTextElement (in2.toBase64Encoding());
+                juce::MemoryBlock mb2; juce::AudioProcessor::copyXmlToBinary (*wrap, mb2);
+                inst->setStateInformation (mb2.getData(), (int) mb2.getSize());
+                // el efecto se prepara en segundo plano: le damos tiempo al plugin
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (3000);
+                auto out = play();
+                juce::AudioBuffer<float> diff; diff.makeCopyOf (out);
+                for (int c = 0; c < 2; ++c) diff.addFrom (c, 0, in, c, 0, len, -1.0f);
+                const int d0 = (int) (0.5 * sr);
+                const float before = rmsRangeDb (diff, 0, zs + d0 - (int) (0.002 * sr));
+                const float echo   = rmsRangeDb (diff, zs + d0, ze + d0);
+                const float voiceDb = rmsRangeDb (in, zs, ze);
+                // donde empieza el eco (primera muestra distinta del seco)
+                int lag = -1;
+                for (int i = 0; i < len && lag < 0; ++i) if (std::abs (diff.getSample (0, i)) + std::abs (diff.getSample (1, i)) > 1e-5f) lag = i - zs;
+                const bool ok = before < -90.0f && echo > voiceDb - 20.0f && std::abs (lag - d0) <= (int) (0.002 * sr);
+                std::cout << (ok ? "OK    " : "FALLO ") << "proyecto con zona THROW: antes del eco " << before << " dB, eco " << echo << " dB (voz " << voiceDb
+                          << " dB), el eco empieza " << lag << " muestras despues del inicio de la zona (1/4 a 120 BPM = " << d0 << ")\n";
+                if (! ok) ++fails;
+                // y al volver a guardar, la zona sigue ahi
+                juce::MemoryBlock mb3; inst->getStateInformation (mb3);
+                auto w3 = juce::AudioProcessor::getXmlFromBinary (mb3.getData(), (int) mb3.getSize());
+                juce::MemoryBlock i3;
+                if (w3 != nullptr) if (auto* c3 = w3->getChildByName ("IComponent")) i3.fromBase64Encoding (c3->getAllSubText());
+                auto x3 = juce::AudioProcessor::getXmlFromBinary (i3.getData(), (int) i3.getSize());
+                const bool kept = x3 != nullptr && x3->getChildByName ("Timeline") != nullptr && x3->getChildByName ("Timeline")->getChildByName ("Region") != nullptr;
+                std::cout << (kept ? "OK    " : "FALLO ") << "la zona se guarda otra vez con el proyecto\n";
+                if (! kept) ++fails;
+            }
+            inst->releaseResources();
+        }
+    }
+
     std::cout << (fails == 0 ? "TODO OK\n" : "HAY FALLOS\n");
     return fails == 0 ? 0 : 1;
 }

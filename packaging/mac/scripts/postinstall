@@ -1,4 +1,10 @@
 #!/bin/bash
+# Quita la version vieja (Last Bar FX) para que FL no la muestre dos veces: LUDDY es el mismo plugin
+# (mismo identificador), asi tus proyectos viejos abren con LUDDY.
+rm -rf "/Library/Audio/Plug-Ins/VST3/Last Bar FX.vst3" "/Library/Audio/Plug-Ins/Components/Last Bar FX.component"
+for h in /Users/*; do
+  rm -rf "$h/Library/Audio/Plug-Ins/VST3/Last Bar FX.vst3" "$h/Library/Audio/Plug-Ins/Components/Last Bar FX.component" 2>/dev/null || true
+done
 # Hace que macOS vuelva a escanear los Audio Units recien instalados.
 killall -9 AudioComponentRegistrar 2>/dev/null || true
 exit 0

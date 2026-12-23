@@ -53,7 +53,7 @@ void TailEngine::prepare (double sampleRate, int maximumBlock)
 {
     sr = sampleRate;
     maxBlock = juce::jmax (maximumBlock, 512);
-    word.setSize (2, (int) (2.6 * sr));
+    word.setSize (2, (int) (8.0 * sr));      // partes largas de la linea de tiempo
     wet.setSize (2, maxBlock);
     delay.setSize (2, (int) (3.2 * sr));
     chorusBuf.setSize (2, (int) (0.05 * sr));

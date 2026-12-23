@@ -1,0 +1,189 @@
+#pragma once
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_events/juce_events.h>
+#include <juce_data_structures/juce_data_structures.h>
+#include <atomic>
+#include <map>
+#include <vector>
+#include "PhraseDetector.h"
+
+//==============================================================================
+// LINEA DE TIEMPO
+//
+//  1. Mientras FL reproduce, la voz que entra se guarda segun su posicion en el proyecto.
+//  2. El usuario marca "partes" (o toca un final detectado). Cada parte tiene 1 o mas CAPAS de efecto.
+//  3. Cada parte se renderiza de antemano (hilo de fondo) a partir de la voz capturada.
+//  4. Al reproducir, el hilo de audio suma el efecto ya preparado justo en su posicion: en tiempo exacto,
+//     sin latencia, y siempre igual. Partes, capas y audio fuente se guardan con el proyecto.
+//
+// El hilo de audio nunca reserva memoria ni espera: lee una "foto" inmutable de lo renderizado.
+//==============================================================================
+struct FxLayer
+{
+    juce::String presetKey, name;
+    std::map<juce::String, float> values;
+};
+
+struct TimelineRegion
+{
+    int id = 0;
+    juce::int64 start = 0, end = 0;          // muestras del proyecto
+    std::vector<FxLayer> layers;
+    juce::AudioBuffer<float> source;         // la voz de esa parte (mono), copiada al crearla
+    int renderVersion = 0;                    // sube con cada cambio
+};
+
+struct TimelineEnding { juce::int64 start = 0, end = 0; };
+
+class Timeline : private juce::Timer
+{
+public:
+    struct RenderOut
+    {
+        juce::AudioBuffer<float> wet;     // se suma
+        juce::int64 wetOffset = 0;        // respecto al inicio de la parte
+        std::vector<float> dryGain;       // ganancia del seco dentro de la parte
+    };
+    using RenderFn = std::function<void (const juce::AudioBuffer<float>& monoWord, const std::vector<FxLayer>& layers,
+                                         double sr, double bpm, RenderOut& out)>;
+
+    Timeline();
+    ~Timeline() override;
+
+    //==== hilo de audio ====
+    void prepare (double sampleRate);                               // no tiempo real (prepareToPlay)
+    void capture (juce::int64 pos, const float* l, const float* r, int n) noexcept;
+    // ioL/ioR = la voz seca (se atenua donde un efecto la reemplaza); wetL/wetR = se suman los efectos
+    void play (juce::int64 pos, float* ioL, float* ioR, float* wetL, float* wetR, int n, bool affectDry) noexcept;
+
+    // audicion con FL parado: PLAY WORD (seco) / PREVIEW (con efectos)
+    void startAudition (int regionId, bool withFx);
+    void stopAudition();
+    bool isAuditioning() const { return audition.load() != nullptr; }
+    void renderAudition (float* l, float* r, int n) noexcept;
+    // la parte con efectos mezclada a un buffer (para arrastrar a FL)
+    bool bounce (int regionId, juce::AudioBuffer<float>& out, double& sampleRate) const;
+    bool captureEnabled = true;           // boton CAPTURE (solo hilo de mensajes lo cambia)
+    std::atomic<bool> captureOn { true };
+
+    //==== hilo de mensajes ====
+    RenderFn renderFn;
+    std::function<void()> onChange;          // la UI repinta
+    double bpm = 120.0;
+    bool smart = true;
+
+    const std::vector<TimelineRegion>& getRegions() const { return regions; }
+    const TimelineRegion* findRegion (int id) const;
+    int addRegion (juce::int64 start, juce::int64 end, const FxLayer& firstLayer);
+    void removeRegion (int id);
+    void clearRegions();
+    void addLayer (int regionId, const FxLayer& layer);
+    void removeLayer (int regionId, int layerIndex);
+    void setLayer (int regionId, int layerIndex, const FxLayer& layer);
+    void setLayers (int regionId, const std::vector<FxLayer>& layers);
+    void setRegionBounds (int regionId, juce::int64 start, juce::int64 end);
+    bool hasAudio (juce::int64 start, juce::int64 end) const;
+    void splitRegion (int regionId, juce::int64 at);
+    void eraseRange (juce::int64 a, juce::int64 b, const juce::String& onlyKey = {});   // borra/recorta zonas
+    // deshacer / rehacer de las zonas (llamar pushUndo ANTES de cada cambio del usuario)
+    void pushUndo();
+    bool undo();
+    bool redo();
+    bool canUndo() const { return ! undoStack.empty(); }
+    bool canRedo() const { return ! redoStack.empty(); }
+    // PLAY / REPETIR dentro del plugin (con FL parado): voz capturada + zonas
+    void playRange (juce::int64 a, juce::int64 b, bool loop);
+    void renderMixdown (juce::int64 a, juce::int64 b, juce::AudioBuffer<float>& out) const;   // voz + zonas
+    void clearCapture();
+    juce::int64 getAuditionPos() const;     // -1 si no suena
+    bool isRendered (int regionId) const;
+    void rerenderAll();
+
+    // finales de frase sugeridos (analisis de la voz capturada)
+    const std::vector<TimelineEnding>& getEndings() const { return endings; }
+    void setDetection (float sensitivity, float gapMs) { detSens = sensitivity; detGap = gapMs; }
+    void analyseNow();
+
+    // vista general de la voz para dibujar
+    static constexpr int peakShift = 8;                                  // 1 pico cada 256 muestras
+    int getNumPeakBlocks() const { return (int) ((maxPos.load() >> peakShift) + 1); }
+    float getPeak (int block) const { return block >= 0 && block < (int) peaks.size() ? peaks[(size_t) block] / 255.0f : 0.0f; }
+    bool isHeard (int block) const { return block >= 0 && block < (int) heard.size() && heard[(size_t) block] != 0; }
+    double getSampleRate() const { return sr; }
+    juce::int64 getMaxPos() const { return maxPos.load(); }
+
+    std::atomic<juce::int64> uiPlayPos { 0 };
+    std::atomic<bool> uiPlaying { false };
+
+    // ajustes por defecto de cada efecto (lo que usa la proxima zona) y preset de libreria elegido
+    std::map<juce::String, FxLayer> defaults;
+    juce::String libraryKey;
+
+    juce::ValueTree toValueTree() const;
+    void fromValueTree (const juce::ValueTree&);
+
+private:
+    void timerCallback() override;
+    void requestRender (int regionId);
+    void publish();
+    juce::int64 toIndex (juce::int64 pos) const { return pos; }
+
+    struct Rendered : public juce::ReferenceCountedObject
+    {
+        using Ptr = juce::ReferenceCountedObjectPtr<Rendered>;
+        juce::int64 wetStart = 0, dryStart = 0;
+        juce::AudioBuffer<float> wet;
+        std::vector<float> dryGain;
+        bool replacesDry = false;
+        int version = 0;
+    };
+    struct Audition : public juce::ReferenceCountedObject
+    {
+        using Ptr = juce::ReferenceCountedObjectPtr<Audition>;
+        juce::AudioBuffer<float> audio;
+        std::atomic<int> pos { 0 };
+        juce::int64 origin = -1;     // muestra del proyecto donde empieza (-1 = audicion de una zona)
+        bool loop = false;
+    };
+    std::atomic<Audition*> audition { nullptr };
+    Audition::Ptr auditionHold;
+    std::vector<std::pair<Audition::Ptr, juce::int64>> graveyardAud;
+    struct PlaySet : public juce::ReferenceCountedObject
+    {
+        using Ptr = juce::ReferenceCountedObjectPtr<PlaySet>;
+        std::vector<Rendered::Ptr> items;
+    };
+
+    double sr = 0.0;
+    double regionsSr = 0.0;                  // frecuencia en la que estan expresadas las zonas
+    void rescaleRegions (double from, double to);
+    std::vector<juce::int16> data;          // voz capturada (mono)
+    std::vector<juce::uint8> peaks, heard;
+    std::atomic<juce::int64> maxPos { 0 };
+    std::atomic<juce::uint32> captureVersion { 0 };
+    juce::uint32 analysedVersion = 0;
+    juce::int64 lastAnalysisMs = 0;
+
+    std::vector<TimelineRegion> regions;
+    std::vector<std::vector<TimelineRegion>> undoStack, redoStack;
+    void restoreRegions (std::vector<TimelineRegion>&& r);
+    std::map<int, Rendered::Ptr> rendered;
+    int nextId = 1;
+public:
+    bool getRegionMix (int regionId, bool withFx, juce::AudioBuffer<float>& out) const;
+private:
+    std::vector<TimelineEnding> endings;
+    float detSens = 50.0f, detGap = 300.0f;
+public:
+    float maxWordMs = 900.0f;      // un final = la ultima palabra (como mucho esto)
+private:
+
+    std::atomic<PlaySet*> live { nullptr };
+    PlaySet::Ptr current;
+    std::vector<std::pair<PlaySet::Ptr, juce::int64>> graveyard;
+
+    juce::ThreadPool pool { 1 };
+    std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Timeline)
+};

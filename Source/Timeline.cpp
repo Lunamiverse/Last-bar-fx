@@ -1,0 +1,611 @@
+#include "Timeline.h"
+
+namespace
+{
+    constexpr double maxSeconds = 8.0 * 60.0;              // 8 minutos de proyecto
+    constexpr juce::int64 maxSamplesCap = 48000LL * 60 * 8 * 2;
+}
+
+Timeline::Timeline() { startTimerHz (10); }
+
+Timeline::~Timeline()
+{
+    stopTimer();
+    alive->store (false);
+    pool.removeAllJobs (true, 5000);
+    live.store (nullptr);
+}
+
+void Timeline::prepare (double sampleRate)
+{
+    if (sampleRate <= 0) return;
+    if (std::abs (sampleRate - sr) < 1.0 && ! data.empty()) return;
+    // cambio de frecuencia: la voz capturada ya no coincide con las posiciones
+    live.store (nullptr);
+    sr = sampleRate;
+    const auto n = (size_t) juce::jmin<juce::int64> ((juce::int64) (sr * maxSeconds), maxSamplesCap);
+    data.assign (n, 0);
+    peaks.assign ((n >> peakShift) + 1, 0);
+    heard.assign ((n >> peakShift) + 1, 0);
+    maxPos.store (0);
+    captureVersion.fetch_add (1);
+    juce::MessageManager::callAsync ([a = alive, this, rate = sampleRate]
+    {
+        if (! a->load()) return;
+        if (regionsSr > 0 && std::abs (regionsSr - rate) > 1.0) rescaleRegions (regionsSr, rate);
+        regionsSr = rate;
+        rerenderAll();
+    });
+}
+
+void Timeline::rescaleRegions (double from, double to)
+{
+    const double scale = to / from;
+    for (auto& r : regions)
+    {
+        r.start = (juce::int64) std::llround ((double) r.start * scale);
+        r.end   = (juce::int64) std::llround ((double) r.end * scale);
+        const int n = r.source.getNumSamples();
+        const int outN = juce::jmax (1, (int) std::llround (n * scale));
+        juce::AudioBuffer<float> o (1, outN);
+        for (int i = 0; i < outN; ++i)
+        {
+            const double x = i / scale; const int a = (int) x; const float f = (float) (x - a);
+            const float s0 = a < n ? r.source.getSample (0, a) : 0.0f, s1 = a + 1 < n ? r.source.getSample (0, a + 1) : s0;
+            o.setSample (0, i, s0 + (s1 - s0) * f);
+        }
+        r.source = std::move (o);
+    }
+    rendered.clear();
+    publish();
+}
+
+void Timeline::capture (juce::int64 pos, const float* l, const float* r, int n) noexcept
+{
+    const auto cap = (juce::int64) data.size();
+    if (! captureOn.load (std::memory_order_relaxed)) return;
+    if (pos < 0 || cap == 0 || n <= 0) return;
+    if (pos >= cap) return;
+    const int m = (int) juce::jmin<juce::int64> (n, cap - pos);
+    for (int i = 0; i < m; ++i)
+    {
+        float x = r != nullptr ? 0.5f * (l[i] + r[i]) : l[i];
+        if (! (x == x)) x = 0.0f;
+        x = juce::jlimit (-1.0f, 1.0f, x);
+        const auto idx = (size_t) (pos + i);
+        data[idx] = (juce::int16) juce::roundToInt (x * 32767.0f);
+        const auto b = idx >> peakShift;
+        const auto a = (juce::uint8) juce::jmin (255, (int) (std::sqrt (std::abs (x)) * 255.0f));
+        if (heard[b] == 0) { heard[b] = 1; peaks[b] = a; }
+        else if (a > peaks[b]) peaks[b] = a;
+    }
+    const auto end = pos + m;
+    if (end > maxPos.load (std::memory_order_relaxed)) maxPos.store (end);
+    captureVersion.fetch_add (1, std::memory_order_relaxed);
+}
+
+void Timeline::play (juce::int64 pos, float* ioL, float* ioR, float* wetL, float* wetR, int n, bool affectDry) noexcept
+{
+    auto* set = live.load (std::memory_order_acquire);
+    if (set == nullptr || n <= 0) return;
+    for (auto& it : set->items)
+    {
+        const auto len = (juce::int64) it->wet.getNumSamples();
+        auto a = juce::jmax (pos, it->wetStart), b = juce::jmin (pos + n, it->wetStart + len);
+        if (b > a)
+        {
+            const int off = (int) (a - pos), src = (int) (a - it->wetStart), cnt = (int) (b - a);
+            juce::FloatVectorOperations::add (wetL + off, it->wet.getReadPointer (0, src), cnt);
+            juce::FloatVectorOperations::add (wetR + off, it->wet.getReadPointer (1, src), cnt);
+        }
+        if (! affectDry || ! it->replacesDry) continue;
+        const auto dl = (juce::int64) it->dryGain.size();
+        a = juce::jmax (pos, it->dryStart); b = juce::jmin (pos + n, it->dryStart + dl);
+        for (auto t = a; t < b; ++t)
+        {
+            const float g = it->dryGain[(size_t) (t - it->dryStart)];
+            ioL[t - pos] *= g;
+            if (ioR != nullptr && ioR != ioL) ioR[t - pos] *= g;
+        }
+    }
+}
+
+void Timeline::renderAudition (float* l, float* r, int n) noexcept
+{
+    auto* a = audition.load (std::memory_order_acquire);
+    if (a == nullptr) return;
+    const int len = a->audio.getNumSamples();
+    int done = 0;
+    while (done < n)
+    {
+        int p = a->pos.load();
+        if (p >= len) { if (a->loop && len > 0) { p = 0; } else break; }
+        const int m = juce::jmin (n - done, len - p);
+        juce::FloatVectorOperations::add (l + done, a->audio.getReadPointer (0, p), m);
+        juce::FloatVectorOperations::add (r + done, a->audio.getReadPointer (1, p), m);
+        a->pos.store (p + m);
+        done += m;
+    }
+}
+
+juce::int64 Timeline::getAuditionPos() const
+{
+    auto* a = audition.load();
+    if (a == nullptr || a->origin < 0) return -1;
+    return a->origin + a->pos.load();
+}
+
+void Timeline::renderMixdown (juce::int64 a, juce::int64 b, juce::AudioBuffer<float>& out) const
+{
+    const int n = (int) juce::jmax<juce::int64> (0, b - a);
+    out.setSize (2, n);
+    out.clear();
+    if (n == 0) return;
+    std::vector<float> dryG ((size_t) n, 1.0f);
+    for (auto& [id, rd] : rendered)
+    {
+        if (! rd->replacesDry) continue;
+        for (size_t k = 0; k < rd->dryGain.size(); ++k)
+        {
+            const auto t = rd->dryStart + (juce::int64) k;
+            if (t >= a && t < b) dryG[(size_t) (t - a)] *= rd->dryGain[k];
+        }
+    }
+    for (int i = 0; i < n; ++i)
+    {
+        const auto idx = (size_t) (a + i);
+        const float v = idx < data.size() ? data[idx] / 32767.0f * dryG[(size_t) i] : 0.0f;
+        out.setSample (0, i, v); out.setSample (1, i, v);
+    }
+    for (auto& [id, rd] : rendered)
+    {
+        const auto s0 = juce::jmax (a, rd->wetStart), s1 = juce::jmin (b, rd->wetStart + rd->wet.getNumSamples());
+        if (s1 <= s0) continue;
+        for (int c = 0; c < 2; ++c) out.addFrom (c, (int) (s0 - a), rd->wet, c, (int) (s0 - rd->wetStart), (int) (s1 - s0));
+    }
+}
+
+void Timeline::playRange (juce::int64 a, juce::int64 b, bool loop)
+{
+    const auto total = juce::jmin<juce::int64> (maxPos.load(), (juce::int64) data.size());
+    a = juce::jlimit<juce::int64> (0, total, a); b = juce::jlimit<juce::int64> (a, total, b);
+    if (b - a < (juce::int64) (0.05 * sr)) return;
+    Audition::Ptr au = new Audition();
+    au->origin = a; au->loop = loop;
+    renderMixdown (a, b, au->audio);
+    const int n = au->audio.getNumSamples();
+    const int f = juce::jmin (n / 2, (int) (0.005 * sr));
+    for (int c = 0; c < 2; ++c) for (int i = 0; i < f; ++i) { const float g = (float) i / (float) f; au->audio.getWritePointer (c)[i] *= g; au->audio.getWritePointer (c)[n - 1 - i] *= g; }
+    if (auditionHold != nullptr) graveyardAud.push_back ({ auditionHold, juce::Time::currentTimeMillis() });
+    auditionHold = au;
+    audition.store (au.get());
+}
+
+void Timeline::clearCapture()
+{
+    std::fill (data.begin(), data.end(), (juce::int16) 0);
+    std::fill (peaks.begin(), peaks.end(), (juce::uint8) 0);
+    std::fill (heard.begin(), heard.end(), (juce::uint8) 0);
+    maxPos.store (0);
+    endings.clear();
+    clearRegions();
+}
+
+void Timeline::pushUndo()
+{
+    undoStack.push_back (regions);
+    if (undoStack.size() > 60) undoStack.erase (undoStack.begin());
+    redoStack.clear();
+}
+
+void Timeline::restoreRegions (std::vector<TimelineRegion>&& r)
+{
+    regions = std::move (r);
+    for (auto it = rendered.begin(); it != rendered.end();)
+        it = findRegion (it->first) == nullptr ? rendered.erase (it) : std::next (it);
+    publish();
+    rerenderAll();
+    if (onChange) onChange();
+}
+
+bool Timeline::undo()
+{
+    if (undoStack.empty()) return false;
+    redoStack.push_back (regions);
+    auto r = std::move (undoStack.back()); undoStack.pop_back();
+    restoreRegions (std::move (r));
+    return true;
+}
+
+bool Timeline::redo()
+{
+    if (redoStack.empty()) return false;
+    undoStack.push_back (regions);
+    auto r = std::move (redoStack.back()); redoStack.pop_back();
+    restoreRegions (std::move (r));
+    return true;
+}
+
+void Timeline::splitRegion (int regionId, juce::int64 at)
+{
+    auto* r = findRegion (regionId);
+    if (r == nullptr || at <= r->start + (juce::int64) (0.04 * sr) || at >= r->end - (juce::int64) (0.04 * sr)) return;
+    const auto layers = r->layers; const auto end = r->end;
+    setRegionBounds (regionId, r->start, at);
+    if (layers.empty()) return;
+    const int nid = addRegion (at, end, layers[0]);
+    for (size_t i = 1; i < layers.size(); ++i) addLayer (nid, layers[i]);
+}
+
+void Timeline::eraseRange (juce::int64 a, juce::int64 b, const juce::String& onlyKey)
+{
+    if (b < a) std::swap (a, b);
+    std::vector<int> ids;
+    for (auto& r : regions)
+        if (r.end > a && r.start < b && (onlyKey.isEmpty() || (! r.layers.empty() && r.layers[0].presetKey == onlyKey)))
+            ids.push_back (r.id);
+    const auto minLen = (juce::int64) (0.04 * sr);
+    for (int id : ids)
+    {
+        auto* r = findRegion (id);
+        if (r == nullptr) continue;
+        const auto s0 = r->start, s1 = r->end;
+        if (a <= s0 && b >= s1) { removeRegion (id); continue; }
+        if (a > s0 && b < s1)
+        {
+            const auto layers = r->layers;
+            setRegionBounds (id, s0, a);
+            if (s1 - b >= minLen && ! layers.empty()) { const int nid = addRegion (b, s1, layers[0]); for (size_t i = 1; i < layers.size(); ++i) addLayer (nid, layers[i]); }
+            continue;
+        }
+        if (a <= s0) { if (s1 - b >= minLen) setRegionBounds (id, b, s1); else removeRegion (id); }
+        else         { if (a - s0 >= minLen) setRegionBounds (id, s0, a); else removeRegion (id); }
+    }
+}
+
+bool Timeline::getRegionMix (int regionId, bool withFx, juce::AudioBuffer<float>& out) const
+{
+    auto* r = findRegion (regionId);
+    if (r == nullptr) return false;
+    const int n = r->source.getNumSamples();
+    auto it = rendered.find (regionId);
+    const bool fx = withFx && it != rendered.end();
+    juce::int64 from = 0, to = n;
+    if (fx) { from = juce::jmin<juce::int64> (0, it->second->wetStart - r->start); to = juce::jmax<juce::int64> (n, it->second->wetStart - r->start + it->second->wet.getNumSamples()); }
+    out.setSize (2, (int) (to - from));
+    out.clear();
+    for (int i = 0; i < n; ++i)
+    {
+        float g = 1.0f;
+        if (fx && it->second->replacesDry && i < (int) it->second->dryGain.size()) g = it->second->dryGain[(size_t) i];
+        const float v = r->source.getSample (0, i) * g;
+        out.addSample (0, (int) (i - from), v); out.addSample (1, (int) (i - from), v);
+    }
+    if (fx)
+    {
+        const int off = (int) (it->second->wetStart - r->start - from);
+        for (int c = 0; c < 2; ++c) out.addFrom (c, off, it->second->wet, c, 0, it->second->wet.getNumSamples());
+    }
+    // 5 ms de fade en los bordes de la audicion
+    const int f = juce::jmin (out.getNumSamples() / 2, (int) (0.005 * sr));
+    for (int c = 0; c < 2; ++c) for (int i = 0; i < f; ++i) { const float g = (float) i / (float) f; out.getWritePointer (c)[i] *= g; out.getWritePointer (c)[out.getNumSamples() - 1 - i] *= g; }
+    return true;
+}
+
+void Timeline::startAudition (int regionId, bool withFx)
+{
+    Audition::Ptr a = new Audition();
+    if (! getRegionMix (regionId, withFx, a->audio)) return;
+    if (auditionHold != nullptr) graveyardAud.push_back ({ auditionHold, juce::Time::currentTimeMillis() });
+    auditionHold = a;
+    audition.store (a.get());
+}
+
+void Timeline::stopAudition()
+{
+    if (auditionHold != nullptr) graveyardAud.push_back ({ auditionHold, juce::Time::currentTimeMillis() });
+    audition.store (nullptr);
+    auditionHold = nullptr;
+}
+
+bool Timeline::bounce (int regionId, juce::AudioBuffer<float>& out, double& rate) const
+{
+    rate = sr;
+    return getRegionMix (regionId, true, out);
+}
+
+//==============================================================================
+const TimelineRegion* Timeline::findRegion (int id) const
+{
+    for (auto& r : regions) if (r.id == id) return &r;
+    return nullptr;
+}
+
+int Timeline::addRegion (juce::int64 start, juce::int64 end, const FxLayer& firstLayer)
+{
+    if (sr <= 0 || end <= start) return 0;
+    regionsSr = sr;
+    start = juce::jmax<juce::int64> (0, start);
+    end = juce::jmin<juce::int64> (end, (juce::int64) data.size());
+    if (end - start < (juce::int64) (0.04 * sr)) return 0;
+    TimelineRegion r;
+    r.id = nextId++;
+    r.start = start; r.end = end;
+    r.layers.push_back (firstLayer);
+    r.source.setSize (1, (int) (end - start));
+    auto* d = r.source.getWritePointer (0);
+    for (juce::int64 i = start; i < end; ++i) d[i - start] = data[(size_t) i] / 32767.0f;
+    regions.push_back (std::move (r));
+    requestRender (regions.back().id);
+    if (onChange) onChange();
+    return regions.back().id;
+}
+
+void Timeline::removeRegion (int id)
+{
+    regions.erase (std::remove_if (regions.begin(), regions.end(), [id] (auto& r) { return r.id == id; }), regions.end());
+    rendered.erase (id);
+    publish();
+    if (onChange) onChange();
+}
+
+void Timeline::clearRegions()
+{
+    regions.clear(); rendered.clear(); publish();
+    if (onChange) onChange();
+}
+
+void Timeline::addLayer (int regionId, const FxLayer& layer)
+{
+    for (auto& r : regions) if (r.id == regionId) { r.layers.push_back (layer); requestRender (regionId); }
+    if (onChange) onChange();
+}
+
+void Timeline::removeLayer (int regionId, int layerIndex)
+{
+    for (auto& r : regions)
+        if (r.id == regionId && juce::isPositiveAndBelow (layerIndex, (int) r.layers.size()))
+        {
+            r.layers.erase (r.layers.begin() + layerIndex);
+            if (r.layers.empty()) { removeRegion (regionId); return; }
+            requestRender (regionId);
+        }
+    if (onChange) onChange();
+}
+
+void Timeline::setLayer (int regionId, int layerIndex, const FxLayer& layer)
+{
+    for (auto& r : regions)
+        if (r.id == regionId && juce::isPositiveAndBelow (layerIndex, (int) r.layers.size()))
+        { r.layers[(size_t) layerIndex] = layer; requestRender (regionId); }
+    if (onChange) onChange();
+}
+
+void Timeline::setLayers (int regionId, const std::vector<FxLayer>& layers)
+{
+    for (auto& r : regions) if (r.id == regionId) { r.layers = layers; requestRender (regionId); }
+    if (onChange) onChange();
+}
+
+void Timeline::setRegionBounds (int regionId, juce::int64 start, juce::int64 end)
+{
+    start = juce::jmax<juce::int64> (0, start);
+    end = juce::jmin<juce::int64> (end, (juce::int64) data.size());
+    if (end - start < (juce::int64) (0.04 * sr)) return;
+    for (auto& r : regions)
+        if (r.id == regionId)
+        {
+            r.start = start; r.end = end;
+            r.source.setSize (1, (int) (end - start));
+            auto* d = r.source.getWritePointer (0);
+            for (juce::int64 i = start; i < end; ++i) d[i - start] = data[(size_t) i] / 32767.0f;
+            requestRender (regionId);
+        }
+    if (onChange) onChange();
+}
+
+bool Timeline::hasAudio (juce::int64 start, juce::int64 end) const
+{
+    for (auto b = start >> peakShift; b <= (end >> peakShift) && b < (juce::int64) heard.size(); ++b)
+        if (b >= 0 && heard[(size_t) b]) return true;
+    return false;
+}
+
+bool Timeline::isRendered (int regionId) const
+{
+    auto* r = findRegion (regionId);
+    auto it = rendered.find (regionId);
+    return r != nullptr && it != rendered.end() && it->second->version == r->renderVersion;
+}
+
+void Timeline::rerenderAll()
+{
+    for (auto& r : regions) requestRender (r.id);
+}
+
+void Timeline::requestRender (int regionId)
+{
+    auto* reg = const_cast<TimelineRegion*> (findRegion (regionId));
+    if (reg == nullptr || ! renderFn || sr <= 0) return;
+    const int version = ++reg->renderVersion;
+    auto src = std::make_shared<juce::AudioBuffer<float>> (reg->source);
+    auto layers = reg->layers;
+    const auto regStart = reg->start;
+    const double rate = sr, tempo = bpm;
+    auto fn = renderFn; auto a = alive;
+    pool.addJob ([=]
+    {
+        Rendered::Ptr out = new Rendered();
+        RenderOut ro;
+        fn (*src, layers, rate, tempo, ro);
+        out->wet = std::move (ro.wet);
+        out->wetStart = regStart + ro.wetOffset;
+        out->dryStart = regStart;
+        out->dryGain = std::move (ro.dryGain);
+        out->replacesDry = false;
+        for (auto g : out->dryGain) if (g < 0.9999f) { out->replacesDry = true; break; }
+        out->version = version;
+        juce::MessageManager::callAsync ([=]
+        {
+            if (! a->load()) return;
+            auto* r = findRegion (regionId);
+            if (r == nullptr || r->renderVersion != version) return;      // ya hay uno mas nuevo
+            rendered[regionId] = out;
+            publish();
+            if (onChange) onChange();
+        });
+    });
+}
+
+void Timeline::publish()
+{
+    PlaySet::Ptr next = new PlaySet();
+    for (auto& r : regions)
+    {
+        auto it = rendered.find (r.id);
+        if (it != rendered.end()) next->items.push_back (it->second);
+    }
+    if (current != nullptr) graveyard.push_back ({ current, juce::Time::currentTimeMillis() });
+    current = next;
+    live.store (current.get(), std::memory_order_release);
+}
+
+void Timeline::timerCallback()
+{
+    const auto t = juce::Time::currentTimeMillis();
+    // el hilo de audio pudo estar leyendo un set viejo: se libera tras 2 s
+    graveyard.erase (std::remove_if (graveyard.begin(), graveyard.end(), [t] (auto& g) { return t - g.second > 2000; }), graveyard.end());
+    graveyardAud.erase (std::remove_if (graveyardAud.begin(), graveyardAud.end(), [t] (auto& g) { return t - g.second > 2000; }), graveyardAud.end());
+    if (auto* au = audition.load()) if (au->pos.load() >= au->audio.getNumSamples()) { stopAudition(); if (onChange) onChange(); }
+
+    const auto v = captureVersion.load();
+    // se analiza cuando FL para (asi no se gasta CPU mientras suena)
+    if (v != analysedVersion && ! uiPlaying.load() && t - lastAnalysisMs > 300) analyseNow();
+}
+
+//==============================================================================
+// Marca los finales de frase sobre la voz capturada (mismo detector que el modo en vivo).
+void Timeline::analyseNow()
+{
+    analysedVersion = captureVersion.load();
+    lastAnalysisMs = juce::Time::currentTimeMillis();
+    endings.clear();
+    const auto total = juce::jmin<juce::int64> (maxPos.load(), (juce::int64) data.size());
+    if (sr <= 0 || total <= 0) { if (onChange) onChange(); return; }
+
+    PhraseDetector det;
+    det.prepare (sr);
+    det.sensitivity = detSens;
+    det.phraseGapMs = detGap;
+    for (juce::int64 p = 0; p < total; ++p)
+    {
+        const bool chunkHeard = heard[(size_t) (p >> peakShift)] != 0;
+        const float x = chunkHeard ? std::abs (data[(size_t) p] / 32767.0f) : 0.0f;
+        PhraseDetector::Event ev;
+        if (det.process (x, p, ev) == 1 && ev.wordEnd > ev.wordStart)
+        {
+            const auto e = juce::jmin (ev.wordEnd, total);
+            const juce::int64 st = juce::jmax<juce::int64> (0, ev.wordStart, e - (juce::int64) (maxWordMs * 0.001 * sr));
+            if (e - st > (juce::int64) (0.04 * sr)) { TimelineEnding te; te.start = st; te.end = e; endings.push_back (te); }
+        }
+    }
+    if (onChange) onChange();
+}
+
+//==============================================================================
+juce::ValueTree Timeline::toValueTree() const
+{
+    juce::ValueTree t ("Timeline");
+    t.setProperty ("sr", regionsSr > 0 ? regionsSr : sr, nullptr);
+    for (auto& r : regions)
+    {
+        juce::ValueTree rt ("Region");
+        rt.setProperty ("start", (juce::int64) r.start, nullptr);
+        rt.setProperty ("end", (juce::int64) r.end, nullptr);
+        // audio de la parte (16 bits) para poder re-renderizar al abrir el proyecto
+        juce::MemoryBlock mb ((size_t) r.source.getNumSamples() * 2);
+        auto* d = static_cast<juce::int16*> (mb.getData());
+        for (int i = 0; i < r.source.getNumSamples(); ++i)
+            d[i] = (juce::int16) juce::roundToInt (juce::jlimit (-1.0f, 1.0f, r.source.getSample (0, i)) * 32767.0f);
+        rt.setProperty ("audio", mb, nullptr);
+        for (auto& l : r.layers)
+        {
+            juce::ValueTree lt ("Layer");
+            lt.setProperty ("key", l.presetKey, nullptr);
+            lt.setProperty ("name", l.name, nullptr);
+            for (auto& [id, v] : l.values) lt.setProperty (juce::Identifier (id), v, nullptr);
+            rt.appendChild (lt, nullptr);
+        }
+        t.appendChild (rt, nullptr);
+    }
+    t.setProperty ("libraryKey", libraryKey, nullptr);
+    for (auto& [k, l] : defaults)
+    {
+        juce::ValueTree dt ("Default");
+        dt.setProperty ("key", l.presetKey, nullptr);
+        for (auto& [id, v] : l.values) dt.setProperty (juce::Identifier (id), v, nullptr);
+        t.appendChild (dt, nullptr);
+    }
+    return t;
+}
+
+void Timeline::fromValueTree (const juce::ValueTree& t)
+{
+    regions.clear(); rendered.clear();
+    if (! t.isValid()) { publish(); if (onChange) onChange(); return; }
+    const double savedSr = (double) t.getProperty ("sr", sr);
+    const double scale = 1.0;
+    libraryKey = t.getProperty ("libraryKey", libraryKey).toString();
+    for (auto dt : t)
+    {
+        if (! dt.hasType ("Default")) continue;
+        FxLayer l; l.presetKey = dt.getProperty ("key").toString();
+        for (int i = 0; i < dt.getNumProperties(); ++i)
+        {
+            const auto id = dt.getPropertyName (i).toString();
+            if (id != "key") l.values[id] = (float) dt.getProperty (dt.getPropertyName (i));
+        }
+        if (l.presetKey.isNotEmpty()) defaults[l.presetKey] = l;
+    }
+    for (auto rt : t)
+    {
+        if (! rt.hasType ("Region")) continue;
+        TimelineRegion r;
+        r.id = nextId++;
+        r.start = (juce::int64) std::llround ((double) (juce::int64) rt.getProperty ("start") * scale);
+        r.end   = (juce::int64) std::llround ((double) (juce::int64) rt.getProperty ("end") * scale);
+        if (auto* mb = rt.getProperty ("audio").getBinaryData())
+        {
+            const int n = (int) (mb->getSize() / 2);
+            auto* d = static_cast<const juce::int16*> (mb->getData());
+            const int outN = juce::jmax (1, (int) std::llround (n * scale));
+            r.source.setSize (1, outN);
+            auto* o = r.source.getWritePointer (0);
+            for (int i = 0; i < outN; ++i)
+            {
+                const double x = i / scale; const int a = (int) x; const float f = (float) (x - a);
+                const float s0 = a < n ? d[a] / 32767.0f : 0.0f, s1 = a + 1 < n ? d[a + 1] / 32767.0f : s0;
+                o[i] = s0 + (s1 - s0) * f;
+            }
+        }
+        for (auto lt : rt)
+        {
+            FxLayer l;
+            l.presetKey = lt.getProperty ("key").toString();
+            l.name = lt.getProperty ("name").toString();
+            for (int i = 0; i < lt.getNumProperties(); ++i)
+            {
+                const auto id = lt.getPropertyName (i);
+                if (id.toString() == "key" || id.toString() == "name") continue;
+                l.values[id.toString()] = (float) lt.getProperty (id);
+            }
+            r.layers.push_back (l);
+        }
+        if (r.end > r.start && ! r.layers.empty() && r.source.getNumSamples() > 0) regions.push_back (std::move (r));
+    }
+    regionsSr = savedSr > 0 ? savedSr : sr;
+    if (sr > 0 && regionsSr > 0 && std::abs (regionsSr - sr) > 1.0) { rescaleRegions (regionsSr, sr); regionsSr = sr; }
+    publish();
+    rerenderAll();
+    if (onChange) onChange();
+}

@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
+#include "FxRender.h"
 #include "PluginEditor.h"
+#include "StudioEditor.h"
 #include "TestSignals.h"
 #include <cstring>
 
@@ -87,6 +89,7 @@ LastBarFXProcessor::LastBarFXProcessor()
     applyPreset ("f:" + getFactoryPresets().front().name);
     undo.clearUndoHistory();
     stable = takeSnapshot();
+    timeline.renderFn = &LastBarFXProcessor::renderLayers;
     startTimerHz (5);
 }
 
@@ -121,6 +124,10 @@ void LastBarFXProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     ring.setSize (2, ringSize);
     ring.clear();
     wetBuf.setSize (2, maxBlock);
+    tlBuf.setSize (2, maxBlock);
+    tlGain.reset (sampleRate, 0.02);
+    tlGain.setCurrentAndTargetValue (1.0f);
+    timeline.prepare (sampleRate);
     now = ringSize;
     detector.prepare (sampleRate);
     engine.prepare (sampleRate, maxBlock);
@@ -147,12 +154,17 @@ void LastBarFXProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
         buffer.copyFrom (ch, 0, buffer, 0, 0, n);                                   // salida extra = copia de la voz, no silencio
 
     bool isPlaying = false;
+    juce::int64 tlPos = -1;
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
         {
-            if (auto b = pos->getBpm()) bpm = *b;
+            if (auto b = pos->getBpm()) { bpm = *b; hostBpm.store (*b); }
+            if (auto ts = pos->getTimeSignature()) { sigNum.store (ts->numerator); sigDen.store (ts->denominator); }
             isPlaying = pos->getIsPlaying();
+            if (auto t = pos->getTimeInSamples()) tlPos = *t;
         }
+    timeline.uiPlaying.store (isPlaying);
+    if (tlPos >= 0) timeline.uiPlayPos.store (tlPos);
     if (isPlaying && ! wasPlaying) phraseCounter = 0;   // "cada N frases" cuenta desde el play
     wasPlaying = isPlaying;
 
@@ -170,12 +182,14 @@ void LastBarFXProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     for (int off = 0; off < n; off += maxBlock)
     {
         float* io[2] = { chans[0] + off, chans[1] + off };
-        processChunk (io, juce::jmin (2, usable), juce::jmin (maxBlock, n - off), midi, off);
+        processChunk (io, juce::jmin (2, usable), juce::jmin (maxBlock, n - off), midi, off,
+                      isPlaying && tlPos >= 0, tlPos >= 0 ? tlPos + off : -1);
     }
 }
 
-void LastBarFXProcessor::processChunk (float* const* io, int numCh, int n, juce::MidiBuffer&, int)
+void LastBarFXProcessor::processChunk (float* const* io, int numCh, int n, juce::MidiBuffer&, int, bool tlPlaying, juce::int64 tlPos)
 {
+    const bool live = liveMode.load (std::memory_order_relaxed);
     const double sr = getSampleRate();
     const int mode = (int) p ("detect");
     detector.sensitivity = p ("sens");
@@ -200,7 +214,7 @@ void LastBarFXProcessor::processChunk (float* const* io, int numCh, int n, juce:
 
         PhraseDetector::Event ev;
         const int type = detector.process (x, now, ev);
-        if (type == 0) continue;
+        if (type == 0 || ! live) continue;      // en linea de tiempo no se dispara en vivo
 
         bool doFire = type == 2;
         if (type == 1)
@@ -222,11 +236,24 @@ void LastBarFXProcessor::processChunk (float* const* io, int numCh, int n, juce:
     // la cola va a su propio buffer; luego se mezcla con el seco
     juce::AudioBuffer<float> wet (wetBuf.getArrayOfWritePointers(), 2, n);
     wet.clear();
+
+    // LINEA DE TIEMPO: guarda la voz seca en su posicion y suma los efectos ya preparados
+    juce::AudioBuffer<float> tl (tlBuf.getArrayOfWritePointers(), 2, n);
+    tl.clear();
+    if (tlPlaying)
+    {
+        timeline.capture (tlPos, inL, numCh > 1 ? inR : nullptr, n);
+        timeline.play (tlPos, io[0], numCh > 1 ? io[1] : nullptr, tl.getWritePointer (0), tl.getWritePointer (1), n, p ("bypass") < 0.5f);
+    }
+    else timeline.renderAudition (tl.getWritePointer (0), tl.getWritePointer (1), n);
+    const float* tL = tl.getReadPointer (0);
+    const float* tR = tl.getReadPointer (1);
     settings.duckNow = p ("duck") > 0.5f && detector.voiced;
     engine.process (wet, n, settings);
 
     const bool smart = p ("smart") > 0.5f;
     const bool bypass = p ("bypass") > 0.5f;
+    tlGain.setTargetValue (bypass ? 0.0f : 1.0f);
     wetGain.setTargetValue (bypass ? 0.0f : (smart ? juce::Decibels::decibelsToGain (loudCompDb.load()) : 1.0f));
 
     // Proteccion: si el efecto produjera valores invalidos (NaN/inf), se descarta y la voz pasa intacta.
@@ -246,10 +273,10 @@ void LastBarFXProcessor::processChunk (float* const* io, int numCh, int n, juce:
     bool clipped = false;
     for (int i = 0; i < n; ++i)
     {
-        const float g = wetGain.getNextValue();
+        const float g = wetGain.getNextValue(), tg = tlGain.getNextValue();
         float l, r;
-        if (numCh > 1) { l = io[0][i] + wl[i] * g; r = io[1][i] + wr[i] * g; }
-        else           { l = r = io[0][i] + 0.5f * (wl[i] + wr[i]) * g; }
+        if (numCh > 1) { l = io[0][i] + wl[i] * g + tL[i] * tg; r = io[1][i] + wr[i] * g + tR[i] * tg; }
+        else           { l = r = io[0][i] + 0.5f * (wl[i] * g + wr[i] * g + (tL[i] + tR[i]) * tg); }
         if (bad (l) || bad (r)) { l = io[0][i]; r = numCh > 1 ? io[1][i] : l; }   // nunca devolver basura ni silencio
 
         const float pk = juce::jmax (std::abs (l), std::abs (r));
@@ -427,6 +454,13 @@ juce::String LastBarFXProcessor::slotPresetKey (int slot) const
 //==== Smart loudness: re-mide en segundo plano cuando cambia el sonido ====
 void LastBarFXProcessor::timerCallback()
 {
+    // linea de tiempo: el tempo de FL manda en los efectos (aunque la ventana este cerrada)
+    {
+        const double b = effectiveBpm();
+        if (std::abs (b - timeline.bpm) > 0.01) { timeline.bpm = b; timeline.rerenderAll(); }
+        timeline.maxWordMs = p ("wordMax");
+        timeline.setDetection (p ("sens"), p ("gap"));
+    }
     static constexpr int settleMs = 300;
     auto cur = currentValues();
     const auto t = juce::Time::currentTimeMillis();
@@ -460,6 +494,8 @@ int LastBarFXProcessor::getCurrentProgram()
 void LastBarFXProcessor::setCurrentProgram (int index)
 {
     const auto& ps = getFactoryPresets();
+    // FL vuelve a elegir el programa actual al abrir el proyecto: eso NO debe borrar lo ajustado
+    if (index == getCurrentProgram() && presetKey.startsWith ("f:")) return;
     if (juce::isPositiveAndBelow (index, (int) ps.size()))
         applyPreset ("f:" + ps[(size_t) index].name);
 }
@@ -480,6 +516,10 @@ void LastBarFXProcessor::getStateInformation (juce::MemoryBlock& destData)
     for (int i = 0; i < 2; ++i)
         if (slots[i].isValid()) { auto c = slots[i].createCopy(); c.setProperty ("index", i, nullptr); s.appendChild (c, nullptr); }
     state.appendChild (s, nullptr);
+    state.removeChild (state.getChildWithName ("Timeline"), nullptr);
+    state.appendChild (timeline.toValueTree(), nullptr);
+    state.setProperty ("liveMode", liveMode.load(), nullptr);
+    state.setProperty ("manualBpm", manualBpm, nullptr);
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -500,11 +540,40 @@ void LastBarFXProcessor::setStateInformation (const void* data, int sizeInBytes)
         slots[i].removeProperty ("index", nullptr);
     }
     state.removeChild (s, nullptr);
+    liveMode.store ((bool) state.getProperty ("liveMode", false));
+    auto tlTree = state.getChildWithName ("Timeline").createCopy();
+    state.removeChild (state.getChildWithName ("Timeline"), nullptr);
+    state.removeProperty ("liveMode", nullptr);
+    manualBpm = (double) state.getProperty ("manualBpm", 0.0);
+    state.removeProperty ("manualBpm", nullptr);
     apvts.replaceState (state);
+    timeline.fromValueTree (tlTree);
     undo.clearUndoHistory();
     stable = takeSnapshot();
 }
 
-juce::AudioProcessorEditor* LastBarFXProcessor::createEditor() { return new LastBarFXEditor (*this); }
+juce::AudioProcessorEditor* LastBarFXProcessor::createEditor() { return new luddy::Editor (*this); }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new LastBarFXProcessor(); }
+
+//==============================================================================
+FxLayer LastBarFXProcessor::makeLayer (const juce::String& key) const
+{
+    FxLayer l;
+    l.presetKey = key;
+    if (auto* pr = presets.find (key)) { l.name = pr->name; l.values = pr->v; }
+    l.values["amount"] = p ("amount");
+    l.values["mix"] = 1.0f;
+    return l;
+}
+
+// Hilo de fondo: renderiza la parte con todas sus capas (ver FxRender.cpp)
+void LastBarFXProcessor::renderLayers (const juce::AudioBuffer<float>& mono, const std::vector<FxLayer>& layers,
+                                       double sr, double tempo, Timeline::RenderOut& out)
+{
+    fx::Result r;
+    fx::render (mono, layers, sr, tempo, r);
+    out.wet = std::move (r.wet);
+    out.wetOffset = r.wetOffset;
+    out.dryGain = std::move (r.dryGain);
+}

@@ -5,6 +5,8 @@
 #include <juce_dsp/juce_dsp.h>
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
+#include "../Source/FxRender.h"
+#include "../Source/StudioEditor.h"
 
 namespace
 {
@@ -86,6 +88,7 @@ RunResult run (LastBarFXProcessor& p, const juce::AudioBuffer<float>& in, double
                std::function<void (int blockIndex, juce::int64 pos)> perBlock = {})
 {
     RunResult r;
+    if (p.getPlayHead() == nullptr) p.liveMode.store (true);     // pruebas del modo en vivo
     p.setPlayConfigDetails (2, 2, sr, block);
     p.prepareToPlay (sr, block);
     const int n = in.getNumSamples();
@@ -195,6 +198,52 @@ std::vector<double> fingerprint (const juce::AudioBuffer<float>& w, const std::v
     }
     return fp;
 }
+// Cabezal de reproduccion falso: como FL, dice si esta sonando y en que muestra va
+struct MockHead : juce::AudioPlayHead
+{
+    juce::int64 pos = 0; bool playing = true; double bpm = 120.0;
+    juce::Optional<PositionInfo> getPosition() const override
+    {
+        PositionInfo i; i.setIsPlaying (playing); i.setTimeInSamples (pos); i.setBpm (bpm);
+        i.setTimeSignature (TimeSignature { 4, 4 });
+        return i;
+    }
+};
+
+// Reproduce "in" a partir de la muestra 0 del proyecto, en bloques (variables si vary)
+juce::AudioBuffer<float> playTimeline (LastBarFXProcessor& p, MockHead& head, const juce::AudioBuffer<float>& in, double sr, int block, bool vary = false)
+{
+    p.setPlayHead (&head);
+    p.setPlayConfigDetails (2, 2, sr, block);
+    p.prepareToPlay (sr, block);
+    juce::AudioBuffer<float> out; out.makeCopyOf (in);
+    juce::MidiBuffer midi;
+    juce::Random rnd (7);
+    for (int pos = 0; pos < in.getNumSamples();)
+    {
+        const int len = juce::jmin (vary ? 32 + rnd.nextInt (block) : block, in.getNumSamples() - pos);
+        head.pos = pos;
+        juce::AudioBuffer<float> view (out.getArrayOfWritePointers(), 2, pos, len);
+        p.processBlock (view, midi);
+        pos += len;
+    }
+    return out;
+}
+
+bool waitRendered (LastBarFXProcessor& p, int ms = 20000)
+{
+    const auto t0 = juce::Time::getMillisecondCounter();
+    while (juce::Time::getMillisecondCounter() - t0 < (juce::uint32) ms)
+    {
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        bool all = true;
+        for (auto& r : p.timeline.getRegions()) all = all && p.timeline.isRendered (r.id);
+        if (all) return true;
+    }
+    return false;
+}
+
+FxLayer card (const char* id, float a, float mix) { FxLayer l; l.presetKey = juce::String ("fx:") + id; l.name = id; l.values["a"] = a; l.values["mix"] = mix; return l; }
 } // namespace
 
 int main (int argc, char** argv)
@@ -207,6 +256,56 @@ int main (int argc, char** argv)
     if (voices.empty()) { std::cout << "no hay voces en " << voicesDir.getFullPathName() << "\n"; return 2; }
     const double sr = 48000.0;
 
+    if (argc >= 4 && juce::String (argv[3]) == "--fxdebug")
+    {
+        const int n = 24000;
+        juce::AudioBuffer<float> m (1, n);
+        for (int i = 0; i < n; ++i) m.setSample (0, i, 0.3f * std::sin (i * 0.05f) * (i < n - 2000 ? 1.0f : 0.0f));
+        FxLayer l = card (argc >= 5 ? argv[4] : "backverb", 0.45f, 0.6f);
+        fx::Result r; fx::render (m, { l }, sr, 120, r);
+        std::cout << "offset " << r.wetOffset << " len " << r.wet.getNumSamples() << "\n";
+        for (int k = 0; k < r.wet.getNumSamples(); k += 4000) std::cout << k + r.wetOffset << ": " << r.wet.getMagnitude (k, juce::jmin (4000, r.wet.getNumSamples() - k)) << "\n";
+        return 0;
+    }
+    // Captura de LUDDY: LastBarFXTests <voces> <png> --luddy <voz> [vacio|zonas|preset|live]
+    if (argc >= 5 && juce::String (argv[3]) == "--luddy")
+    {
+        const Voice* v = &voices[0];
+        for (auto& vv : voices) if (vv.name == argv[4]) v = &vv;
+        const juce::String mode = argc >= 6 ? argv[5] : "zonas";
+        LastBarFXProcessor p;
+        MockHead head;
+        std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+        auto* le = dynamic_cast<luddy::Editor*> (ed.get());
+        if (mode != "vacio")
+        {
+            juce::AudioBuffer<float> in (2, v->audio.getNumSamples() + (int) (2 * sr)); in.clear();
+            for (int c = 0; c < 2; ++c) in.copyFrom (c, (int) (0.5 * sr), v->audio, c, 0, v->audio.getNumSamples());
+            playTimeline (p, head, in, sr, 512);
+            head.playing = false; juce::AudioBuffer<float> one (2, 512); one.clear(); juce::MidiBuffer m; p.processBlock (one, m);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (600);
+            const auto ends = p.timeline.getEndings();
+            const char* order[] = { "reverse", "stutter", "throw", "phone", "demon" };
+            for (size_t i = 0; i < ends.size() && i < 5; ++i) p.timeline.addRegion (ends[i].start, ends[i].end, fx::makeCard (order[i]));
+            if (ends.size() > 1) p.timeline.addLayer (p.timeline.getRegions()[1].id, fx::makeCard ("reverb"));
+            waitRendered (p);
+            if (le != nullptr)
+            {
+                if (mode == "preset") le->setFxForTests ("preset");
+                else if (! p.timeline.getRegions().empty()) le->selectZone (p.timeline.getRegions()[1].id);
+            }
+            // cabezal de FL sonando a mitad
+            head.playing = true; head.pos = (juce::int64) (in.getNumSamples() * 0.55);
+            p.timeline.uiPlaying.store (true); p.timeline.uiPlayPos.store (head.pos);
+        }
+        if (le != nullptr) { le->tickForTests(); if (mode == "live") le->setLiveForTests (true); }
+        ed->setSize (luddy::Editor::baseW, luddy::Editor::baseH);
+        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.5f);
+        juce::FileOutputStream os (out); os.setPosition (0); os.truncate();
+        juce::PNGImageFormat().writeImageToStream (img, os);
+        std::cout << "captura guardada\n";
+        return 0;
+    }
     // Captura de la interfaz con audio real pasando (para revisar el visualizador):
     // LastBarFXTests <voces> <png> --snapshot <voz> <segundos>
     if (argc >= 6 && juce::String (argv[3]) == "--snapshot")
@@ -501,6 +600,168 @@ int main (int argc, char** argv)
         line ("- Mezcla Trap + Drill = " + juce::String (blendN) + " presets (Trap " + juce::String (trapN) + ", Drill " + juce::String (drillN) + ", sin duplicar)");
         check (favOk && userOk && delOk && filterOk && searchOk && blendN <= trapN + drillN, "favoritos / presets propios");
         tmp.deleteRecursively();
+    }
+    //==== 9. Linea de tiempo ====
+    line ("");
+    line ("## 9. Linea de tiempo: elegir la parte, efectos en capas, en tiempo exacto");
+    line ("");
+    {
+        const Voice* vp = &voices[0];
+        for (auto& vv : voices) if (vv.name == "masc_grave_lento") vp = &vv;
+        const auto& v = *vp;
+        // la voz empieza en 0 del proyecto; se le anaden 3 s de silencio para escuchar las colas
+        juce::AudioBuffer<float> in (2, v.audio.getNumSamples() + (int) (3 * sr)); in.clear();
+        for (int c = 0; c < 2; ++c) in.copyFrom (c, 0, v.audio, c, 0, v.audio.getNumSamples());
+        LastBarFXProcessor p;
+        MockHead head;
+        playTimeline (p, head, in, sr, 512);
+        // captura
+        const bool capOk = p.timeline.getMaxPos() == in.getNumSamples();
+        head.playing = false; juce::AudioBuffer<float> one (2, 512); one.clear(); juce::MidiBuffer m; p.processBlock (one, m);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (800);
+        const auto& ends = p.timeline.getEndings();
+        int matched = 0;
+        for (double e : v.ends)
+            for (auto& en : ends) if (std::abs (en.end / sr - e) < 0.35) { ++matched; break; }
+        line ("- Voz capturada contra la linea de tiempo (" + juce::String (in.getNumSamples() / sr, 1) + " s): " + (capOk ? "✅" : "❌"));
+        line ("- Finales de frase marcados solos: " + juce::String (matched) + "/" + juce::String ((int) v.ends.size()) + " (marcas: " + juce::String ((int) ends.size()) + ")");
+        check (capOk, "captura de la linea de tiempo");
+        check (matched == (int) v.ends.size() && (int) ends.size() <= (int) v.ends.size() + 1, "finales detectados en la linea de tiempo");
+        if (ends.empty()) { line ("- sin finales: se omiten las pruebas de efectos"); }
+        else
+        {
+            const auto e0 = ends[0];
+            const double beat = 0.5 * sr;     // 120 BPM
+
+            // ---- cada efecto por separado: nivel, NaN, clicks, posicion ----
+            line ("");
+            line ("| Efecto | Nivel vs voz | Pico | Clicks | Posicion |");
+            line ("|---|---|---|---|---|");
+            const double voiceDb = momentaryMaxDb (in, sr);
+            auto playWith = [&] (const std::vector<std::vector<FxLayer>>& zones, bool vary = false)
+            {
+                p.timeline.clearRegions();
+                for (size_t z = 0; z < zones.size(); ++z)
+                {
+                    const auto& e = ends[juce::jmin (z, ends.size() - 1)];
+                    const int rid = p.timeline.addRegion (e.start, e.end, zones[z][0]);
+                    for (size_t k = 1; k < zones[z].size(); ++k) p.timeline.addLayer (rid, zones[z][k]);
+                }
+                waitRendered (p);
+                head.playing = true;
+                return playTimeline (p, head, in, sr, 512, vary);
+            };
+            for (auto& cardInfo : fx::cards())
+            {
+                const juce::String id (cardInfo.id);
+                auto lay = fx::makeCard (id);
+                if (id == "stutter") { lay.values["a"] = 0.0f; lay.values["b"] = 0.0f; }   // sin ping-pong ni fade: se ve donde cae la 1a repeticion
+                auto out = playWith ({ { lay } });
+                const bool rendered = p.timeline.getRegions().size() == 1 && p.timeline.isRendered (p.timeline.getRegions()[0].id);
+                juce::AudioBuffer<float> diff; diff.makeCopyOf (out);
+                for (int c = 0; c < 2; ++c) diff.addFrom (c, 0, in, c, 0, in.getNumSamples(), -1.0f);
+                bool nan = false; float pk = 0;
+                for (int c = 0; c < 2; ++c) for (int i = 0; i < out.getNumSamples(); ++i) { const float x = out.getSample (c, i); if (! std::isfinite (x)) nan = true; pk = juce::jmax (pk, std::abs (x)); }
+                const double lvl = momentaryMaxDb (diff, sr) - voiceDb;
+                const int clicks = countClicks (out) - countClicks (in);
+                juce::int64 firstDiff = -1;
+                for (int i = 0; i < diff.getNumSamples() && firstDiff < 0; ++i)
+                    if (std::abs (diff.getSample (0, i)) + std::abs (diff.getSample (1, i)) > 1e-4f) firstDiff = i;
+                const double fd = (firstDiff - e0.start) / sr * 1000.0;
+                juce::String where; bool posOk = true;
+                const auto ms = [&] (double samples) { return juce::String (samples / sr * 1000.0, 1) + " ms"; };
+                if (id == "reverse") { posOk = firstDiff < e0.start - (juce::int64) (beat * 0.5); where = "crece desde " + ms ((double) (e0.start - firstDiff)) + " antes de la palabra"; }
+                else if (id == "revverb") { posOk = firstDiff >= e0.end - 1 && firstDiff < e0.end + (juce::int64) (0.02 * sr); where = "empieza al final de la parte (+" + ms ((double) (firstDiff - e0.end)) + ")"; }
+                else if (id == "stutter") { const auto sl = (juce::int64) (0.25 * beat); posOk = std::abs (firstDiff - (e0.start + sl)) < (juce::int64) (0.004 * sr); where = "1a repeticion a +" + juce::String (fd, 1) + " ms (1/16 = " + ms ((double) sl) + ")"; }
+                else if (id == "tape") { const auto st = e0.start + (e0.end - e0.start) / 2; posOk = std::abs (firstDiff - st) < (juce::int64) (0.02 * sr); where = "frena desde la mitad de la parte (+" + juce::String (fd, 0) + " ms)"; }
+                else if (id == "throw" || id == "delay")
+                {
+                    const int d0 = (int) beat;     // modo MEDIO = 1/4
+                    double best = -1; int bestLag = 0;
+                    for (int lag = d0 - 300; lag <= d0 + 300; ++lag)
+                    {
+                        double s2 = 0;
+                        for (juce::int64 i = e0.start; i < e0.end; i += 4) s2 += in.getSample (0, (int) i) * (diff.getSample (0, (int) (i + lag)) + diff.getSample (1, (int) (i + lag)));
+                        if (s2 > best) { best = s2; bestLag = lag; }
+                    }
+                    posOk = firstDiff >= e0.start + d0 - (juce::int64) (0.02 * sr) && std::abs (bestLag - d0) <= 2;   // el delay abre el lado derecho 11 ms antes
+                    where = "1a repeticion a " + juce::String (bestLag) + " muestras (1/4 a 120 BPM = " + juce::String (d0) + ")";
+                }
+                else if (id == "reverb") { posOk = firstDiff >= e0.start && firstDiff < e0.start + (juce::int64) (0.12 * sr); where = "empieza en la parte (+" + juce::String (fd, 1) + " ms, pre-delay)"; }
+                else { posOk = firstDiff >= e0.start && firstDiff < e0.start + (juce::int64) (0.05 * sr); where = "empieza en la parte (+" + juce::String (fd, 1) + " ms)"; }
+                const bool ok = rendered && ! nan && pk <= 1.0f && clicks <= 0 && lvl > -24 && lvl < 4 && posOk;
+                line ("| " + juce::String (cardInfo.name) + " | " + juce::String (lvl, 1) + " dB | " + juce::String (juce::Decibels::gainToDecibels (pk), 1) + " dBFS | " + juce::String (juce::jmax (0, clicks)) + " | " + where + " " + (ok ? "✅" : "❌") + " |");
+                check (ok, "efecto de linea de tiempo " + id);
+            }
+
+            // ---- capas: varios efectos a la vez en la misma parte + el mismo efecto dos veces + preset ----
+            std::vector<FxLayer> stack;
+            for (auto* id : { "stutter", "phone", "reverse", "throw", "reverb", "harmony" }) stack.push_back (fx::makeCard (id));
+            auto echo2 = fx::makeCard ("throw"); echo2.values["size"] = 2;     // mismo efecto con otro ajuste
+            stack.push_back (echo2);
+            std::vector<std::vector<FxLayer>> zones { stack };
+            if (ends.size() > 1) zones.push_back ({ p.makeLayer ("f:Space Out") });
+            auto outA = playWith (zones);
+            head.playing = true;
+            auto outVar = playTimeline (p, head, in, sr, 512, true);
+            const int rid = p.timeline.getRegions().front().id;
+            double maxDiffVar = 0;
+            for (int c = 0; c < 2; ++c) for (int i = 0; i < outA.getNumSamples(); ++i) maxDiffVar = juce::jmax (maxDiffVar, (double) std::abs (outA.getSample (c, i) - outVar.getSample (c, i)));
+            bool nanA = false; float pkA = 0;
+            for (int c = 0; c < 2; ++c) for (int i = 0; i < outA.getNumSamples(); ++i) { if (! std::isfinite (outA.getSample (c, i))) nanA = true; pkA = juce::jmax (pkA, std::abs (outA.getSample (c, i))); }
+            const int clicksA = countClicks (outA) - countClicks (in);
+            line ("");
+            line ("- 7 capas en una zona (stutter + phone + reverse + throw + reverb + harmony + otro throw distinto) y un preset de la libreria en otra zona: sin NaN, pico " + juce::String (juce::Decibels::gainToDecibels (pkA), 1) + " dBFS, clicks " + juce::String (juce::jmax (0, clicksA)) + " " + (! nanA && pkA <= 1.0f && clicksA <= 0 ? "✅" : "❌"));
+            line ("- Mismo resultado con bloques de tamano variable (diferencia maxima " + juce::String (maxDiffVar, 6) + "): " + (maxDiffVar < 1e-5 ? "✅" : "❌"));
+            check (! nanA && pkA <= 1.0f && clicksA <= 0, "capas");
+            check (maxDiffVar < 1e-5, "bloques variables en linea de tiempo");
+
+            // ---- deshacer / rehacer / tijera / borrador ----
+            {
+                auto& tl = p.timeline;
+                const auto before = tl.getRegions().size();
+                tl.pushUndo(); tl.splitRegion (rid, (e0.start + e0.end) / 2);
+                const bool split = tl.getRegions().size() == before + 1;
+                tl.undo();
+                const bool undone = tl.getRegions().size() == before;
+                tl.redo();
+                const bool redone = tl.getRegions().size() == before + 1;
+                tl.undo();
+                tl.pushUndo(); tl.eraseRange (e0.start + (e0.end - e0.start) / 3, e0.start + 2 * (e0.end - e0.start) / 3);
+                const bool erased = tl.getRegions().size() == before + 1;
+                tl.undo();
+                const bool okEdit = split && undone && redone && erased && tl.getRegions().size() == before;
+                waitRendered (p);
+                line ("- Tijera, borrador, deshacer y rehacer: " + juce::String (okEdit ? "✅" : "❌"));
+                check (okEdit, "edicion de zonas");
+            }
+
+            // ---- cerrar y volver a abrir el proyecto ----
+            setParam (p, "amount", 0.37f);
+            juce::MemoryBlock mb; p.getStateInformation (mb);
+            LastBarFXProcessor q;
+            q.setStateInformation (mb.getData(), (int) mb.getSize());
+            q.setCurrentProgram (q.getCurrentProgram());          // FL hace esto al abrir
+            MockHead head2;
+            q.setPlayHead (&head2); q.setPlayConfigDetails (2, 2, sr, 512); q.prepareToPlay (sr, 512);
+            const bool rOk = waitRendered (q);
+            q.timeline.captureOn.store (false);   // solo reproducir
+            auto outB = playTimeline (q, head2, in, sr, 512);
+            double maxDiff = 0;
+            for (int c = 0; c < 2; ++c) for (int i = 0; i < outA.getNumSamples(); ++i) maxDiff = juce::jmax (maxDiff, (double) std::abs (outA.getSample (c, i) - outB.getSample (c, i)));
+            const bool same = rOk && q.timeline.getRegions().size() == p.timeline.getRegions().size() && maxDiff < 2e-3;
+            const bool keep = std::abs (q.apvts.getRawParameterValue ("amount")->load() - 0.37f) < 1e-3f;
+            line ("- Guardar y reabrir el proyecto: partes, capas y sonido iguales (diferencia maxima " + juce::String (maxDiff, 5) + "): " + (same ? "✅" : "❌"));
+            line ("- Al reabrir, FL re-selecciona el programa y lo ajustado NO se pierde: " + juce::String (keep ? "✅" : "❌"));
+            check (same, "reabrir proyecto con linea de tiempo");
+            check (keep, "lo ajustado se pierde al reabrir");
+
+            // ---- audicion y arrastrar a FL ----
+            juce::AudioBuffer<float> bounced; double bsr = 0;
+            const bool bOk = p.timeline.bounce (p.timeline.getRegions().front().id, bounced, bsr) && bounced.getNumSamples() > (int) (e0.end - e0.start) && bsr == sr;
+            line ("- Exportar la parte con efectos (DRAG TO DAW): " + juce::String (bOk ? "✅" : "❌") + " (" + juce::String (bounced.getNumSamples() / sr, 2) + " s)");
+            check (bOk, "bounce");
+        }
     }
     line ("");
     line ("---");

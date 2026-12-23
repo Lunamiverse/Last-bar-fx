@@ -1188,11 +1188,11 @@ void LastBarFXEditor::paintContent (juce::Graphics& g)
     {
         g.setFont (F (15.0f, true, 0.16f));
         g.setColour (textC);
-        g.drawText ("LAST BAR", 24, 18, 120, 18, juce::Justification::centredLeft);
-        const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), "LAST BAR");
+        g.drawText ("LUDDY", 24, 18, 120, 18, juce::Justification::centredLeft);
+        const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), "LUDDY");
         g.setColour (violetC);
-        g.drawText ("FX", 24 + (int) w + 7, 18, 40, 18, juce::Justification::centredLeft);
-        text (g, "Vocal ending engine", { 24, 37, 200, 14 }, dimC, F (11.0f));
+        g.drawText ("EN VIVO", 24 + (int) w + 7, 18, 90, 18, juce::Justification::centredLeft);
+        text (g, "Deteccion automatica de finales", { 24, 37, 200, 14 }, dimC, F (11.0f));
     }
 
     // navegador de presets
