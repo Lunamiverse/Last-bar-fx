@@ -439,7 +439,7 @@ void WaveView::showAll()
 {
     const double sr = juce::jmax (1.0, proc.timeline.getSampleRate());
     v0 = 0;
-    v1 = juce::jmax ((double) proc.timeline.getMaxPos() * 1.03, 8.0 * sr);
+    v1 = juce::jmax ((double) proc.timeline.getMaxPos() * 1.03 + 30.0 * sr, 8.0 * sr);
     hasView = true;
     userZoomed = false;
 }
@@ -835,7 +835,7 @@ void WaveView::paint (juce::Graphics& g)
     {
         g.setColour (ink);
         g.fillRect (M.reduced (6, 3));
-        const double total = juce::jmax ((double) tl.getMaxPos() * 1.03, v1);
+        const double total = juce::jmax ((double) tl.getMaxPos() * 1.03 + 30.0 * juce::jmax (1.0, tl.getSampleRate()), v1);
         const int n = (int) M.getWidth() - 12;
         for (int i = 0; i < n; ++i)
         {
@@ -858,6 +858,29 @@ void WaveView::paint (juce::Graphics& g)
         g.fillRect (juce::Rectangle<float> (va, M.getY() + 3, juce::jmax (6.0f, vb - va), M.getHeight() - 6));
         g.setColour (text.withAlpha (0.45f));
         g.drawRect (juce::Rectangle<float> (va, M.getY() + 3, juce::jmax (6.0f, vb - va), M.getHeight() - 6), 1.0f);
+    }
+    // lo que FL todavia no le ha tocado a LUDDY: se ve claro y dice que hacer
+    {
+        const double cap = (double) tl.getMaxPos();
+        const float xc = cap > 0 ? juce::jmax (W.getX(), sToX (cap)) : W.getX();
+        if (xc < W.getRight() - 4)
+        {
+            auto un = juce::Rectangle<float> (xc, W.getY(), W.getRight() - xc, W.getHeight());
+            juce::Graphics::ScopedSaveState ss (g);
+            g.reduceClipRegion (un.toNearestInt());
+            g.setColour (text.withAlpha (0.035f));
+            for (float d = -un.getHeight(); d < un.getWidth(); d += 14.0f)
+                g.drawLine (un.getX() + d, un.getBottom(), un.getX() + d + un.getHeight(), un.getY(), 1.0f);
+            g.setColour (line); g.drawVerticalLine ((int) xc, W.getY(), W.getBottom());
+            if (un.getWidth() > 190 && cap > 0)
+            {
+                g.setColour (dim);
+                g.setFont (F (11.0f, 2, 0.08f));
+                g.drawFittedText (cap > 0 ? "AQUI LUDDY TODAVIA NO ESCUCHO LA VOZ\nDale play en FL hasta el final de la cancion (una vez) y toda la voz aparece aqui."
+                                          : "TODAVIA NO HAY VOZ\nDale play en FL a la cancion entera (una vez) y toda la voz aparece aqui.",
+                                  un.reduced (16, 0).toNearestInt(), juce::Justification::centred, 3);
+            }
+        }
     }
     // pantalla empotrada: sombra interior y labio de luz
     if (style != Style::terminal) innerShadow (g, getLocalBounds().toFloat(), 4.0f);
@@ -966,7 +989,7 @@ void WaveView::mouseDrag (const juce::MouseEvent& e)
         case Drag::minimap:
         {
             const auto M = minimap();
-            const double total = juce::jmax ((double) tl.getMaxPos() * 1.03, v1);
+            const double total = juce::jmax ((double) tl.getMaxPos() * 1.03 + 30.0 * juce::jmax (1.0, tl.getSampleRate()), v1);
             const double span = v1 - v0;
             const double c = (e.position.x - M.getX() - 6) / (M.getWidth() - 12) * total;
             v0 = juce::jlimit (0.0, juce::jmax (0.0, total - span), c - span * 0.5); v1 = v0 + span;
@@ -1028,7 +1051,7 @@ void WaveView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheel
 {
     ensureView();
     const double sr = juce::jmax (1.0, proc.timeline.getSampleRate());
-    const double total = juce::jmax ((double) proc.timeline.getMaxPos() * 1.03, 8.0 * sr);
+    const double total = juce::jmax ((double) proc.timeline.getMaxPos() * 1.03 + 30.0 * sr, 8.0 * sr);
     const double span = v1 - v0;
     // trackpad: dos dedos arriba / abajo = zoom donde esta el puntero; dos dedos de lado = moverte.
     // (la onda no tiene nada que desplazar en vertical, asi que el gesto vertical siempre es zoom;
@@ -1056,7 +1079,7 @@ void WaveView::zoomAt (double at, double factor)
 {
     ensureView();
     const double sr = juce::jmax (1.0, proc.timeline.getSampleRate());
-    const double total = juce::jmax ((double) proc.timeline.getMaxPos() * 1.03, 8.0 * sr);
+    const double total = juce::jmax ((double) proc.timeline.getMaxPos() * 1.03 + 30.0 * sr, 8.0 * sr);
     const double span = v1 - v0;
     const double ns = juce::jlimit (0.004 * sr, juce::jmax (total, 8.0 * sr), span * factor);   // hasta 4 ms: muestra por muestra
     const double rel = juce::jlimit (0.0, 1.0, (at - v0) / span);
@@ -1204,7 +1227,14 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
         m.addSubMenu (juce::String (juce::CharPointer_UTF8 ("\xe2\x98\x85 My Favorites")) + " (" + juce::String (favs.getNumItems()) + ")", favs, favs.getNumItems() > 0);
         m.addSubMenu ("Recientes", rec, rec.getNumItems() > 0);
         m.addSubMenu ("Mis presets", mine, mine.getNumItems() > 0);
-        m.addSectionHeader ("LIBRERIA");
+        m.addSectionHeader ("GENEROS");
+        for (auto& gname : allGenres())
+        {
+            juce::PopupMenu gm;
+            for (auto& k : keys) if (auto* pr = pm.find (k); pr != nullptr && pr->genres.contains (gname)) item (gm, k);
+            if (gm.getNumItems() > 0) m.addSubMenu (gname + " (" + juce::String (gm.getNumItems()) + ")", gm);
+        }
+        m.addSectionHeader ("TIPOS DE EFECTO");
         std::map<juce::String, juce::PopupMenu> fam;
         for (auto& p : getFactoryPresets()) item (fam[p.family], PresetManager::keyFor (p));
         for (auto& [f, sub] : fam) m.addSubMenu (f, sub);
