@@ -9,7 +9,7 @@ on:
 jobs:
   macos:
     name: macOS (VST3 + AU, universal)
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v6
       - name: Configure

@@ -21,7 +21,7 @@ namespace luddy
 
     // Direccion visual (tokens de diseno). La logica no cambia entre estilos.
     enum class Style { anodized, terminal, lab };
-    inline Style style = Style::anodized;   // direccion por defecto hasta que se elija
+    inline Style style = Style::lab;        // elegida: Signal Lab con las zonas calladas de Terminal
 
     struct Look : public juce::LookAndFeel_V4
     {
@@ -175,6 +175,8 @@ namespace luddy
         juce::File exportAudio (const juce::File& dir);
         void setLive (bool on);
         void presetStep (int delta);
+        void choosePreset (const juce::String& key);
+        void refreshFavStar();
 
         LastBarFXProcessor& proc;
         Look look;
@@ -190,7 +192,7 @@ namespace luddy
         juce::TextButton zoomOut, zoomIn, zoomFit;
         juce::TextButton capture, clear { "LIMPIAR" }, undoB, redoB, play { "PLAY" }, loop { "REPETIR" }, grid, autoB { "AUTO" }, menuB;
         DragButton toDaw { "A TU DAW" };
-        juce::TextButton presetPrev, presetNext, presetName;
+        juce::TextButton presetPrev, presetNext, presetName, presetFav;
         std::vector<std::unique_ptr<juce::TextButton>> tabs;
         std::array<juce::TextButton, 3> modes;
         std::array<juce::Slider, 3> knobs;

@@ -707,17 +707,17 @@ void WaveView::paint (juce::Graphics& g)
                 const double T = ed.beatSamples() * (r.layers[0].values.count ("size") ? (r.layers[0].values.at ("size") >= 1.5f ? 2.0 : r.layers[0].values.at ("size") >= 0.5f ? 1.0 : 0.5) : 1.0);
                 const float pa = sToX ((double) r.start - T);
                 juce::Path tri; tri.addTriangle (pa, mid, a, mid - half * 0.55f, a, mid + half * 0.55f);
-                g.setGradientFill (juce::ColourGradient (col.withAlpha (0.0f), pa, mid, col.withAlpha (luddy::style == Style::terminal ? 0.06f : 0.16f), a, mid, false));
+                g.setGradientFill (juce::ColourGradient (col.withAlpha (0.0f), pa, mid, col.withAlpha (luddy::style != Style::anodized ? 0.06f : 0.16f), a, mid, false));
                 g.fillPath (tri);
             }
             if (key == "fx:revverb" || key == "fx:throw" || key == "fx:delay" || ! key.startsWith ("fx:"))
             {
                 const float ta = b, tb = juce::jmin (W.getRight(), b + juce::jmax (30.0f, (b - a) * 1.5f));
                 juce::Path tri; tri.addTriangle (ta, mid - half * 0.45f, ta, mid + half * 0.45f, tb, mid);
-                g.setGradientFill (juce::ColourGradient (col.withAlpha (luddy::style == Style::terminal ? 0.05f : 0.14f), ta, mid, col.withAlpha (0.0f), tb, mid, false));
+                g.setGradientFill (juce::ColourGradient (col.withAlpha (luddy::style != Style::anodized ? 0.05f : 0.14f), ta, mid, col.withAlpha (0.0f), tb, mid, false));
                 g.fillPath (tri);
             }
-            const bool quiet = luddy::style == Style::terminal;
+            const bool quiet = luddy::style != Style::anodized;   // zonas calladas (B) tambien en Signal Lab
             g.setColour (col.withAlpha (quiet ? (sel ? 0.10f : 0.04f) : (sel ? 0.20f : 0.11f)));
             g.fillRect (zr);
             if (key == "fx:stutter")          // los PASOS dentro de la zona
@@ -1179,19 +1179,42 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
     presetName.getProperties().set ("fontSize", 13.0);
     presetName.onClick = [this]
     {
-        juce::PopupMenu m;
-        std::map<juce::String, juce::PopupMenu> fam;
-        const auto& ps = getFactoryPresets();
-        for (int i = 0; i < (int) ps.size(); ++i) fam[ps[(size_t) i].family].addItem (i + 1, ps[(size_t) i].name, true, "f:" + ps[(size_t) i].name == libraryKey);
-        for (auto& [f, sub] : fam) m.addSubMenu (f, sub);
-        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (presetName), [this] (int r)
+        // libreria completa: favoritos, recientes, tus presets y todas las familias
+        auto& pm = proc.presets;
+        auto keys = pm.allKeys();
+        auto item = [&] (juce::PopupMenu& menu, const juce::String& key)
         {
-            if (r <= 0) return;
-            libraryKey = "f:" + getFactoryPresets()[(size_t) (r - 1)].name;
-            proc.timeline.libraryKey = libraryKey;
-            selectFx ("preset");
+            const int idx = keys.indexOf (key);
+            if (idx < 0) return;
+            const auto* pr = pm.find (key);
+            menu.addItem (idx + 1, (pm.isFavourite (key) ? juce::String (juce::CharPointer_UTF8 ("\xe2\x98\x85 ")) : juce::String())
+                                    + (pr != nullptr ? pr->name : key), true, key == libraryKey);
+        };
+        juce::PopupMenu m;
+        m.addItem (-10, pm.isFavourite (libraryKey) ? "Quitar este preset de My Favorites" : "Agregar este preset a My Favorites");
+        m.addSeparator();
+        juce::PopupMenu favs, rec, mine;
+        for (auto& k : pm.getFavourites()) item (favs, k);
+        for (auto& k : pm.getRecent())     item (rec, k);
+        for (auto& k : keys) if (k.startsWith ("u:")) item (mine, k);
+        m.addSubMenu (juce::String (juce::CharPointer_UTF8 ("\xe2\x98\x85 My Favorites")) + " (" + juce::String (favs.getNumItems()) + ")", favs, favs.getNumItems() > 0);
+        m.addSubMenu ("Recientes", rec, rec.getNumItems() > 0);
+        m.addSubMenu ("Mis presets", mine, mine.getNumItems() > 0);
+        m.addSectionHeader ("LIBRERIA");
+        std::map<juce::String, juce::PopupMenu> fam;
+        for (auto& p : getFactoryPresets()) item (fam[p.family], PresetManager::keyFor (p));
+        for (auto& [f, sub] : fam) m.addSubMenu (f, sub);
+        m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (presetName), [this, keys] (int r)
+        {
+            if (r == -10) { proc.presets.toggleFavourite (libraryKey); refreshFavStar(); return; }
+            if (r <= 0 || r > keys.size()) return;
+            choosePreset (keys[r - 1]);
         });
     };
+    prep (presetFav);
+    presetFav.getProperties().set ("fontSize", 15.0);
+    presetFav.setTooltip ("Agregar / quitar de My Favorites");
+    presetFav.onClick = [this] { proc.presets.toggleFavourite (libraryKey); refreshFavStar(); };
 
     // pestanas de efecto
     for (auto& c : fx::cards())
@@ -1356,64 +1379,36 @@ void Intro::paint (juce::Graphics& g)
         g.fillRect (0.0f, 0.0f, W, H);
     }
 
-    // 3) el emblema aparece: escala, sombra real, cromo y luz neon controlada
-    const float e = easeOut (clamp01 ((t - 0.55) / 1.1));
-    if (e > 0)
+    // 3) el simbolo se construye: las tres barras se trazan una por una (blanco plano)
+    //    y despues el punto final se enciende como luz neon real, con un halo contenido
     {
-        const float sz = 230.0f * (0.92f + 0.08f * e);
-        const auto box = juce::Rectangle<float> (cx - sz * 0.5f, cy - sz * 0.5f - 10.0f * (1 - e), sz, sz);
-        const auto m = logo::markFor (logo::brand);
+        const float sz = 150.0f;
+        const auto box = juce::Rectangle<float> (cx - sz * 0.5f, cy - sz * 0.5f, sz, sz);
         const auto T = juce::AffineTransform::scale (sz / 100.0f).translated (box.getX(), box.getY());
-        auto mainP = m.main;   mainP.applyTransform (T);
-        auto accP = m.accent;  accP.applyTransform (T);
-        auto gapP = m.cut;     gapP.applyTransform (T);
-
-        juce::Graphics::ScopedSaveState ss (g);
-        g.beginTransparencyLayer (e);
-        // sombra proyectada (profundidad)
-        juce::DropShadow (juce::Colours::black.withAlpha (0.9f), 28, { 0, 18 }).drawForPath (g, mainP);
-        // cuerpo cromado: reflejos horizontales como metal pulido
-        const auto bb = mainP.getBounds();
-        const float shift = 0.12f * std::sin ((float) t * 1.6f);
-        juce::ColourGradient cg (juce::Colour (0xfff6f8f7), bb.getX(), bb.getY(), juce::Colour (0xff4b524d), bb.getX(), bb.getBottom(), false);
-        cg.addColour (juce::jlimit (0.05, 0.9, 0.34 + shift), juce::Colour (0xffb8c0bb));
-        cg.addColour (juce::jlimit (0.06, 0.92, 0.48 + shift), juce::Colour (0xff3a403c));
-        cg.addColour (juce::jlimit (0.07, 0.94, 0.56 + shift), juce::Colour (0xffe9eeeb));
-        cg.addColour (0.82, juce::Colour (0xff7d857f));
-        g.setGradientFill (cg);
-        g.fillPath (mainP);
-        // bisel: filo de luz arriba, borde neon muy tenue
-        g.setColour (juce::Colours::white.withAlpha (0.35f));
-        g.strokePath (mainP, juce::PathStrokeType (1.0f), juce::AffineTransform::translation (0, -0.6f));
-        // barrido de luz (una sola pasada) sobre el metal
-        const float sw = clamp01 ((t - 1.25) / 0.9);
-        if (sw > 0 && sw < 1)
+        const float xs[] = { 18.0f, 34.0f, 50.0f };
+        for (int k = 0; k < 3; ++k)
         {
-            juce::Graphics::ScopedSaveState s2 (g);
-            g.reduceClipRegion (mainP);
-            const float bx = bb.getX() - 80 + (bb.getWidth() + 160) * easeInOut (sw);
-            juce::ColourGradient band (juce::Colours::white.withAlpha (0.0f), bx - 40, bb.getY(), juce::Colours::white.withAlpha (0.0f), bx + 40, bb.getY() + 30, false);
-            band.addColour (0.5, juce::Colours::white.withAlpha (0.55f));
-            g.setGradientFill (band);
-            g.fillRect (bb.expanded (20));
+            const float gk = easeOut (clamp01 ((t - 0.45 - k * 0.16) / 0.45));
+            if (gk <= 0) continue;
+            juce::Path bar; bar.addRectangle (xs[k] - 3.5f, 50.0f - 28.0f * gk, 7.0f, 56.0f * gk);
+            g.setColour (text.withAlpha (0.35f + 0.65f * gk));
+            g.fillPath (bar, T);
         }
-        // espacio negativo del emblema
-        if (! gapP.isEmpty()) { g.setColour (juce::Colour (0xff040504)); g.fillPath (gapP); }
-        // tabla / detalle en neon: se enciende un instante despues
-        const float n = easeOut (clamp01 ((t - 1.0) / 0.7));
-        juce::DropShadow (accent.withAlpha (0.28f * n), 18, {}).drawForPath (g, accP);
-        g.setColour (accent.withAlpha (0.25f + 0.75f * n));
-        g.fillPath (accP);
-        g.setColour (accent2.withAlpha (0.5f * n));
-        g.strokePath (accP, juce::PathStrokeType (0.8f), juce::AffineTransform::translation (0, -0.5f));
-        g.endTransparencyLayer();
+        const float n = easeOut (clamp01 ((t - 1.15) / 0.5));
+        if (n > 0)
+        {
+            juce::Path dot; dot.addEllipse (73 - 10, 50 - 10, 20, 20); dot.applyTransform (T);
+            juce::DropShadow (accent.withAlpha (0.30f * n), 26, {}).drawForPath (g, dot);
+            juce::DropShadow (accent.withAlpha (0.45f * n), 8, {}).drawForPath (g, dot);
+            g.setColour (accent.withAlpha (n)); g.fillPath (dot);
+        }
     }
 
     // 4) onda de frecuencia bajo el emblema: nace del centro hacia los lados
     const float wv = easeOut (clamp01 ((t - 1.1) / 1.0));
     if (wv > 0)
     {
-        const float y0 = cy + 166, halfW = 230.0f * wv;
+        const float y0 = cy + 130, halfW = 230.0f * wv;
         for (float x = -halfW; x <= halfW; x += 4.0f)
         {
             const float u = std::abs (x) / 230.0f;
@@ -1428,14 +1423,13 @@ void Intro::paint (juce::Graphics& g)
     const float w = easeOut (clamp01 ((t - 1.5) / 0.8));
     if (w > 0)
     {
-        const float h = 46.0f, ww = logo::wordmarkWidth (h);
-        g.beginTransparencyLayer (w);
-        logo::drawWordmark (g, cx - ww * 0.5f, cy + 200 + 8.0f * (1 - w), h, text);
-        g.endTransparencyLayer();
+        g.setColour (text.withAlpha (w));
+        g.setFont (juce::Font (juce::FontOptions (inter (2)).withHeight (30.0f)).withExtraKerningFactor (0.42f));
+        g.drawText ("LUDDY", juce::Rectangle<float> (cx - 200, cy + 196 + 8.0f * (1 - w), 400, 40), juce::Justification::centred);
         const float tg = easeOut (clamp01 ((t - 1.9) / 0.7));
         g.setColour (dim.withAlpha (tg));
         g.setFont (F (10.5f, 2, 0.42f));
-        g.drawText ("VOCAL FX TIMELINE", juce::Rectangle<float> (cx - 200, cy + 262, 400, 16), juce::Justification::centred);
+        g.drawText ("VOCAL SIGNAL SYSTEM", juce::Rectangle<float> (cx - 200, cy + 246, 400, 16), juce::Justification::centred);
     }
 
     // saltar
@@ -1640,12 +1634,20 @@ void Editor::stepClicked (int k)
 
 void Editor::presetStep (int delta)
 {
-    const auto& ps = getFactoryPresets();
-    int i = 0;
-    for (int k = 0; k < (int) ps.size(); ++k) if ("f:" + ps[(size_t) k].name == libraryKey) i = k;
-    i = (i + delta + (int) ps.size()) % (int) ps.size();
-    libraryKey = "f:" + ps[(size_t) i].name;
+    // recorre toda la libreria (fabrica + tus presets)
+    const auto keys = proc.presets.allKeys();
+    if (keys.isEmpty()) return;
+    int i = juce::jmax (0, keys.indexOf (libraryKey));
+    i = (i + delta + keys.size()) % keys.size();
+    choosePreset (keys[i]);
+}
+
+void Editor::choosePreset (const juce::String& key)
+{
+    if (proc.presets.find (key) == nullptr) return;
+    libraryKey = key;
     proc.timeline.libraryKey = libraryKey;
+    proc.presets.addRecent (key);
     if (auto* r = proc.timeline.findRegion (editTarget()); r != nullptr && ! r->layers.empty() && ! r->layers[0].presetKey.startsWith ("fx:"))
     {
         proc.timeline.pushUndo();
@@ -1653,6 +1655,15 @@ void Editor::presetStep (int delta)
         proc.timeline.setLayers (selected, l);
     }
     selectFx ("preset");
+    refreshFavStar();
+}
+
+void Editor::refreshFavStar()
+{
+    const bool on = proc.presets.isFavourite (libraryKey);
+    presetFav.setButtonText (juce::String (juce::CharPointer_UTF8 (on ? "\xe2\x98\x85" : "\xe2\x98\x86")));
+    presetFav.setColour (juce::TextButton::textColourOffId, on ? juce::Colour (0xffffd75e) : dim);
+    presetFav.repaint();
 }
 
 void Editor::zonesChanged()
@@ -1878,6 +1889,7 @@ void Editor::timerCallback()
     static const char* gridNames[] = { "GRID LIBRE", "GRID 1/16", "GRID 1/8", "GRID 1/4", "GRID COMPAS" };
     grid.setButtonText (gridNames[gridIndex]);
     presetName.setButtonText (fxName (libraryKey));
+    refreshFavStar();
     repaint (hintArea.transformedBy (content.getTransform()));
     repaint (bpmBox.transformedBy (content.getTransform()).expanded (4));
     if (style == Style::lab) repaint (juce::Rectangle<int> (70, 50, 230, 16).transformedBy (content.getTransform()));
@@ -1906,7 +1918,8 @@ void Editor::layout()
 {
     // cabecera
     presetPrev.setBounds (318, 28, 34, 34);
-    presetName.setBounds (356, 28, 238, 34);
+    presetName.setBounds (356, 28, 200, 34);
+    presetFav.setBounds (560, 28, 34, 34);
     presetNext.setBounds (598, 28, 34, 34);
     autoB.setBounds (646, 28, 70, 34);
     bpmBox = { 728, 24, 78, 42 };

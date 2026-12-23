@@ -240,7 +240,12 @@ bool waitRendered (LastBarFXProcessor& p, int ms = 20000)
         juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
         bool all = true;
         for (auto& r : p.timeline.getRegions()) all = all && p.timeline.zoneState (r.id) != Timeline::ZoneState::loading;
-        if (all) return true;
+        if (! all) continue;
+        // listo: deja correr el timer del procesador (tempo / deteccion) y confirma que nada pidio otro render
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (450);
+        bool still = true;
+        for (auto& r : p.timeline.getRegions()) still = still && p.timeline.zoneState (r.id) != Timeline::ZoneState::loading;
+        if (still) return true;
     }
     return false;
 }
