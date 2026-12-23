@@ -97,6 +97,15 @@ public:
     void clearCapture();
     juce::int64 getAuditionPos() const;     // -1 si no suena
     bool isRendered (int regionId) const;
+    // Estado de cada zona para la pantalla: preparando, lista o con error (audio que falta o danado)
+    enum class ZoneState { loading, ready, error };
+    ZoneState zoneState (int regionId) const;
+    juce::String zoneError (int regionId) const;
+
+    // Zona elegida: vive aqui (no en la ventana) para que sobreviva al cerrar/abrir la ventana,
+    // a deshacer/rehacer y a guardar/abrir el proyecto. Se identifica por id estable, nunca por posicion.
+    int selectedId = 0;
+    void restoreCaptureFromRegions();
     void rerenderAll();
 
     // finales de frase sugeridos (analisis de la voz capturada)
@@ -167,7 +176,11 @@ private:
     std::vector<TimelineRegion> regions;
     std::vector<std::vector<TimelineRegion>> undoStack, redoStack;
     void restoreRegions (std::vector<TimelineRegion>&& r);
+    std::vector<juce::uint8> restored;    // bloques que vienen del proyecto guardado (una captura nueva los reemplaza)
+    bool heardFromCapture (size_t b) const { return b < restored.size() && restored[b] == 0; }
     std::map<int, Rendered::Ptr> rendered;
+    std::map<int, std::pair<int, juce::String>> failed;              // id -> (version, motivo)
+    std::map<int, std::shared_ptr<std::atomic<int>>> latestVersion;   // para saltar trabajos viejos
     int nextId = 1;
 public:
     bool getRegionMix (int regionId, bool withFx, juce::AudioBuffer<float>& out) const;

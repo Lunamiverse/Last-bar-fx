@@ -1,3 +1,4 @@
+#include <set>
 #include "Timeline.h"
 
 namespace
@@ -27,6 +28,7 @@ void Timeline::prepare (double sampleRate)
     data.assign (n, 0);
     peaks.assign ((n >> peakShift) + 1, 0);
     heard.assign ((n >> peakShift) + 1, 0);
+    restored.assign ((n >> peakShift) + 1, 0);
     maxPos.store (0);
     captureVersion.fetch_add (1);
     juce::MessageManager::callAsync ([a = alive, this, rate = sampleRate]
@@ -34,8 +36,38 @@ void Timeline::prepare (double sampleRate)
         if (! a->load()) return;
         if (regionsSr > 0 && std::abs (regionsSr - rate) > 1.0) rescaleRegions (regionsSr, rate);
         regionsSr = rate;
+        restoreCaptureFromRegions();
         rerenderAll();
     });
+}
+
+// Al abrir un proyecto la voz capturada en memoria esta vacia, pero cada zona guardo su audio.
+// Se devuelve ese audio a la linea de tiempo: la voz se ve, y mover/estirar la zona no la deja muda.
+// Solo se llenan huecos que no se han escuchado (nunca se pisa una captura nueva).
+void Timeline::restoreCaptureFromRegions()
+{
+    const auto cap = (juce::int64) data.size();
+    if (cap == 0) return;
+    for (auto& r : regions)
+    {
+        const int n = r.source.getNumSamples();
+        if (n == 0) continue;
+        const auto* d = r.source.getReadPointer (0);
+        for (int i = 0; i < n; ++i)
+        {
+            const auto idx = r.start + i;
+            if (idx < 0 || idx >= cap) continue;
+            const auto b = (size_t) (idx >> peakShift);
+            if (heard[b] != 0 && heardFromCapture (b)) continue;
+            const float x = juce::jlimit (-1.0f, 1.0f, d[i]);
+            data[(size_t) idx] = (juce::int16) juce::roundToInt (x * 32767.0f);
+            const auto a = (juce::uint8) juce::jmin (255, (int) (std::sqrt (std::abs (x)) * 255.0f));
+            restored[b] = 1;
+            if (heard[b] == 0) { heard[b] = 1; peaks[b] = a; } else if (a > peaks[b]) peaks[b] = a;
+        }
+        if (r.end > maxPos.load()) maxPos.store (juce::jmin (r.end, cap));
+    }
+    captureVersion.fetch_add (1);
 }
 
 void Timeline::rescaleRegions (double from, double to)
@@ -76,7 +108,7 @@ void Timeline::capture (juce::int64 pos, const float* l, const float* r, int n) 
         data[idx] = (juce::int16) juce::roundToInt (x * 32767.0f);
         const auto b = idx >> peakShift;
         const auto a = (juce::uint8) juce::jmin (255, (int) (std::sqrt (std::abs (x)) * 255.0f));
-        if (heard[b] == 0) { heard[b] = 1; peaks[b] = a; }
+        if (heard[b] == 0 || restored[b] != 0) { heard[b] = 1; restored[b] = 0; peaks[b] = a; }
         else if (a > peaks[b]) peaks[b] = a;
     }
     const auto end = pos + m;
@@ -186,6 +218,7 @@ void Timeline::clearCapture()
     std::fill (data.begin(), data.end(), (juce::int16) 0);
     std::fill (peaks.begin(), peaks.end(), (juce::uint8) 0);
     std::fill (heard.begin(), heard.end(), (juce::uint8) 0);
+    std::fill (restored.begin(), restored.end(), (juce::uint8) 0);
     maxPos.store (0);
     endings.clear();
     clearRegions();
@@ -418,6 +451,20 @@ bool Timeline::isRendered (int regionId) const
     return r != nullptr && it != rendered.end() && it->second->version == r->renderVersion;
 }
 
+Timeline::ZoneState Timeline::zoneState (int regionId) const
+{
+    auto* r = findRegion (regionId);
+    if (r == nullptr) return ZoneState::error;
+    if (auto it = failed.find (regionId); it != failed.end() && it->second.first == r->renderVersion) return ZoneState::error;
+    return isRendered (regionId) ? ZoneState::ready : ZoneState::loading;
+}
+
+juce::String Timeline::zoneError (int regionId) const
+{
+    auto it = failed.find (regionId);
+    return it != failed.end() ? it->second.second : juce::String();
+}
+
 void Timeline::rerenderAll()
 {
     for (auto& r : regions) requestRender (r.id);
@@ -428,28 +475,54 @@ void Timeline::requestRender (int regionId)
     auto* reg = const_cast<TimelineRegion*> (findRegion (regionId));
     if (reg == nullptr || ! renderFn || sr <= 0) return;
     const int version = ++reg->renderVersion;
+    auto& lv = latestVersion[regionId];
+    if (lv == nullptr) lv = std::make_shared<std::atomic<int>> (0);
+    lv->store (version);
+    if (reg->source.getNumSamples() == 0 || reg->layers.empty())
+    {
+        // audio que falta o danado: la zona se queda (no se borra en silencio) y se marca con error;
+        // si tenia un resultado anterior que funcionaba, ese sigue sonando
+        failed[regionId] = { version, reg->source.getNumSamples() == 0 ? "falta el audio de esta zona" : "zona sin efecto" };
+        if (onChange) onChange();
+        return;
+    }
     auto src = std::make_shared<juce::AudioBuffer<float>> (reg->source);
     auto layers = reg->layers;
     const auto regStart = reg->start;
     const double rate = sr, tempo = bpm;
     auto fn = renderFn; auto a = alive;
+    auto latest = lv;
     pool.addJob ([=]
     {
+        if (latest->load() != version) return;                         // ya pediste otro: no gastar CPU
         Rendered::Ptr out = new Rendered();
         RenderOut ro;
-        fn (*src, layers, rate, tempo, ro);
-        out->wet = std::move (ro.wet);
-        out->wetStart = regStart + ro.wetOffset;
-        out->dryStart = regStart;
-        out->dryGain = std::move (ro.dryGain);
-        out->replacesDry = false;
-        for (auto g : out->dryGain) if (g < 0.9999f) { out->replacesDry = true; break; }
-        out->version = version;
+        juce::String err;
+        try { fn (*src, layers, rate, tempo, ro); }
+        catch (...) { err = "no se pudo preparar el efecto"; }
+        if (err.isEmpty())
+            for (int c = 0; c < ro.wet.getNumChannels() && err.isEmpty(); ++c)
+            {
+                auto* d = ro.wet.getReadPointer (c);
+                for (int i = 0; i < ro.wet.getNumSamples(); ++i) if (! std::isfinite (d[i])) { err = "el efecto dio un resultado invalido"; break; }
+            }
+        if (err.isEmpty())
+        {
+            out->wet = std::move (ro.wet);
+            out->wetStart = regStart + ro.wetOffset;
+            out->dryStart = regStart;
+            out->dryGain = std::move (ro.dryGain);
+            out->replacesDry = false;
+            for (auto g : out->dryGain) if (g < 0.9999f) { out->replacesDry = true; break; }
+            out->version = version;
+        }
         juce::MessageManager::callAsync ([=]
         {
             if (! a->load()) return;
             auto* r = findRegion (regionId);
             if (r == nullptr || r->renderVersion != version) return;      // ya hay uno mas nuevo
+            if (err.isNotEmpty()) { failed[regionId] = { version, err }; if (onChange) onChange(); return; }
+            failed.erase (regionId);
             rendered[regionId] = out;
             publish();
             if (onChange) onChange();
@@ -520,6 +593,7 @@ juce::ValueTree Timeline::toValueTree() const
     for (auto& r : regions)
     {
         juce::ValueTree rt ("Region");
+        rt.setProperty ("id", r.id, nullptr);
         rt.setProperty ("start", (juce::int64) r.start, nullptr);
         rt.setProperty ("end", (juce::int64) r.end, nullptr);
         // audio de la parte (16 bits) para poder re-renderizar al abrir el proyecto
@@ -539,6 +613,7 @@ juce::ValueTree Timeline::toValueTree() const
         t.appendChild (rt, nullptr);
     }
     t.setProperty ("libraryKey", libraryKey, nullptr);
+    t.setProperty ("selected", selectedId, nullptr);
     for (auto& [k, l] : defaults)
     {
         juce::ValueTree dt ("Default");
@@ -551,8 +626,9 @@ juce::ValueTree Timeline::toValueTree() const
 
 void Timeline::fromValueTree (const juce::ValueTree& t)
 {
-    regions.clear(); rendered.clear();
-    if (! t.isValid()) { publish(); if (onChange) onChange(); return; }
+    regions.clear(); rendered.clear(); failed.clear();
+    if (! t.isValid()) { selectedId = 0; publish(); if (onChange) onChange(); return; }
+    std::set<int> usedIds;
     const double savedSr = (double) t.getProperty ("sr", sr);
     const double scale = 1.0;
     libraryKey = t.getProperty ("libraryKey", libraryKey).toString();
@@ -571,7 +647,9 @@ void Timeline::fromValueTree (const juce::ValueTree& t)
     {
         if (! rt.hasType ("Region")) continue;
         TimelineRegion r;
-        r.id = nextId++;
+        // id estable guardado con el proyecto (los proyectos viejos no lo tienen: se asigna uno nuevo)
+        const int savedId = (int) rt.getProperty ("id", 0);
+        r.id = savedId > 0 && usedIds.count (savedId) == 0 ? savedId : 0;
         r.start = (juce::int64) std::llround ((double) (juce::int64) rt.getProperty ("start") * scale);
         r.end   = (juce::int64) std::llround ((double) (juce::int64) rt.getProperty ("end") * scale);
         if (auto* mb = rt.getProperty ("audio").getBinaryData())
@@ -601,8 +679,20 @@ void Timeline::fromValueTree (const juce::ValueTree& t)
             }
             r.layers.push_back (l);
         }
-        if (r.end > r.start && ! r.layers.empty() && r.source.getNumSamples() > 0) regions.push_back (std::move (r));
+        // una zona con audio que falta o danado NO se tira en silencio: se queda y se marca con error
+        if (r.end > r.start && ! r.layers.empty())
+        {
+            if (r.id != 0) usedIds.insert (r.id);
+            regions.push_back (std::move (r));
+        }
     }
+    int maxId = 0;
+    for (auto id : usedIds) maxId = juce::jmax (maxId, id);
+    nextId = juce::jmax (nextId, maxId + 1);
+    for (auto& r : regions) if (r.id == 0) r.id = nextId++;
+    restoreCaptureFromRegions();
+    const int savedSel = (int) t.getProperty ("selected", 0);
+    selectedId = findRegion (savedSel) != nullptr ? savedSel : 0;
     regionsSr = savedSr > 0 ? savedSr : sr;
     if (sr > 0 && regionsSr > 0 && std::abs (regionsSr - sr) > 1.0) { rescaleRegions (regionsSr, sr); regionsSr = sr; }
     publish();

@@ -238,7 +238,7 @@ bool waitRendered (LastBarFXProcessor& p, int ms = 20000)
     {
         juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
         bool all = true;
-        for (auto& r : p.timeline.getRegions()) all = all && p.timeline.isRendered (r.id);
+        for (auto& r : p.timeline.getRegions()) all = all && p.timeline.zoneState (r.id) != Timeline::ZoneState::loading;
         if (all) return true;
     }
     return false;
@@ -813,6 +813,155 @@ int main (int argc, char** argv)
             line ("- Exportar la parte con efectos (DRAG TO DAW): " + juce::String (bOk ? "✅" : "❌") + " (" + juce::String (bounced.getNumSamples() / sr, 2) + " s)");
             check (bOk, "bounce");
         }
+    }
+
+    //==== 10. La zona elegida no se pierde ====
+    line ("");
+    line ("## 10. La zona elegida (tu voz) no se pierde nunca");
+    line ("");
+    {
+        juce::ScopedJuceInitialiser_GUI gui10;
+        const auto& v = voices[0];
+        juce::AudioBuffer<float> in (2, v.audio.getNumSamples() + (int) (2 * sr)); in.clear();
+        for (int c = 0; c < 2; ++c) in.copyFrom (c, 0, v.audio, c, 0, v.audio.getNumSamples());
+        LastBarFXProcessor p;
+        MockHead head;
+        playTimeline (p, head, in, sr, 512);
+        head.playing = false;
+        auto& tl = p.timeline;
+        const auto len = (juce::int64) v.audio.getNumSamples();
+        const int zA = tl.addRegion (len / 8, len / 8 + (juce::int64) (0.5 * sr), card ("throw", 0.5f, 0.6f));
+        const int zB = tl.addRegion (len / 2, len / 2 + (juce::int64) (0.5 * sr), card ("delay", 0.5f, 0.5f));
+        const int zC = tl.addRegion (len * 3 / 4, len * 3 / 4 + (juce::int64) (0.4 * sr), card ("reverb", 0.5f, 0.5f));
+        waitRendered (p);
+
+        // --- la ventana: cambiar pestanas, herramientas, deshacer/rehacer, cerrar y abrir ---
+        bool keepTabs = true, keepUndo = true, keepReopen = true, keepLong = true;
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
+            auto* le = dynamic_cast<luddy::Editor*> (ed.get());
+            le->skipIntroForTests();
+            le->selectZone (zB);
+            for (auto* fxId : { "throw", "reverse", "stutter", "preset", "phone", "delay", "reverb", "tape" })
+            {
+                le->setFxForTests (fxId); le->tickForTests();
+                keepTabs = keepTabs && le->getSelectedForTests() == zB;
+            }
+            // editar perillas en OTRA pestana no toca la zona elegida
+            le->setFxForTests ("reverb");
+            const auto bLayersBefore = tl.findRegion (zB)->layers[0].values;
+            le->setFxForTests ("delay");
+            keepTabs = keepTabs && le->editTarget() == zB;
+            // deshacer / rehacer (Ctrl+Z / Ctrl+Y)
+            tl.pushUndo(); tl.setRegionBounds (zA, len / 8, len / 8 + (juce::int64) (0.6 * sr));
+            le->keyPressed (juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0));
+            keepUndo = le->getSelectedForTests() == zB;
+            le->keyPressed (juce::KeyPress ('y', juce::ModifierKeys::commandModifier, 0));
+            keepUndo = keepUndo && le->getSelectedForTests() == zB && tl.findRegion (zB)->layers[0].values == bLayersBefore;
+            // sesion larga: miles de refrescos de pantalla con cambios de pestana y reproduccion
+            juce::AudioBuffer<float> blk (2, 512); juce::MidiBuffer mm;
+            for (int i = 0; i < 3000; ++i)
+            {
+                le->tickForTests();
+                if (i % 97 == 0) le->setFxForTests (i % 2 ? "throw" : "delay");
+                if (i % 50 == 0) { head.playing = (i / 50) % 2 == 0; head.pos = (i * 512) % (int) len; blk.clear(); p.processBlock (blk, mm); }
+                if (i % 200 == 0) juce::MessageManager::getInstance()->runDispatchLoopUntil (5);
+            }
+            head.playing = false;
+            keepLong = le->getSelectedForTests() == zB;
+        }
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> ed2 (p.createEditor());   // FL cierra y abre la ventana
+            auto* le2 = dynamic_cast<luddy::Editor*> (ed2.get());
+            le2->skipIntroForTests();
+            keepReopen = le2->getSelectedForTests() == zB;
+        }
+        line ("- Cambiar de pestana / efecto (8 veces) no suelta la zona elegida: " + juce::String (keepTabs ? "✅" : "❌"));
+        line ("- Deshacer y rehacer no la sueltan: " + juce::String (keepUndo ? "✅" : "❌"));
+        line ("- Cerrar y volver a abrir la ventana del plugin: sigue elegida: " + juce::String (keepReopen ? "✅" : "❌"));
+        line ("- Sesion larga (3000 refrescos con play/stop y cambios de pestana): sigue elegida: " + juce::String (keepLong ? "✅" : "❌"));
+        check (keepTabs, "seleccion al cambiar de pestana");
+        check (keepUndo, "seleccion con deshacer/rehacer");
+        check (keepReopen, "seleccion al reabrir la ventana");
+        check (keepLong, "seleccion en sesion larga");
+
+        // --- cambios rapidos: el ultimo SIEMPRE gana, aunque haya trabajos a medias ---
+        for (int i = 0; i < 60; ++i)
+        {
+            auto l = tl.findRegion (zA)->layers; l[0].values["a"] = (float) i / 59.0f; tl.setLayers (zA, l);
+            auto lb = tl.findRegion (zB)->layers; lb[0].values["mix"] = 0.2f + 0.01f * (float) i; tl.setLayers (zB, lb);   // elegir B mientras A carga
+            if (i % 7 == 0) juce::MessageManager::getInstance()->runDispatchLoopUntil (1);
+        }
+        const bool settled = waitRendered (p);
+        juce::AudioBuffer<float> mixA, mixB, refA, refB;
+        tl.getRegionMix (zA, true, mixA); tl.getRegionMix (zB, true, mixB);
+        juce::MemoryBlock st; p.getStateInformation (st);
+        LastBarFXProcessor q;
+        q.setStateInformation (st.getData(), (int) st.getSize());
+        q.setPlayConfigDetails (2, 2, sr, 512); q.prepareToPlay (sr, 512);
+        waitRendered (q);
+        q.timeline.getRegionMix (zA, true, refA); q.timeline.getRegionMix (zB, true, refB);
+        auto diff = [] (const juce::AudioBuffer<float>& x, const juce::AudioBuffer<float>& y)
+        {
+            if (x.getNumSamples() != y.getNumSamples()) return 1.0;
+            double d = 0; for (int c = 0; c < 2; ++c) for (int i = 0; i < x.getNumSamples(); ++i) d = juce::jmax (d, (double) std::abs (x.getSample (c, i) - y.getSample (c, i)));
+            return d;
+        };
+        const double dA = diff (mixA, refA), dB = diff (mixB, refB);
+        const bool raceOk = settled && dA < 1e-5 && dB < 1e-5 && tl.findRegion (zA)->layers[0].values.at ("a") == 1.0f;
+        line ("- 120 cambios rapidos en dos zonas mientras se preparan: suena el ULTIMO ajuste (diferencia " + juce::String (juce::jmax (dA, dB), 6) + "): " + (raceOk ? "✅" : "❌"));
+        check (raceOk, "cambios rapidos / carga a medias");
+
+        // --- guardar y abrir el proyecto: mismos ids, misma zona elegida, la voz sigue ahi ---
+        bool idsOk = q.timeline.getRegions().size() == 3;
+        for (int id : { zA, zB, zC }) idsOk = idsOk && q.timeline.findRegion (id) != nullptr && q.timeline.findRegion (id)->start == tl.findRegion (id)->start;
+        const bool selOk = q.timeline.selectedId == zB;
+        const auto* qb = q.timeline.findRegion (zB);
+        const bool voiceBack = qb != nullptr && q.timeline.hasAudio (qb->start, qb->end);
+        // mover la zona despues de abrir: antes leia silencio y la voz se callaba
+        q.timeline.setRegionBounds (zB, qb->start + (juce::int64) (0.05 * sr), qb->end);
+        waitRendered (q);
+        const auto* qb2 = q.timeline.findRegion (zB);
+        float srcPeak = 0; for (int i = 0; i < qb2->source.getNumSamples(); ++i) srcPeak = juce::jmax (srcPeak, std::abs (qb2->source.getSample (0, i)));
+        float origPeak = 0; { auto* ob = tl.findRegion (zB); for (int i = 0; i < ob->source.getNumSamples(); ++i) origPeak = juce::jmax (origPeak, std::abs (ob->source.getSample (0, i))); }
+        const bool moveOk = srcPeak > origPeak * 0.5f && srcPeak > 0.01f;
+        line ("- Guardar y abrir el proyecto: mismos ids de zona y la misma zona elegida: " + juce::String (idsOk && selOk ? "✅" : "❌"));
+        line ("- Al abrir, la voz de las zonas vuelve a la linea de tiempo; moverla no la deja muda (pico " + juce::String (juce::Decibels::gainToDecibels (srcPeak), 1) + " dB): " + (voiceBack && moveOk ? "✅" : "❌"));
+        check (idsOk && selOk, "ids y seleccion al reabrir el proyecto");
+        check (voiceBack && moveOk, "voz al reabrir y mover una zona");
+
+        // --- audio que falta: la zona se queda con ERROR, las otras suenan, nada se rompe ---
+        bool missOk = false;
+        if (auto xml = juce::AudioProcessor::getXmlFromBinary (st.getData(), (int) st.getSize()))
+        {
+            bool removed = false;
+            std::function<void (juce::XmlElement&)> walk = [&] (juce::XmlElement& e)
+            {
+                if (e.hasTagName ("Region") && (int) e.getIntAttribute ("id") == zC && ! removed)
+                {
+                    for (int i = e.getNumAttributes(); --i >= 0;)
+                        if (e.getAttributeName (i).contains ("audio")) e.removeAttribute (e.getAttributeName (i));
+                    removed = true;
+                }
+                for (auto* c : e.getChildIterator()) walk (*c);
+            };
+            walk (*xml);
+            juce::MemoryBlock bad; juce::AudioProcessor::copyXmlToBinary (*xml, bad);
+            LastBarFXProcessor r;
+            r.setStateInformation (bad.getData(), (int) bad.getSize());
+            r.setPlayConfigDetails (2, 2, sr, 512); r.prepareToPlay (sr, 512);
+            waitRendered (r);
+            MockHead h3;
+            r.timeline.captureOn.store (false);
+            auto out = playTimeline (r, h3, in, sr, 512);
+            bool finite = true; for (int c = 0; c < 2; ++c) for (int i = 0; i < out.getNumSamples(); ++i) finite = finite && std::isfinite (out.getSample (c, i));
+            missOk = removed && r.timeline.getRegions().size() == 3
+                  && r.timeline.zoneState (zC) == Timeline::ZoneState::error
+                  && r.timeline.zoneState (zA) == Timeline::ZoneState::ready && r.timeline.zoneState (zB) == Timeline::ZoneState::ready
+                  && r.timeline.selectedId == zB && finite;
+            line ("- Audio de una zona que falta en el proyecto: la zona NO se borra, se marca ERROR (\"" + r.timeline.zoneError (zC) + "\"), las demas suenan: " + (missOk ? "✅" : "❌"));
+        }
+        check (missOk, "audio que falta");
     }
     line ("");
     line ("---");

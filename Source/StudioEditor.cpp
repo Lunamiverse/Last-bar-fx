@@ -600,7 +600,6 @@ void WaveView::paint (juce::Graphics& g)
             const auto key = r.layers[0].presetKey;
             const auto col = ed.fxColour (key);
             const bool sel = r.id == ed.selected;
-            const bool ready = tl.isRendered (r.id);
             const float top = W.getY() + 8 + (float) (lane % 3) * 4, bot = W.getBottom() - 12;
             auto zr = juce::Rectangle<float> (a, top, b - a, bot - top);
 
@@ -656,11 +655,26 @@ void WaveView::paint (juce::Graphics& g)
             g.drawRect (chip, 1.0f);
             g.fillRect (chip.getX(), chip.getY(), 2.0f, chip.getHeight());
             g.drawText (name, chip, juce::Justification::centred);
-            if (! ready)
+            // estado de la zona: CARGANDO / ERROR (LISTA no necesita aviso); la elegida dice SELECCIONADA
             {
-                g.setColour (text.withAlpha (0.8f));
-                g.setFont (F (9.0f, 1));
-                g.drawText ("preparando...", juce::Rectangle<float> (a + 2, chip.getBottom() + 2, 90, 12), juce::Justification::centredLeft);
+                const auto st = tl.zoneState (r.id);
+                juce::String msg; juce::Colour mc = dim;
+                if (st == Timeline::ZoneState::error) { msg = "ERROR: " + tl.zoneError (r.id).toUpperCase(); mc = juce::Colour (0xffff4d4d); }
+                else if (st == Timeline::ZoneState::loading) msg = "CARGANDO";
+                else if (sel) { msg = "SELECCIONADA"; mc = col; }
+                if (msg.isNotEmpty())
+                {
+                    g.setFont (F (8.5f, 2, 0.12f));
+                    auto mr = juce::Rectangle<float> (a + 2, chip.getBottom() + 3, 220, 12);
+                    if (st == Timeline::ZoneState::loading)
+                    {   // tres puntos que laten mientras se prepara
+                        const int ph = (int) (juce::Time::getMillisecondCounter() / 250) % 4;
+                        for (int k = 0; k < 3; ++k) { g.setColour (dim.withAlpha (k < ph ? 0.9f : 0.25f)); g.fillRect (mr.getX() + 58 + k * 5.0f, mr.getCentreY() - 1, 2.0f, 2.0f); }
+                    }
+                    g.setColour (mc);
+                    g.drawText (msg, mr, juce::Justification::centredLeft);
+                }
+                if (st == Timeline::ZoneState::error) { g.setColour (juce::Colour (0xffff4d4d)); g.drawRect (zr, 1.0f); }
             }
         }
     }
@@ -971,9 +985,9 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
         proc.timeline.pushUndo(); proc.timeline.clearRegions(); selectZone (0); zonesChanged();
     };
     prep (undoB, {}, "undo"); undoB.setTooltip ("Deshacer (Ctrl+Z)");
-    undoB.onClick = [this] { proc.timeline.undo(); selectZone (0); zonesChanged(); };
+    undoB.onClick = [this] { proc.timeline.undo(); zonesChanged(); selectZone (selected); };
     prep (redoB, {}, "redo"); redoB.setTooltip ("Rehacer (Ctrl+Shift+Z)");
-    redoB.onClick = [this] { proc.timeline.redo(); selectZone (0); zonesChanged(); };
+    redoB.onClick = [this] { proc.timeline.redo(); zonesChanged(); selectZone (selected); };
     prep (play, {}, "play");
     play.onClick = [this]
     {
@@ -1094,6 +1108,8 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
     setWantsKeyboardFocus (true);
 
     selectFx (currentFx);
+    // la zona que tenias elegida sigue elegida al volver a abrir la ventana o el proyecto
+    if (proc.timeline.findRegion (proc.timeline.selectedId) != nullptr) selectZone (proc.timeline.selectedId);
     if (proc.liveMode.load()) setLive (true);
     startTimerHz (30);
 
@@ -1328,9 +1344,21 @@ FxLayer Editor::layerForNewZone() const
     return const_cast<Editor*> (this)->defaults (currentFx);
 }
 
+// La zona que editan las perillas: la elegida, si es del efecto de la pestana que estas viendo.
+// Cambiar de pestana NO borra la eleccion: al volver a su pestana sigues editando esa zona.
+int Editor::editTarget() const
+{
+    auto* r = proc.timeline.findRegion (selected);
+    if (r == nullptr || r->layers.empty()) return 0;
+    const auto key = r->layers[0].presetKey;
+    const bool same = currentFx == "preset" ? ! key.startsWith ("fx:") : key == "fx:" + currentFx;
+    return same ? selected : 0;
+}
+
 void Editor::selectZone (int id)
 {
     selected = id;
+    proc.timeline.selectedId = id;
     if (auto* r = proc.timeline.findRegion (id))
         if (! r->layers.empty())
         {
@@ -1349,8 +1377,7 @@ void Editor::selectFx (const juce::String& id)
         if (! r->layers.empty())
         {
             const auto key = r->layers[0].presetKey;
-            const bool same = id == "preset" ? ! key.startsWith ("fx:") : key == "fx:" + id;
-            if (! same) selected = 0;
+            juce::ignoreUnused (key);
         }
     loadPanel();
     repaint();
@@ -1360,7 +1387,7 @@ void Editor::loadPanel()
 {
     juce::ScopedValueSetter<bool> sv (loading, true);
     const FxLayer* src = nullptr;
-    if (auto* r = proc.timeline.findRegion (selected)) if (! r->layers.empty()) src = &r->layers[0];
+    if (auto* r = proc.timeline.findRegion (editTarget())) if (! r->layers.empty()) src = &r->layers[0];
     if (src == nullptr) src = &defaults (currentFx);
 
     const bool isPreset = currentFx == "preset";
@@ -1415,13 +1442,14 @@ void Editor::loadPanel()
 void Editor::applyToTargets (const std::function<void (FxLayer&)>& change)
 {
     auto& tl = proc.timeline;
-    if (auto* r = tl.findRegion (selected))
-    {
-        auto layers = r->layers;
-        if (! layers.empty()) change (layers[0]);
-        tl.setLayers (selected, layers);
-        return;
-    }
+    if (const int target = editTarget(); target != 0)
+        if (auto* r = tl.findRegion (target))
+        {
+            auto layers = r->layers;
+            if (! layers.empty()) change (layers[0]);
+            tl.setLayers (target, layers);
+            return;
+        }
     auto& d = defaults (currentFx);
     change (d);
     const auto key = d.presetKey;
@@ -1468,7 +1496,7 @@ void Editor::presetStep (int delta)
     i = (i + delta + (int) ps.size()) % (int) ps.size();
     libraryKey = "f:" + ps[(size_t) i].name;
     proc.timeline.libraryKey = libraryKey;
-    if (auto* r = proc.timeline.findRegion (selected); r != nullptr && ! r->layers.empty() && ! r->layers[0].presetKey.startsWith ("fx:"))
+    if (auto* r = proc.timeline.findRegion (editTarget()); r != nullptr && ! r->layers.empty() && ! r->layers[0].presetKey.startsWith ("fx:"))
     {
         proc.timeline.pushUndo();
         auto l = r->layers; auto nl = defaults ("preset"); l[0] = nl;
@@ -1479,7 +1507,8 @@ void Editor::presetStep (int delta)
 
 void Editor::zonesChanged()
 {
-    if (proc.timeline.findRegion (selected) == nullptr) selected = 0;
+    // la eleccion solo se suelta si esa zona ya no existe (la borraste)
+    if (proc.timeline.findRegion (selected) == nullptr) { selected = 0; proc.timeline.selectedId = 0; }
     // contador de zonas en cada pestana
     std::map<juce::String, int> count;
     for (auto& r : proc.timeline.getRegions())
@@ -1594,7 +1623,7 @@ void Editor::showMenu()
         if (r == 2) { auto* prm = proc.apvts.getParameter ("smart"); prm->setValueNotifyingHost (prm->getValue() > 0.5f ? 0.0f : 1.0f); }
         if (r == 3) { proc.timeline.analyseNow(); wave.repaint(); }
         if (r == 4) { wave.showAll(); wave.repaint(); }
-        if (r == 5) { proc.timeline.pushUndo(); proc.timeline.clearCapture(); selectZone (0); zonesChanged(); }
+        if (r == 5) { proc.timeline.pushUndo(); proc.timeline.clearCapture(); zonesChanged(); }
         if (r >= 20 && r <= 22) setIntroMode (r - 20);
         if (r == 23) intro.start();
         if (r >= 10 && r < 20) { const int pc[] = { 60, 75, 90, 110, 130 }; setSize (baseW * pc[r - 10] / 100, baseH * pc[r - 10] / 100); }
@@ -1604,9 +1633,9 @@ void Editor::showMenu()
 bool Editor::keyPressed (const juce::KeyPress& k)
 {
     auto& tl = proc.timeline;
-    if (k == juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0)) { tl.undo(); selectZone (0); zonesChanged(); return true; }
+    if (k == juce::KeyPress ('z', juce::ModifierKeys::commandModifier, 0)) { tl.undo(); zonesChanged(); selectZone (selected); return true; }
     if (k == juce::KeyPress ('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier, 0)
-        || k == juce::KeyPress ('y', juce::ModifierKeys::commandModifier, 0)) { tl.redo(); selectZone (0); zonesChanged(); return true; }
+        || k == juce::KeyPress ('y', juce::ModifierKeys::commandModifier, 0)) { tl.redo(); zonesChanged(); selectZone (selected); return true; }
     if ((k.isKeyCode (juce::KeyPress::deleteKey) || k.isKeyCode (juce::KeyPress::backspaceKey)) && selected != 0)
     { tl.pushUndo(); tl.removeRegion (selected); selectZone (0); zonesChanged(); return true; }
     if (k.getTextCharacter() == 'b') { tools[0].triggerClick(); return true; }
@@ -1799,7 +1828,21 @@ void Editor::paintContent (juce::Graphics& g)
     const juce::String desc = isPreset ? (proc.presets.find (libraryKey) ? proc.presets.find (libraryKey)->description : juce::String())
                                        : juce::String::fromUTF8 (c->desc);
     g.drawFittedText (desc, juce::Rectangle<int> (44, 576, 290, 54), juce::Justification::topLeft, 3, 1.0f);
-    const auto* sel = proc.timeline.findRegion (selected);
+    const auto* sel = proc.timeline.findRegion (editTarget());
+    if (auto* chosen = proc.timeline.findRegion (selected))
+    {
+        // estado de la zona elegida: SELECCIONADA + LISTA / CARGANDO / ERROR, sin ventanas emergentes
+        const auto st = proc.timeline.zoneState (chosen->id);
+        const juce::String stTxt = st == Timeline::ZoneState::ready ? "LISTA" : st == Timeline::ZoneState::loading ? "CARGANDO" : "ERROR";
+        const auto stCol = st == Timeline::ZoneState::ready ? accent : st == Timeline::ZoneState::loading ? dim : juce::Colour (0xffff4d4d);
+        auto pr = juce::Rectangle<float> (190, 528, 146, 16);
+        g.setColour (ink); g.fillRoundedRectangle (pr, 2.0f);
+        g.setColour (line); g.drawRoundedRectangle (pr.reduced (0.5f), 2.0f, 1.0f);
+        g.setColour (stCol); g.fillEllipse (pr.getX() + 7, pr.getCentreY() - 2.5f, 5, 5);
+        g.setFont (F (8.5f, 2, 0.12f));
+        g.setColour (text.withAlpha (0.85f));
+        g.drawText ("SELECCIONADA / " + stTxt, pr.withTrimmedLeft (17), juce::Justification::centredLeft);
+    }
     g.setColour (sel ? col : faint);
     g.setFont (F (10.0f, 2, 0.1f));
     int nSame = 0;

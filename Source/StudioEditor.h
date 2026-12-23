@@ -132,6 +132,8 @@ namespace luddy
         double beatSamples() const;
         FxLayer layerForNewZone() const;
         void selectZone (int id);
+        int editTarget() const;
+        int getSelectedForTests() const { return selected; }
         void zonesChanged();
         juce::Colour fxColour (const juce::String& key) const;
         juce::String fxName (const juce::String& key) const;
