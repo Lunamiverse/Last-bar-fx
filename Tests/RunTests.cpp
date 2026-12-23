@@ -860,7 +860,7 @@ int main (int argc, char** argv)
         waitRendered (p);
 
         // --- la ventana: cambiar pestanas, herramientas, deshacer/rehacer, cerrar y abrir ---
-        bool keepTabs = true, keepUndo = true, keepReopen = true, keepLong = true, zoomOk = false;
+        bool keepTabs = true, keepUndo = true, keepReopen = true, keepLong = true, zoomOk = false, trackpadOk = false;
         {
             std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
             auto* le = dynamic_cast<luddy::Editor*> (ed.get());
@@ -900,6 +900,16 @@ int main (int argc, char** argv)
             zoomOk = spanIn <= 0.051 * sr && std::abs (le->viewSpanForTests() - spanIn) < 1.0;
             for (int k = 0; k < 3; ++k) le->zoomStepForTests (-1);
             zoomOk = zoomOk && le->viewSpanForTests() > spanIn * 7.9;
+            // trackpad sin teclas: dos dedos arriba = acercar, abajo = alejar, de lado = moverse sin cambiar el zoom
+            const double s0 = le->viewSpanForTests();
+            for (int k = 0; k < 5; ++k) le->wheelForTests (0.0f, 0.1f);
+            const double sIn = le->viewSpanForTests();
+            for (int k = 0; k < 5; ++k) le->wheelForTests (0.0f, -0.1f);
+            const double sOut = le->viewSpanForTests();
+            const double x0 = le->viewStartForTests();
+            le->wheelForTests (-0.2f, 0.01f);
+            const bool panOk = std::abs (le->viewSpanForTests() - sOut) < 1.0 && le->viewStartForTests() > x0;
+            trackpadOk = sIn < s0 * 0.7 && sOut > sIn * 1.4 && panOk;
         }
         {
             std::unique_ptr<juce::AudioProcessorEditor> ed2 (p.createEditor());   // FL cierra y abre la ventana
@@ -917,6 +927,8 @@ int main (int argc, char** argv)
         check (keepLong, "seleccion en sesion larga");
         line ("- Zoom con + / -: acerca hasta 50 ms y la vista no se deshaga sola: " + juce::String (zoomOk ? "✅" : "❌"));
         check (zoomOk, "zoom de la onda");
+        line ("- Trackpad sin teclas: dos dedos arriba/abajo = zoom, de lado = moverse: " + juce::String (trackpadOk ? "✅" : "❌"));
+        check (trackpadOk, "zoom con dos dedos del trackpad");
 
         // --- cambios rapidos: el ultimo SIEMPRE gana, aunque haya trabajos a medias ---
         for (int i = 0; i < 60; ++i)

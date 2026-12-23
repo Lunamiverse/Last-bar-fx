@@ -154,6 +154,15 @@ namespace luddy
         void setLiveForTests (bool on) { setLive (on); }
         void setStyleForTests (int st) { style = (Style) st; repaint(); content.repaint(); wave.repaint(); }
         double viewSpanForTests() const { return wave.v1 - wave.v0; }
+        double viewStartForTests() const { return wave.v0; }
+        void wheelForTests (float dx, float dy)   // dos dedos del trackpad sobre la onda
+        {
+            juce::MouseWheelDetails w; w.deltaX = dx; w.deltaY = dy; w.isReversed = false; w.isSmooth = true; w.isInertial = false;
+            const auto pos = wave.getLocalBounds().getCentre().toFloat();
+            juce::MouseEvent e (juce::Desktop::getInstance().getMainMouseSource(), pos, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                &wave, &wave, juce::Time::getCurrentTime(), pos, juce::Time::getCurrentTime(), 0, false);
+            wave.mouseWheelMove (e, w);
+        }
         void zoomStepForTests (int d) { wave.zoomStep (d); }
         void skipIntroForTests() { intro.skip(); intro.setVisible (false); }
         void showIntroAtForTests (double t) { intro.setTimeForTests (t); }

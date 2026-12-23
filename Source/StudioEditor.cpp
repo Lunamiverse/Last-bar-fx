@@ -1,4 +1,7 @@
 #include "StudioEditor.h"
+#ifndef LUDDY_VERSION
+ #define LUDDY_VERSION "0.2"
+#endif
 #include "PluginEditor.h"
 #include "BinaryData.h"
 #include "Logo.h"
@@ -1027,17 +1030,18 @@ void WaveView::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheel
     const double sr = juce::jmax (1.0, proc.timeline.getSampleRate());
     const double total = juce::jmax ((double) proc.timeline.getMaxPos() * 1.03, 8.0 * sr);
     const double span = v1 - v0;
-    if (e.mods.isCommandDown() || e.mods.isCtrlDown() || e.mods.isAltDown())
+    // trackpad: dos dedos arriba / abajo = zoom donde esta el puntero; dos dedos de lado = moverte.
+    // (la onda no tiene nada que desplazar en vertical, asi que el gesto vertical siempre es zoom;
+    //  esto llega siempre al plugin, aunque el host no le pase el pellizco)
+    const bool vertical = std::abs (w.deltaY) > std::abs (w.deltaX) * 1.2f;
+    if (vertical || e.mods.isCommandDown() || e.mods.isCtrlDown() || e.mods.isAltDown())
     {
-        // Ctrl / Cmd / Alt + rueda = zoom alrededor del raton (FL a veces se queda con Ctrl)
-        zoomAt (xToS (e.position.x), std::pow (0.82, (double) (w.deltaY != 0 ? w.deltaY : w.deltaX) * 4.0));
+        const float d = w.deltaY != 0 ? w.deltaY : w.deltaX;
+        zoomAt (xToS (e.position.x), std::pow (0.82, (double) d * (w.isInertial ? 2.0 : 4.0)));
         return;
     }
-    else
-    {
-        const double d = (w.deltaX != 0 ? -w.deltaX : -w.deltaY) * span * 0.35;
-        v0 = juce::jlimit (0.0, juce::jmax (0.0, total - span), v0 + d); v1 = v0 + span;
-    }
+    const double d = -w.deltaX * span * 0.35;
+    v0 = juce::jlimit (0.0, juce::jmax (0.0, total - span), v0 + d); v1 = v0 + span;
     repaint();
 }
 
@@ -1111,9 +1115,9 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
         if (proc.timeline.getRegions().empty()) return;
         proc.timeline.pushUndo(); proc.timeline.clearRegions(); selectZone (0); zonesChanged();
     };
-    prep (zoomOut); zoomOut.setButtonText ("-"); zoomOut.setTooltip ("Alejar (o Ctrl/Alt + rueda, o pellizco)");
+    prep (zoomOut); zoomOut.setButtonText ("-"); zoomOut.setTooltip ("Alejar (o dos dedos hacia abajo, o pellizco)");
     zoomOut.onClick = [this] { wave.zoomStep (-1); };
-    prep (zoomIn); zoomIn.setButtonText ("+"); zoomIn.setTooltip ("Acercar a la zona elegida (o Ctrl/Alt + rueda, o pellizco)");
+    prep (zoomIn); zoomIn.setButtonText ("+"); zoomIn.setTooltip ("Acercar a la zona elegida (o dos dedos hacia arriba, o pellizco)");
     zoomIn.onClick = [this] { wave.zoomStep (1); };
     prep (zoomFit); zoomFit.setButtonText ("TODO"); zoomFit.getProperties().set ("fontSize", 9.5); zoomFit.setTooltip ("Ver toda la voz");
     zoomFit.onClick = [this] { wave.showAll(); wave.repaint(); };
@@ -1147,7 +1151,7 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
     grid.setTooltip ("Iman de la cuadricula para dibujar en tiempo");
     grid.onClick = [this] { gridIndex = (gridIndex + 1) % 5; };
     prep (toDaw, "primary", "down");
-    toDaw.setTooltip ("Arrastra este boton a FL para soltar el audio con los efectos (o haz clic para guardarlo)");
+    toDaw.setTooltip ("Opcional. No hace falta: los efectos ya suenan en la voz cuando FL hace play y salen en el export. Esto es solo si quieres el audio como WAV (arrastra a FL o haz clic para guardarlo).");
     toDaw.onDragOut = [this] { exportDrag(); };
     toDaw.onClick = [this]
     {
@@ -2159,7 +2163,7 @@ void Editor::paintContent (juce::Graphics& g)
     if (hint.isEmpty())
     {
         if (proc.timeline.getMaxPos() <= 0) hint = "Dale play en FL con la voz sonando: LUDDY la escucha y la dibuja.";
-        else hint = "Tu voz. Elige un efecto abajo y dibujalo con el lapiz. Pellizco o + / - = zoom. Clic en la regla = PLAY desde ahi.";
+        else hint = "Tu voz. Elige un efecto abajo y dibujalo con el lapiz. Dos dedos arriba/abajo o pellizco = zoom; de lado = moverte. Clic en la regla = PLAY desde ahi.";
     }
     const double sr = proc.timeline.getSampleRate();
     juce::String right;
@@ -2178,5 +2182,5 @@ void Editor::paintContent (juce::Graphics& g)
     g.drawText (right, hintArea.withTrimmedRight (16), juce::Justification::centredRight);
     g.setColour (faint.withAlpha (0.6f));
     g.setFont (F (8.5f, 1, 0.2f));
-    g.drawText ("v0.2", juce::Rectangle<int> (30, baseH - 12, 60, 10), juce::Justification::centredLeft);
+    g.drawText (juce::String ("v") + LUDDY_VERSION, juce::Rectangle<int> (30, baseH - 12, 90, 10), juce::Justification::centredLeft);
 }

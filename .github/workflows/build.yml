@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Configure
-        run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DLASTBARFX_TESTS=ON
+        run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DLASTBARFX_TESTS=ON -DLUDDY_BUILD=${{ github.run_number }}
       - name: Build
         run: cmake --build build --config Release --target LastBarFX_VST3 LastBarFX_AU LastBarFXHostCheck -- -quiet
       - name: Comprobar arquitecturas (Apple Silicon + Intel)
@@ -72,7 +72,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Configure
-        run: cmake -B build -A x64 -DLASTBARFX_TESTS=OFF
+        run: cmake -B build -A x64 -DLASTBARFX_TESTS=OFF -DLUDDY_BUILD=${{ github.run_number }}
       - name: Build
         run: cmake --build build --config Release --target LastBarFX_VST3
       - name: Zip
