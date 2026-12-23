@@ -122,79 +122,181 @@ namespace luddy::logo
     }
 
     //==========================================================================
-    // Concepto activo de la marca: 0 Deck Moon, 1 Wheel Eclipse, 2 Moon Ollie
-    inline constexpr int brand = 2;
+    //==========================================================================
+    // Emblemas abstractos (caja 100 x 100). La luna y el skate solo inspiran:
+    // orbita, curvatura, giro, impulso, equilibrio. Nada literal.
+    //   main   = metal (cromo / blanco)
+    //   cut    = espacio negativo (se pinta con el color de fondo, encima del metal)
+    //   accent = detalle neon, restringido
+    struct Mark { juce::Path main, cut, accent; };
 
-    // Conceptos luna + skate (caja 100 x 100). main = forma principal, accent = detalle neon
-    struct Mark { juce::Path main, accent; };
+    inline constexpr int numConcepts = 6;
+    inline const char* conceptName (int c)
+    {
+        static const char* n[] = { "ORBIT SHEAR", "PHASE STEP", "MOMENTUM", "GYRO", "SIGNAL SPLIT", "MONOLITH" };
+        return n[juce::jlimit (0, numConcepts - 1, c)];
+    }
+    inline const char* conceptIdea (int c)
+    {
+        static const char* n[] = {
+            "Una orbita cortada en diagonal: las dos mitades se deslizan (impulso). Nucleo neon.",
+            "Dos medios discos escalonados giran sobre un eje neon: equilibrio y rotacion.",
+            "Tres barras de velocidad mordidas por una curva celeste; la orbita queda en neon.",
+            "Dos anillos orbitales cruzados que flotan; uno de metal, uno de luz.",
+            "Un disco partido por una onda: el corte ES la senal, y se desplaza.",
+            "Un bloque esculpido con un vacio orbital y tres ranuras de frecuencia." };
+        return n[juce::jlimit (0, numConcepts - 1, c)];
+    }
 
-    // A) "DECK MOON": una luna creciente acostada que ES la tabla vista de lado
-    //    (las puntas son el nose y el tail), con dos ruedas neon debajo.
-    inline Mark conceptDeckMoon()
+    inline juce::Path halfRing (float cx, float cy, float ro, float ri, float a0)
+    {
+        const float pi = juce::MathConstants<float>::pi;
+        juce::Path p;
+        p.addCentredArc (cx, cy, ro, ro, 0, a0, a0 + pi, true);
+        p.addCentredArc (cx, cy, ri, ri, 0, a0 + pi, a0, false);
+        p.closeSubPath();
+        return p;
+    }
+
+    // 1) ORBIT SHEAR
+    inline Mark orbitShear()
     {
         Mark m;
-        m.main = crescent (50, 20, 44, 50, 7, 44);           // luna acostada = tabla (nose y tail arriba)
-        m.accent.addEllipse (28 - 6.5f, 72 - 6.5f, 13, 13);
-        m.accent.addEllipse (72 - 6.5f, 72 - 6.5f, 13, 13);
+        const float ang = -0.62f;                                   // angulo del corte
+        const juce::Point<float> along (std::cos (ang), std::sin (ang)), perp (-std::sin (ang), std::cos (ang));
+        const float a0 = juce::MathConstants<float>::halfPi + ang;  // el corte coincide con el diametro
+        // version refinada: aro mas grueso, deslizamiento de 7 y aire de 3 (se lee a 16 px)
+        auto h1 = halfRing (50, 50, 40, 20.5f, a0);
+        auto h2 = halfRing (50, 50, 40, 20.5f, a0 + juce::MathConstants<float>::pi);
+        h1.applyTransform (juce::AffineTransform::translation (perp.x * 3.5f + along.x * 7, perp.y * 3.5f + along.y * 7));
+        h2.applyTransform (juce::AffineTransform::translation (perp.x * -3.5f - along.x * 7, perp.y * -3.5f - along.y * 7));
+        m.main.addPath (h1); m.main.addPath (h2);
+        m.accent.addEllipse (50 - 6.5f, 50 - 6.5f, 13, 13);           // nucleo: la unica luz
         return m;
     }
 
-    // B) "WHEEL ECLIPSE": una rueda de skate eclipsada: el aro se vuelve luna creciente,
-    //    el rodamiento queda en el centro y tres barras de frecuencia marcan el movimiento.
-    inline Mark conceptWheelEclipse()
+    // 2) PHASE STEP
+    inline Mark phaseStep()
     {
         Mark m;
-        m.main = crescent (58, 50, 34, 68, 44, 29);         // aro creciente
-        m.accent.setUsingNonZeroWinding (false);
-        m.accent.addEllipse (58 - 9, 50 - 9, 18, 18);       // rodamiento
-        m.accent.addEllipse (58 - 3.5f, 50 - 3.5f, 7, 7);
-        m.accent.addRoundedRectangle (4, 34, 14, 4, 2);     // barras de frecuencia / velocidad
-        m.accent.addRoundedRectangle (0, 48, 18, 4, 2);
-        m.accent.addRoundedRectangle (8, 62, 10, 4, 2);
+        const float pi = juce::MathConstants<float>::pi;
+        juce::Path l; l.addPieSegment (16, 14, 60, 60, pi, 2 * pi, 0);      // medio disco izquierdo (alto)
+        juce::Path r; r.addPieSegment (24, 26, 60, 60, 0, pi, 0);           // medio disco derecho (bajo)
+        l.applyTransform (juce::AffineTransform::translation (-4, 0));
+        r.applyTransform (juce::AffineTransform::translation (4, 0));
+        m.main.addPath (l); m.main.addPath (r);
+        m.accent.addRoundedRectangle (48.6f, 8, 2.8f, 84, 1.4f);            // eje de giro
         return m;
     }
 
-    // C) "MOON OLLIE": luna creciente vertical y una tabla vista desde arriba que la cruza
-    //    en diagonal (ollie), separada por un corte de espacio negativo; 4 tornillos huecos.
-    inline juce::Path deckTop()
-    {
-        juce::Path d;
-        d.addRoundedRectangle (-38, -9, 76, 18, 9);
-        juce::Path holes;
-        for (float x : { -24.0f, -18.0f, 18.0f, 24.0f })
-            for (float y : { -3.5f, 3.5f })
-                d.addEllipse (x - 1.3f, y - 1.3f, 2.6f, 2.6f);
-        d.setUsingNonZeroWinding (false);
-        return d;
-    }
-    inline Mark conceptMoonOllie()
+    // 3) MOMENTUM
+    inline Mark momentum()
     {
         Mark m;
-        auto cres = crescent (46, 50, 40, 64, 42, 34);
-        const auto t = juce::AffineTransform::rotation (-0.52f).translated (60, 52);
-        // corte: restar una tabla un poco mas grande para dejar aire entre luna y tabla
-        juce::Path gap; gap.addRoundedRectangle (-41, -12, 82, 24, 12);
-        gap.applyTransform (t);
-        // la luna recortada: rellenamos la creciente y luego pintamos el corte de fondo al dibujar
-        m.main = cres;
-        auto d = deckTop(); d.applyTransform (t);
-        m.accent = d;
+        const float cx = 112, cy = 50, R = 40;
+        auto edge = [&] (float y) { return cx - std::sqrt (R * R - (y - cy) * (y - cy)); };
+        const float ys[] = { 24, 43, 62 }, hgt = 13, lefts[] = { 8, 18, 28 };
+        for (int k = 0; k < 3; ++k)
+        {
+            const float y0 = ys[k], y1 = y0 + hgt;
+            juce::Path b;
+            b.startNewSubPath (lefts[k] + 6, y0);
+            for (float y = y0; y <= y1 + 0.01f; y += 1.0f) b.lineTo (edge (y), y);
+            b.lineTo (lefts[k], y1);
+            b.closeSubPath();
+            m.main.addPath (b);
+        }
+        juce::Path orbit;
+        const float Ra = R + 5, ya = std::asin (30.0f / Ra);
+        orbit.addCentredArc (cx, cy, Ra, Ra, 0, -juce::MathConstants<float>::halfPi - ya, -juce::MathConstants<float>::halfPi + ya, true);
+        juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded).createStrokedPath (m.accent, orbit);
         return m;
     }
-    inline juce::Path ollieGap()
+
+    // 4) GYRO
+    inline Mark gyro()
     {
-        juce::Path gap; gap.addRoundedRectangle (-41.5f, -12.5f, 83, 25, 12.5f);
-        gap.applyTransform (juce::AffineTransform::rotation (-0.52f).translated (60, 52));
-        return gap;
+        Mark m;
+        juce::Path a, b;
+        a.addEllipse (8, 34, 84, 32); a.applyTransform (juce::AffineTransform::rotation (0.5f, 50, 50));
+        b.addEllipse (8, 34, 84, 32); b.applyTransform (juce::AffineTransform::rotation (-0.5f, 50, 50));
+        juce::PathStrokeType (7.0f).createStrokedPath (m.main, a);
+        m.main.addEllipse (50 - 7, 50 - 7, 14, 14);
+        juce::PathStrokeType (13.0f).createStrokedPath (m.cut, b);          // aire alrededor del anillo de luz
+        juce::PathStrokeType (3.0f).createStrokedPath (m.accent, b);
+        // el aire no debe comerse el nucleo
+        juce::Path core; core.addEllipse (50 - 7, 50 - 7, 14, 14);
+        m.accent.addPath (core);
+        return m;
     }
 
-    inline Mark markFor (int concept) { return concept == 0 ? conceptDeckMoon() : concept == 1 ? conceptWheelEclipse() : conceptMoonOllie(); }
+    // 5) SIGNAL SPLIT
+    inline juce::Path signalWave()
+    {
+        juce::Path w;
+        for (int i = 0; i <= 84; ++i)
+        {
+            const float x = 8.0f + i, u = (float) i / 84.0f;
+            const float y = 50.0f + 9.0f * std::sin (u * juce::MathConstants<float>::twoPi * 1.5f) * std::sin (u * juce::MathConstants<float>::pi);
+            if (i == 0) w.startNewSubPath (x, y); else w.lineTo (x, y);
+        }
+        return w;
+    }
+    inline Mark signalSplit()
+    {
+        Mark m;
+        juce::Path top, bot;
+        top.addEllipse (12, 12, 76, 76);
+        bot.addEllipse (12, 12, 76, 76);
+        m.main.addEllipse (12, 12, 76, 76);
+        auto w = signalWave();
+        juce::PathStrokeType (8.0f, juce::PathStrokeType::curved, juce::PathStrokeType::butt).createStrokedPath (m.cut, w);
+        juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded).createStrokedPath (m.accent, w);
+        return m;
+    }
 
-    // Pinta un concepto. style: 0 neon sobre negro, 1 monocromo, 2 cromo + neon
+    // 6) MONOLITH
+    inline Mark monolith()
+    {
+        Mark m;
+        juce::Path body;
+        body.addRoundedRectangle (26, 8, 48, 84, 24, 24, true, true, false, false);   // cupula arriba, base recta
+        // base biselada en diagonal (inclinacion = movimiento)
+        juce::Path slant; slant.startNewSubPath (26, 92); slant.lineTo (74, 92); slant.lineTo (74, 84); slant.closeSubPath();
+        m.main = body;
+        m.cut = slant;
+        m.cut.addEllipse (50 - 13, 32 - 13, 26, 26);                       // vacio orbital
+        for (int k = 0; k < 3; ++k)
+        {
+            const float w = 30.0f - k * 9.0f;
+            m.cut.addRectangle (50 - w * 0.5f, 56 + k * 8.0f, w, 3.0f);    // ranuras de frecuencia
+        }
+        juce::Path rim; rim.addCentredArc (50, 32, 13, 13, 0, 0.6f, 2.6f, true);
+        juce::PathStrokeType (1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded).createStrokedPath (m.accent, rim);
+        return m;
+    }
+
+    // Emblema activo de la marca (el elegido despues de evaluar los 6)
+    inline constexpr int brand = 0;
+
+    inline Mark markFor (int concept)
+    {
+        switch (concept)
+        {
+            case 0: return orbitShear();
+            case 1: return phaseStep();
+            case 2: return momentum();
+            case 3: return gyro();
+            case 4: return signalSplit();
+            default: return monolith();
+        }
+    }
+
+    // Pinta un emblema. style: 0 blanco + neon, 1 monocromo, 2 cromo + neon
     inline void drawMark (juce::Graphics& g, int concept, juce::Rectangle<float> r, int style, juce::Colour bgCol,
                           juce::Colour neon = juce::Colour (0xff39ff14))
     {
-        const Mark m = concept == 0 ? conceptDeckMoon() : concept == 1 ? conceptWheelEclipse() : conceptMoonOllie();
+        const Mark m = markFor (concept);
         const float sz = juce::jmin (r.getWidth(), r.getHeight());
         const auto t = juce::AffineTransform::scale (sz / 100.0f).translated (r.getCentreX() - sz * 0.5f, r.getCentreY() - sz * 0.5f);
         const auto white = juce::Colour (0xfff1f5f1);
@@ -202,15 +304,17 @@ namespace luddy::logo
         if (style == 2)
         {
             const auto bb = mainP.getBounds();
-            juce::ColourGradient cg (juce::Colour (0xfff7f9f8), bb.getX(), bb.getY(), juce::Colour (0xffd9dedb), bb.getRight(), bb.getBottom(), false);
-            cg.addColour (0.42, juce::Colour (0xff6f7772));
-            cg.addColour (0.55, juce::Colour (0xffeef2ef));
-            cg.addColour (0.8, juce::Colour (0xff8d958f));
+            juce::ColourGradient cg (juce::Colour (0xfff7f9f8), bb.getX(), bb.getY(), juce::Colour (0xff59615c), bb.getX(), bb.getBottom(), false);
+            cg.addColour (0.38, juce::Colour (0xffb9c1bc));
+            cg.addColour (0.5, juce::Colour (0xff2f3531));
+            cg.addColour (0.58, juce::Colour (0xffe6ebe8));
+            cg.addColour (0.85, juce::Colour (0xff8a928c));
             g.setGradientFill (cg);
         }
-        else g.setColour (style == 1 ? white : white);
+        else g.setColour (white);
         g.fillPath (mainP);
-        if (concept == 2) { g.setColour (bgCol); g.fillPath (ollieGap(), t); }
+        g.setColour (bgCol);
+        g.fillPath (m.cut, t);
         g.setColour (style == 1 ? white : neon);
         g.fillPath (m.accent, t);
     }

@@ -249,48 +249,56 @@ FxLayer card (const char* id, float a, float mix) { FxLayer l; l.presetKey = juc
 
 int main (int argc, char** argv)
 {
-    // LastBarFXTests --logos <png>: hoja de conceptos de logo
+    // LastBarFXTests --logos <png>: hoja de los 6 emblemas con evaluacion
     if (argc >= 3 && juce::String (argv[1]) == "--logos")
     {
         juce::ScopedJuceInitialiser_GUI gui;
-        const int W = 1500, rowH = 300, H = 90 + rowH * 3;
+        const int W = 1500, cw = 470, chH = 430, H = 110 + 2 * chH + 20;
         juce::Image img (juce::Image::ARGB, W, H, true);
         juce::Graphics g (img);
         const juce::Colour bg (0xff080a09), card (0xff111713), white (0xfff1f5f1), dim (0xff858d87), line (0xff1f2721), neon (0xff39ff14);
         g.fillAll (bg);
         g.setColour (white); g.setFont (juce::FontOptions (22.0f, juce::Font::bold));
-        g.drawText ("LUDDY  /  3 conceptos  luna + skate", 40, 24, 900, 30, juce::Justification::centredLeft);
+        g.drawText ("LUDDY  /  6 emblemas abstractos", 40, 24, 900, 30, juce::Justification::centredLeft);
         g.setColour (dim); g.setFont (juce::FontOptions (13.0f));
-        g.drawText ("principal  |  neon sobre negro  |  cromo + neon  |  monocromo  |  icono DAW 32 px", 40, 54, 900, 20, juce::Justification::centredLeft);
-        const char* names[] = { "A  DECK MOON", "B  WHEEL ECLIPSE", "C  MOON OLLIE" };
-        const char* sub[] = { "la luna acostada ES la tabla: nose y tail, dos ruedas", "una rueda eclipsada: el aro es la luna", "una tabla hace ollie a traves de la luna" };
-        for (int c = 0; c < 3; ++c)
+        g.drawText ("cada uno: neon sobre negro (grande)  |  cromo  |  monocromo  |  32 px y 16 px    evaluacion 1-5: originalidad / memoria / lujo / escala / audio", 40, 56, 1400, 20, juce::Justification::centredLeft);
+        const int scores[6][5] = { { 5, 5, 5, 5, 4 }, { 4, 3, 4, 4, 3 }, { 3, 3, 3, 4, 4 }, { 2, 3, 3, 2, 3 }, { 3, 4, 4, 5, 5 }, { 4, 3, 4, 3, 3 } };
+        for (int c = 0; c < 6; ++c)
         {
-            const float y = 90.0f + c * rowH;
-            auto rowR = juce::Rectangle<float> (30, y + 10, W - 60, rowH - 20);
-            g.setColour (card); g.fillRoundedRectangle (rowR, 4); g.setColour (line); g.drawRoundedRectangle (rowR, 4, 1);
-            g.setColour (neon); g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
-            g.drawText (names[c], (int) rowR.getX() + 20, (int) y + 22, 400, 18, juce::Justification::centredLeft);
-            g.setColour (dim); g.setFont (juce::FontOptions (12.0f));
-            g.drawText (sub[c], (int) rowR.getX() + 20, (int) y + 40, 480, 16, juce::Justification::centredLeft);
-            // principal: simbolo + logotipo
-            auto tile = [&] (float x, float w, juce::Colour tb) { auto t = juce::Rectangle<float> (x, y + 66, w, rowH - 96); g.setColour (tb); g.fillRect (t); g.setColour (line); g.drawRect (t, 1.0f); return t; };
-            auto t0 = tile (50, 470, bg);
-            luddy::logo::drawMark (g, c, juce::Rectangle<float> (t0.getX() + 26, t0.getCentreY() - 50, 100, 100), 0, bg);
-            luddy::logo::drawWordmark (g, t0.getX() + 150, t0.getCentreY() - 24, 48, white);
-            auto t1 = tile (540, 220, bg);
-            luddy::logo::drawMark (g, c, t1.reduced (30), 0, bg);
-            auto t2 = tile (780, 220, bg);
-            luddy::logo::drawMark (g, c, t2.reduced (30), 2, bg);
-            auto t3 = tile (1020, 220, juce::Colour (0xff161616));
-            luddy::logo::drawMark (g, c, t3.reduced (30), 1, juce::Colour (0xff161616));
-            auto t4 = tile (1260, 190, bg);
-            auto ic = juce::Rectangle<float> (t4.getCentreX() - 40, t4.getCentreY() - 40, 80, 80);
-            g.setColour (juce::Colour (0xff0b0e0c)); g.fillRoundedRectangle (ic, 16); g.setColour (line); g.drawRoundedRectangle (ic, 16, 1);
-            luddy::logo::drawMark (g, c, ic.reduced (12), 0, juce::Colour (0xff0b0e0c));
-            auto sm = juce::Rectangle<float> (t4.getCentreX() - 16, t4.getBottom() - 44, 32, 32);
-            g.setColour (juce::Colour (0xff0b0e0c)); g.fillRoundedRectangle (sm, 7);
-            luddy::logo::drawMark (g, c, sm.reduced (4), 0, juce::Colour (0xff0b0e0c));
+            const float x = 30.0f + (c % 3) * (cw + 15), y = 100.0f + (c / 3) * chH;
+            auto cr = juce::Rectangle<float> (x, y, (float) cw, chH - 15.0f);
+            const bool best = c == luddy::logo::brand;
+            g.setColour (card); g.fillRoundedRectangle (cr, 4);
+            g.setColour (best ? neon : line); g.drawRoundedRectangle (cr, 4, best ? 1.5f : 1.0f);
+            g.setColour (best ? neon : white); g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+            g.drawText (juce::String (c + 1) + "  " + luddy::logo::conceptName (c) + (best ? "   <- el mas fuerte (refinado)" : ""), (int) x + 18, (int) y + 14, cw - 30, 18, juce::Justification::centredLeft);
+            g.setColour (dim); g.setFont (juce::FontOptions (11.5f));
+            g.drawFittedText (luddy::logo::conceptIdea (c), (int) x + 18, (int) y + 34, cw - 36, 30, juce::Justification::topLeft, 2);
+            auto big = juce::Rectangle<float> (x + 18, y + 72, 220, 220);
+            g.setColour (bg); g.fillRect (big); g.setColour (line); g.drawRect (big, 1.0f);
+            luddy::logo::drawMark (g, c, big.reduced (30), 0, bg);
+            auto ch = juce::Rectangle<float> (x + 250, y + 72, 105, 105);
+            g.setColour (bg); g.fillRect (ch); luddy::logo::drawMark (g, c, ch.reduced (14), 2, bg);
+            auto mo = juce::Rectangle<float> (x + 250, y + 187, 105, 105);
+            g.setColour (juce::Colour (0xff161616)); g.fillRect (mo); luddy::logo::drawMark (g, c, mo.reduced (14), 1, juce::Colour (0xff161616));
+            auto s32 = juce::Rectangle<float> (x + 372, y + 90, 32, 32);
+            g.setColour (juce::Colour (0xff0b0e0c)); g.fillRoundedRectangle (s32.expanded (8), 8);
+            luddy::logo::drawMark (g, c, s32, 0, juce::Colour (0xff0b0e0c));
+            auto s16 = juce::Rectangle<float> (x + 380, y + 150, 16, 16);
+            g.setColour (juce::Colour (0xff0b0e0c)); g.fillRoundedRectangle (s16.expanded (5), 5);
+            luddy::logo::drawMark (g, c, s16, 0, juce::Colour (0xff0b0e0c));
+            const char* crit[] = { "ORIGINAL", "MEMORIA", "LUJO", "ESCALA", "AUDIO" };
+            int total = 0;
+            for (int k = 0; k < 5; ++k)
+            {
+                total += scores[c][k];
+                const float yy = y + 306 + k * 17.0f;
+                g.setColour (dim); g.setFont (juce::FontOptions (10.5f));
+                g.drawText (crit[k], (int) x + 18, (int) yy, 80, 14, juce::Justification::centredLeft);
+                for (int d = 0; d < 5; ++d) { g.setColour (d < scores[c][k] ? (best ? neon : white.withAlpha (0.8f)) : line); g.fillRect (x + 100 + d * 16.0f, yy + 4, 12.0f, 6.0f); }
+            }
+            g.setColour (best ? neon : white); g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+            g.drawText (juce::String (total) + " / 25", (int) x + 200, (int) y + 306, 80, 16, juce::Justification::centredLeft);
         }
         juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2]));
         out.deleteFile();

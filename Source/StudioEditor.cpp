@@ -1215,8 +1215,7 @@ void Intro::paint (juce::Graphics& g)
         const auto T = juce::AffineTransform::scale (sz / 100.0f).translated (box.getX(), box.getY());
         auto mainP = m.main;   mainP.applyTransform (T);
         auto accP = m.accent;  accP.applyTransform (T);
-        juce::Path gapP;
-        if (logo::brand == 2) { gapP = logo::ollieGap(); gapP.applyTransform (T); }
+        auto gapP = m.cut;     gapP.applyTransform (T);
 
         juce::Graphics::ScopedSaveState ss (g);
         g.beginTransparencyLayer (e);
@@ -1247,7 +1246,7 @@ void Intro::paint (juce::Graphics& g)
             g.setGradientFill (band);
             g.fillRect (bb.expanded (20));
         }
-        // corte de aire entre luna y tabla
+        // espacio negativo del emblema
         if (! gapP.isEmpty()) { g.setColour (juce::Colour (0xff040504)); g.fillPath (gapP); }
         // tabla / detalle en neon: se enciende un instante despues
         const float n = easeOut (clamp01 ((t - 1.0) / 0.7));
