@@ -88,6 +88,28 @@ namespace luddy
         bool dragging = false;
     };
 
+    // Intro de marca al abrir el plugin: solo dibujo en el hilo de mensajes, el audio no se toca.
+    class Intro : public juce::Component
+    {
+    public:
+        Intro();
+        void start();
+        void skip();
+        bool isRunning() const { return running; }
+        void paint (juce::Graphics&) override;
+        void mouseDown (const juce::MouseEvent&) override { skip(); }
+        bool keyPressed (const juce::KeyPress&) override { skip(); return true; }
+        void setTimeForTests (double t) { fixedT = t; running = true; setVisible (true); repaint(); }
+        std::function<void()> onFinished;
+        static constexpr double length = 3.6;
+    private:
+        void frame();
+        double t0 = 0, skipAt = -1, fixedT = -1;
+        bool running = false;
+        std::unique_ptr<juce::VBlankAttachment> vblank;
+        double now() const;
+    };
+
     class Editor : public juce::AudioProcessorEditor,
                    public juce::DragAndDropContainer,
                    private juce::Timer
@@ -117,6 +139,8 @@ namespace luddy
         void tickForTests() { timerCallback(); }
         void setFxForTests (const juce::String& id) { selectFx (id); }
         void setLiveForTests (bool on) { setLive (on); }
+        void skipIntroForTests() { intro.skip(); intro.setVisible (false); }
+        void showIntroAtForTests (double t) { intro.setTimeForTests (t); }
 
     private:
         void timerCallback() override;
@@ -165,6 +189,11 @@ namespace luddy
         double bpmDragStart = 0;
         bool draggingBpm = false;
         int lastZoneCount = -1;
+
+        Intro intro;
+        std::unique_ptr<juce::PropertiesFile> settings;   // ajustes de LUDDY en esta computadora (intro)
+        int introMode() const;                             // 0 siempre, 1 una vez por sesion, 2 nunca
+        void setIntroMode (int m);
 
         std::unique_ptr<LastBarFXEditor> liveEditor;
         juce::TextButton backFromLive { "VOLVER A LUDDY" };

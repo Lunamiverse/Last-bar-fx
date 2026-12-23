@@ -12,19 +12,19 @@ namespace fx
 const std::vector<CardInfo>& cards()
 {
     static const std::vector<CardInfo> c {
-        { "throw",   "THROW",      "La ultima palabra rebota de lado a lado, en tiempo, y se va.",     { "ESPACIO", "BRILLO", "MIX" },       { 0.45f, 0.55f, 0.6f },  { "1/8", "1/4", "1/2" },            0xff4fb3ff, false },
-        { "reverse", "REVERSE",    "Reverb al reves que ENTRA a la palabra. Ideal en intros y arranques de frase.", { "ESPACIO", "BRILLO", "ENTRADA" }, { 0.7f, 0.6f, 0.8f }, { "CORTO", "MEDIO", "LARGO" }, 0xff59a8ff, false },
-        { "stutter", "STUTTER",    "Repite el pedacito del inicio en tiempo: ta-ta-ta-palabra.",       { "PING-PONG", "FADE IN", "REPETIDO" }, { 0.5f, 0.4f, 1.0f }, { "1/32", "1/16", "1/8" },           0xffffd35a, true  },
-        { "tape",    "TAPE",       "La cinta se frena al final de la parte (tape stop).",               { "CURVA", "BRILLO", "MIX" },         { 0.5f, 0.5f, 1.0f },    { "CORTO", "MEDIO", "LARGO" },      0xffff8a5c, false },
-        { "demon",   "DEMON",      "Una copia grave y oscura debajo de tu voz. Tu voz sigue mandando.", { "TONO", "CUERPO", "MIX" },          { 0.6f, 0.4f, 0.6f },    { "", "", "" },                     0xffff5d73, false },
-        { "doubler", "DOUBLER",    "Dos tomas extra a los lados: la voz suena gruesa y abierta.",       { "ANCHO", "AFINACION", "MIX" },      { 0.7f, 0.4f, 0.55f },   { "", "", "" },                     0xff7ee081, false },
-        { "phone",   "PHONE",      "El sonido de llamada, justo en esa palabra.",                       { "SUCIO", "BRILLO", "LLAMADA" },     { 0.5f, 0.5f, 1.0f },    { "TELEFONO", "RADIO", "MEGAFONO" }, 0xffffa64d, false },
-        { "delay",   "DELAY",      "Delay estereo clasico sincronizado al BPM.",                        { "FEEDBACK", "BRILLO", "MIX" },      { 0.45f, 0.5f, 0.45f },  { "1/8", "1/4", "1/2" },            0xff35e0c2, false },
-        { "reverb",  "REVERB",     "Espacio alrededor de la palabra: de cuarto a catedral.",            { "ESPACIO", "BRILLO", "MIX" },       { 0.55f, 0.5f, 0.5f },   { "CUARTO", "SALA", "CATEDRAL" },   0xff8f7bff, false },
-        { "revverb", "REV REVERB", "La cola al reves crece DESPUES de la parte y se corta en tiempo.",  { "ESPACIO", "BRILLO", "MIX" },       { 0.6f, 0.55f, 0.65f },  { "CORTO", "MEDIO", "LARGO" },      0xffc27bff, false },
-        { "chorus",  "CHORUS",     "Coro suave que ensancha la voz.",                                   { "DEPTH", "VELOCIDAD", "MIX" },      { 0.5f, 0.4f, 0.55f },   { "", "", "" },                     0xff5ad1ff, false },
-        { "pitch",   "PITCH",      "Sube o baja el tono de esa parte sin cambiar el tiempo.",           { "SEMITONOS", "FORMANTE", "MIX" },   { 0.75f, 0.5f, 1.0f },   { "", "", "" },                     0xffff8ad8, false },
-        { "harmony", "HARMONY",    "Una armonia afinada al lado de tu voz.",                            { "INTERVALO", "ANCHO", "MIX" },      { 0.75f, 0.6f, 0.6f },   { "", "", "" },                     0xffb6f36a, false },
+        { "throw",   "THROW",      "La ultima palabra rebota de lado a lado, en tiempo, y se va.",     { "ESPACIO", "BRILLO", "MIX" },       { 0.45f, 0.55f, 0.6f },  { "1/8", "1/4", "1/2" },            0xff39ff14, false },
+        { "reverse", "REVERSE",    "Reverb al reves que ENTRA a la palabra. Ideal en intros y arranques de frase.", { "ESPACIO", "BRILLO", "ENTRADA" }, { 0.7f, 0.6f, 0.8f }, { "CORTO", "MEDIO", "LARGO" }, 0xff00f0ff, false },
+        { "stutter", "STUTTER",    "Repite el pedacito del inicio en tiempo: ta-ta-ta-palabra.",       { "PING-PONG", "FADE IN", "REPETIDO" }, { 0.5f, 0.4f, 1.0f }, { "1/32", "1/16", "1/8" },           0xffe8ff2e, true  },
+        { "tape",    "TAPE",       "La cinta se frena al final de la parte (tape stop).",               { "CURVA", "BRILLO", "MIX" },         { 0.5f, 0.5f, 1.0f },    { "CORTO", "MEDIO", "LARGO" },      0xffff8a1f, false },
+        { "demon",   "DEMON",      "Una copia grave y oscura debajo de tu voz. Tu voz sigue mandando.", { "TONO", "CUERPO", "MIX" },          { 0.6f, 0.4f, 0.6f },    { "", "", "" },                     0xff8f5bff, false },
+        { "doubler", "DOUBLER",    "Dos tomas extra a los lados: la voz suena gruesa y abierta.",       { "ANCHO", "AFINACION", "MIX" },      { 0.7f, 0.4f, 0.55f },   { "", "", "" },                     0xff2f7dff, false },
+        { "phone",   "PHONE",      "El sonido de llamada, justo en esa palabra.",                       { "SUCIO", "BRILLO", "LLAMADA" },     { 0.5f, 0.5f, 1.0f },    { "TELEFONO", "RADIO", "MEGAFONO" }, 0xffff3ea5, false },
+        { "delay",   "DELAY",      "Delay estereo clasico sincronizado al BPM.",                        { "FEEDBACK", "BRILLO", "MIX" },      { 0.45f, 0.5f, 0.45f },  { "1/8", "1/4", "1/2" },            0xff1fb8a8, false },
+        { "reverb",  "REVERB",     "Espacio alrededor de la palabra: de cuarto a catedral.",            { "ESPACIO", "BRILLO", "MIX" },       { 0.55f, 0.5f, 0.5f },   { "CUARTO", "SALA", "CATEDRAL" },   0xffb04dff, false },
+        { "revverb", "REV REVERB", "La cola al reves crece DESPUES de la parte y se corta en tiempo.",  { "ESPACIO", "BRILLO", "MIX" },       { 0.6f, 0.55f, 0.65f },  { "CORTO", "MEDIO", "LARGO" },      0xffe070ff, false },
+        { "chorus",  "CHORUS",     "Coro suave que ensancha la voz.",                                   { "DEPTH", "VELOCIDAD", "MIX" },      { 0.5f, 0.4f, 0.55f },   { "", "", "" },                     0xff9fb4ff, false },
+        { "pitch",   "PITCH",      "Sube o baja el tono de esa parte sin cambiar el tiempo.",           { "SEMITONOS", "FORMANTE", "MIX" },   { 0.75f, 0.5f, 1.0f },   { "", "", "" },                     0xffff5e5e, false },
+        { "harmony", "HARMONY",    "Una armonia afinada al lado de tu voz.",                            { "INTERVALO", "ANCHO", "MIX" },      { 0.75f, 0.6f, 0.6f },   { "", "", "" },                     0xffffb547, false },
     };
     return c;
 }

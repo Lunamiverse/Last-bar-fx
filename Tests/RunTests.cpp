@@ -7,6 +7,7 @@
 #include "../Source/PluginEditor.h"
 #include "../Source/FxRender.h"
 #include "../Source/StudioEditor.h"
+#include "../Source/Logo.h"
 
 namespace
 {
@@ -248,6 +249,55 @@ FxLayer card (const char* id, float a, float mix) { FxLayer l; l.presetKey = juc
 
 int main (int argc, char** argv)
 {
+    // LastBarFXTests --logos <png>: hoja de conceptos de logo
+    if (argc >= 3 && juce::String (argv[1]) == "--logos")
+    {
+        juce::ScopedJuceInitialiser_GUI gui;
+        const int W = 1500, rowH = 300, H = 90 + rowH * 3;
+        juce::Image img (juce::Image::ARGB, W, H, true);
+        juce::Graphics g (img);
+        const juce::Colour bg (0xff080a09), card (0xff111713), white (0xfff1f5f1), dim (0xff858d87), line (0xff1f2721), neon (0xff39ff14);
+        g.fillAll (bg);
+        g.setColour (white); g.setFont (juce::FontOptions (22.0f, juce::Font::bold));
+        g.drawText ("LUDDY  /  3 conceptos  luna + skate", 40, 24, 900, 30, juce::Justification::centredLeft);
+        g.setColour (dim); g.setFont (juce::FontOptions (13.0f));
+        g.drawText ("principal  |  neon sobre negro  |  cromo + neon  |  monocromo  |  icono DAW 32 px", 40, 54, 900, 20, juce::Justification::centredLeft);
+        const char* names[] = { "A  DECK MOON", "B  WHEEL ECLIPSE", "C  MOON OLLIE" };
+        const char* sub[] = { "la luna acostada ES la tabla: nose y tail, dos ruedas", "una rueda eclipsada: el aro es la luna", "una tabla hace ollie a traves de la luna" };
+        for (int c = 0; c < 3; ++c)
+        {
+            const float y = 90.0f + c * rowH;
+            auto rowR = juce::Rectangle<float> (30, y + 10, W - 60, rowH - 20);
+            g.setColour (card); g.fillRoundedRectangle (rowR, 4); g.setColour (line); g.drawRoundedRectangle (rowR, 4, 1);
+            g.setColour (neon); g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+            g.drawText (names[c], (int) rowR.getX() + 20, (int) y + 22, 400, 18, juce::Justification::centredLeft);
+            g.setColour (dim); g.setFont (juce::FontOptions (12.0f));
+            g.drawText (sub[c], (int) rowR.getX() + 20, (int) y + 40, 480, 16, juce::Justification::centredLeft);
+            // principal: simbolo + logotipo
+            auto tile = [&] (float x, float w, juce::Colour tb) { auto t = juce::Rectangle<float> (x, y + 66, w, rowH - 96); g.setColour (tb); g.fillRect (t); g.setColour (line); g.drawRect (t, 1.0f); return t; };
+            auto t0 = tile (50, 470, bg);
+            luddy::logo::drawMark (g, c, juce::Rectangle<float> (t0.getX() + 26, t0.getCentreY() - 50, 100, 100), 0, bg);
+            luddy::logo::drawWordmark (g, t0.getX() + 150, t0.getCentreY() - 24, 48, white);
+            auto t1 = tile (540, 220, bg);
+            luddy::logo::drawMark (g, c, t1.reduced (30), 0, bg);
+            auto t2 = tile (780, 220, bg);
+            luddy::logo::drawMark (g, c, t2.reduced (30), 2, bg);
+            auto t3 = tile (1020, 220, juce::Colour (0xff161616));
+            luddy::logo::drawMark (g, c, t3.reduced (30), 1, juce::Colour (0xff161616));
+            auto t4 = tile (1260, 190, bg);
+            auto ic = juce::Rectangle<float> (t4.getCentreX() - 40, t4.getCentreY() - 40, 80, 80);
+            g.setColour (juce::Colour (0xff0b0e0c)); g.fillRoundedRectangle (ic, 16); g.setColour (line); g.drawRoundedRectangle (ic, 16, 1);
+            luddy::logo::drawMark (g, c, ic.reduced (12), 0, juce::Colour (0xff0b0e0c));
+            auto sm = juce::Rectangle<float> (t4.getCentreX() - 16, t4.getBottom() - 44, 32, 32);
+            g.setColour (juce::Colour (0xff0b0e0c)); g.fillRoundedRectangle (sm, 7);
+            luddy::logo::drawMark (g, c, sm.reduced (4), 0, juce::Colour (0xff0b0e0c));
+        }
+        juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2]));
+        out.deleteFile();
+        juce::FileOutputStream fo (out); juce::PNGImageFormat png; png.writeImageToStream (img, fo);
+        std::printf ("logos guardados\n");
+        return 0;
+    }
     juce::ScopedJuceInitialiser_GUI gui;
     if (argc < 3) { std::cout << "uso: LastBarFXTests <voces> <reporte.md>\n"; return 2; }
     const juce::File voicesDir (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
@@ -277,6 +327,7 @@ int main (int argc, char** argv)
         MockHead head;
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
         auto* le = dynamic_cast<luddy::Editor*> (ed.get());
+        if (le != nullptr) { if (mode.startsWith ("intro")) le->showIntroAtForTests (mode.fromFirstOccurrenceOf ("intro", false, false).getDoubleValue()); else le->skipIntroForTests(); }
         if (mode != "vacio")
         {
             juce::AudioBuffer<float> in (2, v->audio.getNumSamples() + (int) (2 * sr)); in.clear();
