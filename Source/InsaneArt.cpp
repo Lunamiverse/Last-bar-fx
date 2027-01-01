@@ -1,0 +1,226 @@
+#include "InsaneArt.h"
+#include "BinaryData.h"
+
+namespace insane::art
+{
+namespace
+{
+    juce::Image load (const void* d, int n) { return juce::ImageFileFormat::loadFrom (d, (size_t) n); }
+}
+
+const juce::Image& shell() { static const auto i = load (BinaryData::carcasa_jpg, BinaryData::carcasa_jpgSize); return i; }
+
+juce::Image plate (int w, int h)
+{
+    static const auto mask = load (BinaryData::silueta_png, BinaryData::silueta_pngSize);
+    juce::Image out (juce::Image::ARGB, w, h, true, juce::SoftwareImageType()), m (juce::Image::RGB, w, h, true, juce::SoftwareImageType());
+    { juce::Graphics g (out); g.setImageResamplingQuality (juce::Graphics::highResamplingQuality); g.drawImage (shell(), out.getBounds().toFloat()); }
+    { juce::Graphics g (m);   g.setImageResamplingQuality (juce::Graphics::highResamplingQuality); g.drawImage (mask, m.getBounds().toFloat()); }
+    juce::Image::BitmapData o (out, juce::Image::BitmapData::readWrite), a (m, juce::Image::BitmapData::readOnly);
+    for (int y = 0; y < h; ++y)
+    {
+        auto* d = (juce::PixelARGB*) o.getLinePointer (y); auto* s = (juce::PixelRGB*) a.getLinePointer (y);
+        for (int x = 0; x < w; ++x) if (const auto k = s[x].getGreen(); k < 255) d[x].multiplyAlpha ((int) k);
+    }
+    return out;
+}
+
+const juce::Image& lamp (Lamp l)
+{
+    static const juce::Image im[] = {
+        load (BinaryData::barras_luz_png, BinaryData::barras_luz_pngSize),     load (BinaryData::engrane_luz_png, BinaryData::engrane_luz_pngSize),
+        load (BinaryData::select_luz_png, BinaryData::select_luz_pngSize),     load (BinaryData::apply_luz_png, BinaryData::apply_luz_pngSize),
+        load (BinaryData::estrella_luz_png, BinaryData::estrella_luz_pngSize), load (BinaryData::logo_luz_png, BinaryData::logo_luz_pngSize),
+        load (BinaryData::borde_verde_png, BinaryData::borde_verde_pngSize),   load (BinaryData::borde_rosa_png, BinaryData::borde_rosa_pngSize) };
+    return im[(int) l];
+}
+
+juce::Rectangle<float> lampArea (Lamp l)
+{
+    static const juce::Rectangle<float> r[] = { { 852, 84, 62, 56 }, { 932, 84, 58, 56 }, { 180, 1050, 304, 120 }, { 780, 1050, 286, 120 },
+                                                { 604, 1084, 50, 52 }, { 104, 36, 308, 132 }, { 0, 20, 120, 1190 }, { 1060, 0, 169, 1210 } };
+    return r[(int) l];
+}
+
+void drawTile (juce::Graphics& g, juce::Rectangle<float> r, bool lit, float alpha)
+{
+    static const juce::Image im[] = { load (BinaryData::casilla_off_png, BinaryData::casilla_off_pngSize), load (BinaryData::casilla_on_png, BinaryData::casilla_on_pngSize) };
+    if (alpha <= 0.004f) return;
+    const auto& m = im[lit ? 1 : 0];
+    const int w = m.getWidth(), h = m.getHeight(), c = 112;                 // esquina (px de la imagen, 2x)
+    const float k = 0.40f, q = (float) c * k, mg = 52.0f * k;                // margen de luz alrededor del marco
+    const auto o = r.expanded (mg);
+    const float xs[] = { o.getX(), o.getX() + q, o.getRight() - q, o.getRight() }, ys[] = { o.getY(), o.getY() + q, o.getBottom() - q, o.getBottom() };
+    const int sx[] = { 0, c, w - c, w }, sy[] = { 0, c, h - c, h };
+    // a una imagen intermedia exacta no hace falta: las piezas caen en pixeles enteros del lienzo
+    g.setOpacity (juce::jmin (1.0f, alpha));
+    for (int y = 0; y < 3; ++y) for (int x = 0; x < 3; ++x)
+    {
+        const int dx = juce::roundToInt (xs[x]), dy = juce::roundToInt (ys[y]), dw = juce::roundToInt (xs[x + 1]) - dx, dh = juce::roundToInt (ys[y + 1]) - dy;
+        if (dw > 0 && dh > 0) g.drawImage (m, dx, dy, dw, dh, sx[x], sy[y], sx[x + 1] - sx[x], sy[y + 1] - sy[y]);
+    }
+    g.setOpacity (1.0f);
+}
+
+// Un icono por efecto, del mismo trazo que los de la maqueta. Caja de 24 x 24.
+// Para anadir un efecto: su tarjeta en fx::cards() y, si quieres, su dibujo aqui (si no, sale la chispa).
+void drawFxIcon (juce::Graphics& g, const juce::String& id, juce::Rectangle<float> r, juce::Colour core, juce::Colour halo, float glow)
+{
+    juce::Path s, f;                                                          // s = trazo, f = relleno
+    auto star4 = [&f] (float cx, float cy, float a, float b) { f.startNewSubPath (cx, cy - a); f.quadraticTo (cx + b, cy - b, cx + a, cy); f.quadraticTo (cx + b, cy + b, cx, cy + a); f.quadraticTo (cx - b, cy + b, cx - a, cy); f.quadraticTo (cx - b, cy - b, cx, cy - a); f.closeSubPath(); };
+    auto wave = [&s] (float y, float a, float x0 = 2, float x1 = 22, int humps = 2) { s.startNewSubPath (x0, y); const float w = (x1 - x0) / (float) (humps * 2); for (int i = 0; i < humps * 2; ++i) { const float d = i % 2 ? a : -a, x = x0 + w * (float) i; s.cubicTo (x + w * 0.36f, y + d, x + w * 0.64f, y + d, x + w, y); } };
+    auto circ = [&s] (float cx, float cy, float rad) { s.addEllipse (cx - rad, cy - rad, rad * 2, rad * 2); };
+    auto ln = [&s] (float x0, float y0, float x1, float y1) { s.startNewSubPath (x0, y0); s.lineTo (x1, y1); };
+    auto dot = [&f] (float cx, float cy, float rad) { f.addEllipse (cx - rad, cy - rad, rad * 2, rad * 2); };
+
+    if (id == "reverb")       { wave (5, 3); wave (12, 3); wave (19, 3); }
+    else if (id == "delay")   star4 (12, 12, 11, 1.8f);
+    else if (id == "eq")      { const float h[] = { 7, 12, 18, 14, 20 }; for (int i = 0; i < 5; ++i) f.addRoundedRectangle (2.0f + (float) i * 4.3f, 22 - h[i], 2.8f, h[i], 1.4f); }
+    else if (id == "filter")  { circ (12, 12, 10.5f); circ (12, 12, 6); dot (12, 12, 2.6f); }
+    else if (id == "distort") { circ (12, 12, 6.2f); juce::Path ring; ring.addCentredArc (12, 12, 12, 3.6f, 0, -1.25f, 4.39f, true); ring.applyTransform (juce::AffineTransform::rotation (-0.62f, 12, 12)); s.addPath (ring); }
+    else if (id == "pitch")   { circ (12, 12, 10.5f); s.addEllipse (7.4f, 1.5f, 9.2f, 21); ln (1.5f, 12, 22.5f, 12); ln (3.4f, 6.4f, 20.6f, 6.4f); ln (3.4f, 17.6f, 20.6f, 17.6f); }
+    else if (id == "glitch")  { star4 (12, 12, 11, 2.4f); f.addRectangle (17.5f, 3, 4, 1.8f); f.addRectangle (1.5f, 18.6f, 5, 1.8f); }
+    else if (id == "throw")   { for (int i = 0; i < 3; ++i) s.addCentredArc (4, 20, 6.0f + 5.5f * (float) i, 6.0f + 5.5f * (float) i, 0, 0.15f, 1.42f, true); dot (4, 20, 2.3f); }             // la palabra sale despedida
+    else if (id == "reverse") { s.addTriangle (11, 4.5f, 11, 19.5f, 2, 12); s.addTriangle (21.5f, 4.5f, 21.5f, 19.5f, 12.5f, 12); }
+    else if (id == "stutter") { const float h[] = { 18, 18, 18, 10, 5 }; for (int i = 0; i < 5; ++i) f.addRoundedRectangle (1.5f + (float) i * 4.6f, 12 - h[i] * 0.5f, 2.6f, h[i], 1.3f); }      // ta-ta-ta
+    else if (id == "tape")    { s.addRoundedRectangle (1.5f, 4.5f, 21, 15, 3); circ (7.6f, 11, 2.6f); circ (16.4f, 11, 2.6f); ln (7.6f, 16.2f, 16.4f, 16.2f); }
+    else if (id == "demon")   { s.startNewSubPath (4.5f, 2.5f); s.quadraticTo (3.5f, 7.5f, 7, 8.2f); s.quadraticTo (12, 6, 17, 8.2f); s.quadraticTo (20.5f, 7.5f, 19.5f, 2.5f);
+                                s.startNewSubPath (6, 9); s.quadraticTo (3.5f, 16, 8, 20); s.quadraticTo (12, 23.5f, 16, 20); s.quadraticTo (20.5f, 16, 18, 9); ln (8, 12, 10.6f, 13.6f); ln (16, 12, 13.4f, 13.6f); s.startNewSubPath (8.6f, 17.4f); s.quadraticTo (12, 19.6f, 15.4f, 17.4f); }
+    else if (id == "doubler") { circ (12, 7.4f, 4); s.startNewSubPath (4.5f, 21.5f); s.quadraticTo (5, 14, 12, 14); s.quadraticTo (19, 14, 19.5f, 21.5f); s.addCentredArc (5, 8.4f, 3, 3, 0, 3.3f, 6.1f, true); s.addCentredArc (19, 8.4f, 3, 3, 0, 0.2f, 3.0f, true); ln (1.2f, 18.6f, 2, 15.4f); ln (22.8f, 18.6f, 22, 15.4f); }
+    else if (id == "phone")   { s.startNewSubPath (3, 5.4f); s.cubicTo (3, 15, 9, 21, 18.6f, 21); s.quadraticTo (21, 21, 21, 18.6f); s.lineTo (21, 16.4f); s.lineTo (16, 14.4f); s.lineTo (13.6f, 16.6f); s.quadraticTo (9.4f, 14.6f, 7.4f, 10.4f); s.lineTo (9.6f, 8); s.lineTo (7.6f, 3); s.lineTo (5.4f, 3); s.quadraticTo (3, 3, 3, 5.4f); s.closeSubPath(); s.addCentredArc (13, 11, 4.5f, 4.5f, 0, 0.1f, 1.47f, true); s.addCentredArc (13, 11, 9, 9, 0, 0.1f, 1.47f, true); }
+    else if (id == "revverb") { wave (7, 3.2f, 8, 22.5f); wave (17, 3.2f, 8, 22.5f); s.startNewSubPath (5.6f, 7.4f); s.lineTo (1.4f, 12); s.lineTo (5.6f, 16.6f); ln (1.6f, 12, 14, 12); }
+    else if (id == "chorus")  { wave (12, 9, 1.5f, 22.5f, 1); juce::Path a (s); s.clear(); s.addPath (a, juce::AffineTransform::translation (0, -3.2f)); s.addPath (a, juce::AffineTransform::translation (0, 3.2f)); }
+    else if (id == "harmony") { dot (6, 18.6f, 3.1f); dot (17.4f, 16, 3.1f); ln (8.8f, 18.6f, 8.8f, 5); ln (20.2f, 16, 20.2f, 2.6f); ln (8.8f, 5, 20.2f, 2.6f); ln (8.8f, 9.4f, 20.2f, 7); }
+    else if (id == "preset")  { s.startNewSubPath (2, 19.5f); s.lineTo (2, 5); s.lineTo (8.6f, 5); s.lineTo (10.8f, 7.8f); s.lineTo (22, 7.8f); s.lineTo (22, 19.5f); s.closeSubPath(); star4 (12, 13.7f, 4.4f, 0.9f); }
+    else                      { star4 (10, 13, 9, 1.8f); star4 (19, 5, 4, 0.9f); }
+
+    const float k = juce::jmin (r.getWidth(), r.getHeight()) / 24.0f;
+    const auto T = juce::AffineTransform::translation (-12, -12).scaled (k).translated (r.getCentreX(), r.getCentreY());
+    s.applyTransform (T); f.applyTransform (T);
+    const auto join = juce::PathStrokeType::curved; const auto cap = juce::PathStrokeType::rounded; const float w = 1.9f * k;
+    const float ws[] = { 6.5f, 3.6f }, as[] = { 0.06f, 0.15f };
+    for (int i = 0; i < 2; ++i) { g.setColour (halo.withMultipliedAlpha (as[i] * glow)); g.strokePath (s, juce::PathStrokeType (w * ws[i], join, cap)); g.strokePath (f, juce::PathStrokeType (w * (ws[i] - 1), join, cap)); }
+    g.setColour (core); g.strokePath (s, juce::PathStrokeType (w, join, cap)); g.fillPath (f);
+}
+
+juce::Font font (float h, bool bold, float kern)
+{
+    static const juce::Typeface::Ptr f[] = {
+        juce::Typeface::createSystemTypefaceFor (BinaryData::BarlowSemiCondensedMedium_ttf, BinaryData::BarlowSemiCondensedMedium_ttfSize),
+        juce::Typeface::createSystemTypefaceFor (BinaryData::BarlowSemiCondensedSemiBold_ttf, BinaryData::BarlowSemiCondensedSemiBold_ttfSize) };
+    return juce::Font (juce::FontOptions (f[bold ? 1 : 0]).withHeight (h)).withExtraKerningFactor (kern);
+}
+
+void drawLamp (juce::Graphics& g, Lamp l, float alpha)
+{
+    if (alpha <= 0.004f) return;
+    g.setOpacity (juce::jmin (1.0f, alpha));
+    g.drawImage (lamp (l), lampArea (l), juce::RectanglePlacement::stretchToFit);
+    g.setOpacity (1.0f);
+}
+
+void neonText (juce::Graphics& g, const juce::String& t, juce::Rectangle<float> r, juce::Colour c, juce::Justification j, float glow)
+{
+    if (glow > 0.01f)
+    {
+        g.setColour (c.withMultipliedSaturation (1.5f).withMultipliedAlpha (0.10f * glow));
+        for (auto o : { juce::Point<float> (-2, 0), { 2, 0 }, { 0, -2 }, { 0, 2 }, { -1.4f, -1.4f }, { 1.4f, 1.4f }, { 1.4f, -1.4f }, { -1.4f, 1.4f } })
+            g.drawText (t, r + o, j, false);
+    }
+    g.setColour (c);
+    g.drawText (t, r, j, false);
+}
+
+void neonPath (juce::Graphics& g, const juce::Path& p, juce::Colour core, juce::Colour halo, float w, float glow)
+{
+    const float ws[] = { 7.0f, 4.6f, 3.0f, 1.9f }, as[] = { 0.05f, 0.09f, 0.17f, 0.34f };
+    for (int i = 0; i < 4; ++i)
+    {
+        g.setColour (halo.withMultipliedAlpha (as[i] * glow));
+        g.strokePath (p, juce::PathStrokeType (w * ws[i], juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+    g.setColour (core);
+    g.strokePath (p, juce::PathStrokeType (w, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+void neonRect (juce::Graphics& g, juce::Rectangle<float> r, float rad, juce::Colour core, juce::Colour halo, float w, float glow)
+{
+    juce::Path p; p.addRoundedRectangle (r, rad);
+    neonPath (g, p, core, halo, w, glow);
+}
+
+void glass (juce::Graphics& g, juce::Rectangle<float> r, float rad, juce::Colour edge, float a)
+{
+    g.setColour (juce::Colours::black.withAlpha (0.45f * a));
+    g.drawRoundedRectangle (r.expanded (1.5f), rad + 1.5f, 3.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0d0b13).withAlpha (a), 0, r.getY(), juce::Colour (0xff040306).withAlpha (a), 0, r.getBottom(), false));
+    g.fillRoundedRectangle (r, rad);
+    juce::ColourGradient e (edge.withMultipliedAlpha (0.85f), r.getX(), r.getY(), edge.withMultipliedAlpha (0.35f), r.getRight(), r.getBottom(), false);
+    g.setGradientFill (e);
+    g.drawRoundedRectangle (r.reduced (0.6f), rad, 1.3f);
+    g.setColour (juce::Colours::white.withAlpha (0.05f * a));                 // reflejo fino arriba
+    g.drawLine (r.getX() + rad, r.getY() + 2.4f, r.getRight() - rad, r.getY() + 2.4f, 1.0f);
+}
+
+void scanlines (juce::Graphics& g, juce::Rectangle<float> r, float a)
+{
+    static const juce::Image t = []
+    {
+        // trama del tubo: cada 3 px una linea oscura, con vetas horizontales irregulares como en la maqueta
+        juce::Image im (juce::Image::ARGB, 512, 240, true); juce::Random rnd (33);
+        juce::Image::BitmapData bd (im, juce::Image::BitmapData::writeOnly);
+        for (int y = 0; y < 240; ++y)
+        {
+            const float row = y % 3 == 0 ? 0.9f : (y % 3 == 1 ? 0.30f : 0.0f); float v = 0, tgt = 0;
+            const float amp = rnd.nextFloat() < 0.25f ? 0.5f : 0.15f;
+            for (int x = 0; x < 512; ++x)
+            {
+                if (x % 24 == 0) tgt = rnd.nextFloat() * amp;
+                v += (tgt - v) * 0.08f;
+                const float edge = juce::jmin (1.0f, (float) juce::jmin (x, 511 - x) / 30.0f);
+                bd.setPixelColour (x, y, juce::Colours::black.withAlpha (juce::jlimit (0.0f, 1.0f, row * 0.75f + v * edge)));
+            }
+        }
+        return im;
+    }();
+    juce::Graphics::ScopedSaveState ss (g);
+    g.reduceClipRegion (r.getSmallestIntegerContainer());
+    g.setTiledImageFill (t, (int) r.getX(), (int) r.getY(), a);
+    g.fillRect (r);
+}
+
+void drawIcon (juce::Graphics& g, const juce::String& icon, juce::Rectangle<float> r, juce::Colour c)
+{
+    g.setColour (c);
+    juce::Path p;
+    const float s = juce::jmin (r.getWidth(), r.getHeight()) / 20.0f;
+    const auto T = juce::AffineTransform::translation (-10, -10).scaled (s).translated (r.getCentreX(), r.getCentreY());
+    const juce::PathStrokeType st (2.0f * s, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    auto stroke = [&] { g.strokePath (p, st, T); p.clear(); };
+    auto fill = [&] { g.fillPath (p, T); p.clear(); };
+    if (icon == "pencil")        { p.startNewSubPath (3, 17); p.lineTo (4, 12.5f); p.lineTo (13.5f, 3); p.lineTo (17, 6.5f); p.lineTo (7.5f, 16); p.closeSubPath(); stroke(); }
+    else if (icon == "eraser")   { p.startNewSubPath (2.5f, 12); p.lineTo (11, 3.5f); p.lineTo (17.5f, 9); p.lineTo (9.5f, 17); p.lineTo (6.5f, 17); p.closeSubPath(); p.startNewSubPath (7, 7.6f); p.lineTo (13.4f, 13.2f); stroke(); }
+    else if (icon == "scissors") { p.addEllipse (2.5f, 12, 5, 5); p.addEllipse (12.5f, 12, 5, 5); p.startNewSubPath (6.5f, 12.5f); p.lineTo (14, 2.5f); p.startNewSubPath (13.5f, 12.5f); p.lineTo (6, 2.5f); stroke(); }
+    else if (icon == "hand")     { p.startNewSubPath (10, 2); p.lineTo (10, 18); p.startNewSubPath (2, 10); p.lineTo (18, 10);
+                                   for (auto q : { juce::Point<float> (10, 2), { 10, 18 } }) { const float k = q.y < 10 ? 2.8f : -2.8f; p.startNewSubPath (q.x - 2.8f, q.y + k); p.lineTo (q); p.lineTo (q.x + 2.8f, q.y + k); }
+                                   for (auto q : { juce::Point<float> (2, 10), { 18, 10 } }) { const float k = q.x < 10 ? 2.8f : -2.8f; p.startNewSubPath (q.x + k, q.y - 2.8f); p.lineTo (q); p.lineTo (q.x + k, q.y + 2.8f); } stroke(); }
+    else if (icon == "undo" || icon == "redo")
+    {
+        p.startNewSubPath (6.5f, 3); p.lineTo (2.5f, 7); p.lineTo (6.5f, 11); p.startNewSubPath (2.5f, 7); p.lineTo (12, 7);
+        p.addCentredArc (12, 11.5f, 4.5f, 4.5f, 0, 0, juce::MathConstants<float>::pi, false); p.startNewSubPath (12, 16); p.lineTo (7, 16);
+        if (icon == "redo") p.applyTransform (juce::AffineTransform::scale (-1, 1, 10, 10));
+        stroke();
+    }
+    else if (icon == "play")  { p.addTriangle (5, 3, 5, 17, 17, 10); fill(); }
+    else if (icon == "stop")  { p.addRoundedRectangle (4, 4, 12, 12, 1.5f); fill(); }
+    else if (icon == "loop")  { p.addCentredArc (10, 10, 7, 7, 0, -1.2f, 1.4f, true); p.addCentredArc (10, 10, 7, 7, 0, 1.95f, 4.55f, true); stroke();
+                                p.addTriangle (14.2f, 8.6f, 19.6f, 8.0f, 17.2f, 12.6f); p.addTriangle (5.8f, 11.4f, 0.4f, 12.0f, 2.8f, 7.4f); fill(); }
+    else if (icon == "clear") { p.startNewSubPath (4, 5.5f); p.lineTo (16, 5.5f); p.startNewSubPath (8, 5); p.lineTo (8, 3); p.lineTo (12, 3); p.lineTo (12, 5); p.startNewSubPath (5.5f, 6); p.lineTo (6.5f, 17); p.lineTo (13.5f, 17); p.lineTo (14.5f, 6); stroke(); }
+    else if (icon == "down")  { p.startNewSubPath (10, 2.5f); p.lineTo (10, 12.5f); p.startNewSubPath (5.5f, 8.5f); p.lineTo (10, 13); p.lineTo (14.5f, 8.5f); p.startNewSubPath (3, 17); p.lineTo (17, 17); stroke(); }
+    else if (icon == "left")  { p.addTriangle (14, 3.5f, 14, 16.5f, 5, 10); fill(); }
+    else if (icon == "right") { p.addTriangle (6, 3.5f, 6, 16.5f, 15, 10); fill(); }
+    else if (icon == "dot")   { p.addEllipse (5, 5, 10, 10); fill(); }
+    else if (icon == "star" || icon == "starOn") { p.addStar ({ 10, 10 }, 5, 3.9f, 8.6f, 0); if (icon == "starOn") fill(); else stroke(); }
+    else if (icon == "minus" || icon == "plus") { p.startNewSubPath (4.5f, 10); p.lineTo (15.5f, 10); if (icon == "plus") { p.startNewSubPath (10, 4.5f); p.lineTo (10, 15.5f); } stroke(); }
+}
+}

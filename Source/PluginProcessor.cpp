@@ -561,7 +561,7 @@ void LastBarFXProcessor::setStateInformation (const void* data, int sizeInBytes)
     stable = takeSnapshot();
 }
 
-juce::AudioProcessorEditor* LastBarFXProcessor::createEditor() { return new luddy::Editor (*this); }
+juce::AudioProcessorEditor* LastBarFXProcessor::createEditor() { return new insane::Editor (*this); }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new LastBarFXProcessor(); }
 

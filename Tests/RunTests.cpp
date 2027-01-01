@@ -7,7 +7,6 @@
 #include "../Source/PluginEditor.h"
 #include "../Source/FxRender.h"
 #include "../Source/StudioEditor.h"
-#include "../Source/Logo.h"
 #include "BinaryData.h"
 
 namespace
@@ -255,71 +254,6 @@ FxLayer card (const char* id, float a, float mix) { FxLayer l; l.presetKey = juc
 
 int main (int argc, char** argv)
 {
-    // LastBarFXTests --logos <png>: los 6 simbolos minimos, planos primero
-    if (argc >= 3 && juce::String (argv[1]) == "--logos")
-    {
-        juce::ScopedJuceInitialiser_GUI gui;
-        auto semi = juce::Typeface::createSystemTypefaceFor (BinaryData::InterSemiBold_ttf, BinaryData::InterSemiBold_ttfSize);
-        auto reg  = juce::Typeface::createSystemTypefaceFor (BinaryData::InterRegular_ttf, BinaryData::InterRegular_ttfSize);
-        auto font = [&] (bool b, float h, float k) { return juce::Font (juce::FontOptions (b ? semi : reg).withHeight (h)).withExtraKerningFactor (k); };
-        const int W = 1600, rowH = 196, H = 96 + rowH * 6 + 10;
-        juce::Image img (juce::Image::ARGB, W, H, true);
-        juce::Graphics g (img);
-        const juce::Colour bg (0xff080a09), white (0xfff1f5f1), dim (0xff858d87), line (0xff1f2721), neon (0xff39ff14), paper (0xffeef0ee), ink (0xff0b0d0c);
-        g.fillAll (bg);
-        g.setColour (white); g.setFont (font (true, 18, 0.04f));
-        g.drawText ("LUDDY  /  6 simbolos minimos", 40, 22, 900, 26, juce::Justification::centredLeft);
-        g.setColour (dim); g.setFont (font (false, 11.5f, 0.06f));
-        g.drawText ("PLANO SIN EFECTOS   |   MONOCROMO   |   NEON COMO LUZ   |   32 PX   |   16 PX   |   CON NOMBRE", 40, 52, 1200, 16, juce::Justification::centredLeft);
-        for (int c = 0; c < 6; ++c)
-        {
-            const float y = 84.0f + c * rowH;
-            g.setColour (line); g.drawHorizontalLine ((int) y, 40, (float) W - 40);
-            g.setColour (white); g.setFont (font (true, 12, 0.14f));
-            g.drawText (juce::String (c + 1).paddedLeft ('0', 2) + "  " + luddy::logo::conceptName (c), 40, (int) y + 16, 260, 16, juce::Justification::centredLeft);
-            g.setColour (dim); g.setFont (font (false, 11, 0.0f));
-            g.drawFittedText (luddy::logo::conceptIdea (c), 40, (int) y + 38, 250, 60, juce::Justification::topLeft, 4);
-            // 1) plano, sin efectos (todo blanco)
-            auto t1 = juce::Rectangle<float> (320, y + 16, 164, 164);
-            luddy::logo::drawMark (g, c, t1.reduced (26), 1, bg);
-            // 2) monocromo negro sobre papel
-            auto t2 = juce::Rectangle<float> (500, y + 16, 164, 164);
-            g.setColour (paper); g.fillRect (t2);
-            { auto m = luddy::logo::markFor (c); const float sz = t2.reduced (26).getWidth();
-              auto T = juce::AffineTransform::scale (sz / 100).translated (t2.getX() + 26, t2.getY() + 26);
-              g.setColour (ink); g.fillPath (m.main, T); g.setColour (paper); g.fillPath (m.cut, T); g.setColour (ink); g.fillPath (m.accent, T); }
-            // 3) neon como luz: el detalle emite, con un halo minimo
-            auto t3 = juce::Rectangle<float> (680, y + 16, 164, 164);
-            { auto m = luddy::logo::markFor (c); const float sz = t3.reduced (26).getWidth();
-              auto T = juce::AffineTransform::scale (sz / 100).translated (t3.getX() + 26, t3.getY() + 26);
-              auto acc = m.accent; acc.applyTransform (T);
-              juce::DropShadow (neon.withAlpha (0.35f), 14, {}).drawForPath (g, acc);
-              g.setColour (white.withAlpha (0.92f)); g.fillPath (m.main, T);
-              g.setColour (neon); g.fillPath (acc); }
-            // 4) 32 px y 5) 16 px (tamano real, en un recuadro de icono)
-            auto i32 = juce::Rectangle<float> (880, y + 66, 32, 32);
-            g.setColour (juce::Colour (0xff0e110f)); g.fillRoundedRectangle (i32.expanded (10), 9);
-            luddy::logo::drawMark (g, c, i32, 0, juce::Colour (0xff0e110f));
-            auto i16 = juce::Rectangle<float> (950, y + 74, 16, 16);
-            g.setColour (juce::Colour (0xff0e110f)); g.fillRoundedRectangle (i16.expanded (6), 5);
-            luddy::logo::drawMark (g, c, i16, 0, juce::Colour (0xff0e110f));
-            // 6) con nombre: simbolo + LUDDY en Inter con espaciado amplio
-            const float lx = 1020, ly = y + 70;
-            luddy::logo::drawMark (g, c, { lx, ly, 40, 40 }, 0, bg);
-            g.setColour (white); g.setFont (font (true, 26, 0.32f));
-            g.drawText ("LUDDY", (int) lx + 58, (int) ly + 4, 240, 32, juce::Justification::centredLeft);
-            g.setColour (dim); g.setFont (font (false, 9.5f, 0.42f));
-            g.drawText ("VOCAL SIGNAL SYSTEM", (int) lx + 60, (int) ly + 36, 240, 12, juce::Justification::centredLeft);
-            luddy::logo::drawMark (g, c, { lx + 360, ly + 6, 28, 28 }, 1, bg);
-            g.setColour (white); g.setFont (font (true, 15, 0.32f));
-            g.drawText ("LUDDY", (int) lx + 400, (int) ly + 9, 160, 22, juce::Justification::centredLeft);
-        }
-        juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2]));
-        out.deleteFile();
-        juce::FileOutputStream fo (out); juce::PNGImageFormat png; png.writeImageToStream (img, fo);
-        std::printf ("logos guardados\n");
-        return 0;
-    }
     juce::ScopedJuceInitialiser_GUI gui;
     if (argc < 3) { std::cout << "uso: LastBarFXTests <voces> <reporte.md>\n"; return 2; }
     const juce::File voicesDir (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
@@ -339,46 +273,53 @@ int main (int argc, char** argv)
         for (int k = 0; k < r.wet.getNumSamples(); k += 4000) std::cout << k + r.wetOffset << ": " << r.wet.getMagnitude (k, juce::jmin (4000, r.wet.getNumSamples() - k)) << "\n";
         return 0;
     }
-    // Captura de LUDDY: LastBarFXTests <voces> <png> --luddy <voz> [vacio|zonas|preset|live]
-    if (argc >= 5 && juce::String (argv[3]) == "--luddy")
+    // Captura de INSANE: LastBarFXTests <voces> <png> --insane <voz|todas> [vacio|maqueta|zonas|preset|live|consola|biblioteca|intro<seg>|zoom<n>] [escala]
+    if (argc >= 5 && juce::String (argv[3]) == "--insane")
     {
-        const Voice* v = &voices[0];
-        for (auto& vv : voices) if (vv.name == argv[4]) v = &vv;
         const juce::String mode = argc >= 6 ? argv[5] : "zonas";
+        juce::AudioBuffer<float> in (2, 0);
+        for (auto& vv : voices) if (vv.name == argv[4] || juce::String (argv[4]) == "todas")
+        {
+            const int at = in.getNumSamples(), n = vv.audio.getNumSamples();
+            in.setSize (2, at + (int) (0.4 * sr) + n, true, true, false);
+            for (int c = 0; c < 2; ++c) in.copyFrom (c, at + (int) (0.4 * sr), vv.audio, c, 0, n);
+        }
         LastBarFXProcessor p;
         MockHead head;
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
-        auto* le = dynamic_cast<luddy::Editor*> (ed.get());
-        if (le != nullptr && std::getenv ("LUDDY_STYLE") != nullptr) le->setStyleForTests (juce::String (std::getenv ("LUDDY_STYLE")).getIntValue());
-        if (le != nullptr) { if (mode.startsWith ("intro")) le->showIntroAtForTests (mode.fromFirstOccurrenceOf ("intro", false, false).getDoubleValue()); else le->skipIntroForTests(); }
+        auto* le = dynamic_cast<insane::Editor*> (ed.get());
+        if (le == nullptr) return 1;
+        le->setSize (insane::Editor::baseW, insane::Editor::baseH);
+        if (mode.startsWith ("intro")) le->showIntroAtForTests (mode.substring (5).getDoubleValue()); else le->skipIntroForTests();
         if (mode != "vacio")
         {
-            juce::AudioBuffer<float> in (2, v->audio.getNumSamples() + (int) (2 * sr)); in.clear();
-            for (int c = 0; c < 2; ++c) in.copyFrom (c, (int) (0.5 * sr), v->audio, c, 0, v->audio.getNumSamples());
             playTimeline (p, head, in, sr, 512);
             head.playing = false; juce::AudioBuffer<float> one (2, 512); one.clear(); juce::MidiBuffer m; p.processBlock (one, m);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (600);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (500);
             const auto ends = p.timeline.getEndings();
-            const char* order[] = { "reverse", "stutter", "throw", "phone", "demon" };
-            for (size_t i = 0; i < ends.size() && i < 5; ++i) p.timeline.addRegion (ends[i].start, ends[i].end, fx::makeCard (order[i]));
-            if (ends.size() > 1) p.timeline.addLayer (p.timeline.getRegions()[1].id, fx::makeCard ("reverb"));
-            waitRendered (p);
-            if (le != nullptr)
+            if (mode == "maqueta" || mode == "biblioteca") { const auto b = (juce::int64) le->barSamples(); le->setBars (b * 16, b * 24); }
+            else
             {
-                if (mode == "preset") le->setFxForTests ("preset");
-                else if (! p.timeline.getRegions().empty()) le->selectZone (p.timeline.getRegions()[1].id);
+                const char* order[] = { "reverse", "glitch", "throw", "phone", "demon" };
+                for (size_t i = 0; i < ends.size() && i < 5; ++i) p.timeline.addRegion (ends[i].start, ends[i].end, fx::makeCard (order[i]));
+                if (ends.size() > 1) p.timeline.addLayer (p.timeline.getRegions()[1].id, fx::makeCard ("reverb"));
+                waitRendered (p);
+                if (mode == "preset") le->setFxForTests ("preset"); else if (! p.timeline.getRegions().empty()) le->selectZone (p.timeline.getRegions()[1].id);
             }
-            // cabezal de FL sonando a mitad
-            head.playing = true; head.pos = (juce::int64) (in.getNumSamples() * 0.55);
-            p.timeline.uiPlaying.store (true); p.timeline.uiPlayPos.store (head.pos);
         }
-        if (le != nullptr) { le->tickForTests(); if (mode == "live") le->setLiveForTests (true); }
-        ed->setSize (luddy::Editor::baseW, luddy::Editor::baseH);
-        if (le != nullptr && mode.startsWith ("zoom")) { le->selectZone (0); for (int k = 0; k < mode.substring (4).getIntValue(); ++k) le->zoomStepForTests (1); le->tickForTests(); }
-        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.5f);
+        if (mode == "live") le->setLiveForTests (true);
+        if (mode == "consola") { le->setFxForTests ("stutter"); le->openConsoleForTests (true); }
+        if (mode == "biblioteca") { le->openLibraryForTests (true); le->getLibraryForTests().open ("f:Dark Trap Vibes"); }
+        if (mode.startsWith ("zoom")) { le->selectZone (0); for (int k = 0; k < mode.substring (4).getIntValue(); ++k) le->zoomStepForTests (1); }
+        const float scale = argc >= 7 ? juce::String (argv[6]).getFloatValue() : 1.0f;
+        for (int k = 0; k < 12; ++k) le->tickForTests();
+        auto img = le->createComponentSnapshot (le->getLocalBounds(), true, scale);
+        if (mode == "biblioteca") { for (int k = 0; k < 60 && ! le->getLibraryForTests().wavesReady(); ++k) juce::MessageManager::getInstance()->runDispatchLoopUntil (50); le->tickForTests(); img = le->createComponentSnapshot (le->getLocalBounds(), true, scale); }
         juce::FileOutputStream os (out); os.setPosition (0); os.truncate();
         juce::PNGImageFormat().writeImageToStream (img, os);
-        std::cout << "captura guardada\n";
+        // coste de un cuadro completo (dibujar todo)
+        const auto t0 = juce::Time::getMillisecondCounterHiRes(); for (int k = 0; k < 20; ++k) { le->tickForTests(); }
+        const auto t1 = juce::Time::getMillisecondCounterHiRes(); std::cout << "captura guardada; calculo por cuadro " << (t1 - t0) / 20 << " ms\n";
         return 0;
     }
     // Captura de la interfaz con audio real pasando (para revisar el visualizador):
@@ -863,7 +804,7 @@ int main (int argc, char** argv)
         bool keepTabs = true, keepUndo = true, keepReopen = true, keepLong = true, zoomOk = false, trackpadOk = false;
         {
             std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
-            auto* le = dynamic_cast<luddy::Editor*> (ed.get());
+            auto* le = dynamic_cast<insane::Editor*> (ed.get());
             le->skipIntroForTests();
             le->selectZone (zB);
             for (auto* fxId : { "throw", "reverse", "stutter", "preset", "phone", "delay", "reverb", "tape" })
@@ -913,7 +854,7 @@ int main (int argc, char** argv)
         }
         {
             std::unique_ptr<juce::AudioProcessorEditor> ed2 (p.createEditor());   // FL cierra y abre la ventana
-            auto* le2 = dynamic_cast<luddy::Editor*> (ed2.get());
+            auto* le2 = dynamic_cast<insane::Editor*> (ed2.get());
             le2->skipIntroForTests();
             keepReopen = le2->getSelectedForTests() == zB;
         }

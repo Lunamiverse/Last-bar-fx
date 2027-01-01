@@ -298,6 +298,20 @@ namespace
         add (P ("Fantasma Robot", "Raro").gen ("Experimental, Hyperpop").stut (20, 30).rev (0.95f, 0.8f).pitch (-12, -12).tail (5.0f));
         add (P ("Tormenta", "Raro").gen ("Experimental, Hyperpop").dirt (0.8f, 0.5f).rev (1.0f, 0.8f, 0.2f).echo (1, 0.6f, true).wide (2.0f).tail (6.0f).trim (-6));
 
+        // ---- INSANE: los de la biblioteca de la maqueta (al final: los numeros de programa de antes no cambian) ----
+        add (P ("Dark Trap Vibes", "Vocal FX").gen ("Trap").desc ("Deep and dark vibes for trap vocals.").pitch (0, -5).rev (0.92f, 0.62f, 0.72f, 40).echo (5, 0.42f, true).etone (1900).filt (1, 9000, 1300).wide (1.6f).tail (6.0f));
+        add (P ("RNB Nights", "Vocal FX").gen ("R&B, Alternative R&B").desc ("Silky late night space with a soft chorus.").rev (0.78f, 0.55f, 0.35f, 30).echo (5, 0.3f).etone (4200).chor (0.45f).harm (7, 0.22f).wide (1.5f).tail (5.0f));
+        add (P ("Reggaeton Heat", "Vocal FX").gen ("Reggaetón, Dembow").desc ("Dembow bounce that swings side to side.").echo (3, 0.52f, true).etone (5200).rev (0.4f, 0.22f).dirt (0.25f).wide (1.7f).tail (3.2f));
+        add (P ("Urban Flow", "Vocal FX").gen ("Hip-Hop, Latin Trap").desc ("Tight slap and grit that keeps the flow moving.").echo (2, 0.34f).etone (3000).dirt (0.42f).rev (0.3f, 0.18f).tail (2.2f));
+        add (P ("Pop Dream", "Vocal FX").gen ("Pop").desc ("Bright dreamy lift with an octave of air.").harm (12, 0.3f).rev (0.88f, 0.6f, 0.15f, 25).echo (4, 0.35f, true).etone (9000).open (1.0f, 1.9f).tail (6.0f).trim (-2));
+        add (P ("House Pulse", "Vocal FX").gen ("House, Dance").desc ("Four on the floor echo with a filter that opens.").echo (4, 0.62f, true).etone (7000).filt (1, 700, 11000, 1.6f).rev (0.45f, 0.25f).tail (5.0f));
+        add (P ("Dancefloor Energy", "Vocal FX").gen ("Dance, House").desc ("Vocal chop that climbs into the drop.").stutS (2, 8).pitch (0, 7).filt (2, 150, 1800).rev (0.6f, 0.35f).wide (1.6f).tail (2.6f));
+        add (P ("Melodic Trap", "Vocal FX").gen ("Melodic Trap, Trap").desc ("Floating fifths over a long plate.").harm (7, 0.35f).rev (0.9f, 0.58f, 0.3f, 35).echo (3, 0.38f, true).etone (5600).wide (1.7f).tail (5.5f));
+        add (P ("Deep House Dub", "Vocal FX").gen ("House").desc ("Dark dub delay drowning in a warm hall.").echo (5, 0.66f, true).etone (1500).rev (0.85f, 0.5f, 0.75f).filt (1, 4200, 700).tail (7.0f));
+        add (P ("Piano House Lift", "Vocal FX").gen ("House").desc ("Classic shiny plate with a quick 1/8 answer.").rev (0.62f, 0.5f, 0.1f, 12).echo (2, 0.3f).etone (11000).harm (12, 0.18f).tail (3.4f));
+        add (P ("Festival Drop", "Vocal FX").gen ("Dance, Pop").desc ("Reversed build that explodes wide.").rvs().rev (0.95f, 0.7f, 0.2f).filt (2, 90, 2600, 1.3f).open (0.6f, 2.0f).tail (4.5f).trim (-2));
+        add (P ("Chopped Dancer", "Vocal FX").gen ("Dance, House").desc ("Fast 1/16 chops with a robotic shine.").stutS (1, 16).dirt (0.3f, 0.12f).echo (2, 0.4f, true).tail (2.4f));
+
         return v;
     }
 }
@@ -313,7 +327,7 @@ const juce::StringArray& allGenres()
     static const juce::StringArray g = [] {
         juce::StringArray a;
         for (auto* s : { "Trap", "Melodic Trap", "Drill", "UK Drill", "NY Drill", "Hip-Hop", "Boom Bap", "R&B", "Alternative R&B", "Soul",
-                         "Reggaetón", "Latin Trap", "Dembow", "Pop", "Hyperpop", "Afrobeats", "Dancehall", "Afrobeat", "Experimental", "Detroit" })
+                         "Reggaetón", "Latin Trap", "Dembow", "Pop", "Hyperpop", "Afrobeats", "Dancehall", "Afrobeat", "Experimental", "Detroit", "House", "Dance" })
             a.add (juce::String::fromUTF8 (s));
         return a;
     }();
@@ -341,6 +355,7 @@ juce::Colour getGenreColour (const juce::String& g)
     if (g.startsWith ("Reggae") || g == "Latin Trap" || g == "Dembow") return juce::Colour (0xff3dffd0);
     if (g == "Pop" || g == "Hyperpop")                          return juce::Colour (0xffff7af2);
     if (g.startsWith ("Afro") || g == "Dancehall")              return juce::Colour (0xffffa23d);
+    if (g == "House" || g == "Dance")                           return juce::Colour (0xffb6ff5c);
     if (g == "Detroit")                                         return juce::Colour (0xff4da3ff);
     if (g == "Experimental")                                    return juce::Colour (0xff7ad7ff);
     if (g == "Favoritos")                                       return juce::Colour (0xffffd75e);
