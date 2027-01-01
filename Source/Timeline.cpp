@@ -1,5 +1,7 @@
 #include <set>
 #include "Timeline.h"
+#include "History.h"
+#include "LayerMeta.h"
 
 namespace
 {
@@ -77,6 +79,9 @@ void Timeline::restoreCaptureFromRegions()
 void Timeline::rescaleRegions (double from, double to)
 {
     const double scale = to / from;
+    for (auto& m : markers) Selection::rescale (m.ranges, scale);
+    { auto sel = selection.ranges(); Selection::rescale (sel, scale); selection.set (sel); }
+    undoStack.clear(); redoStack.clear();      // esas fotos estaban en la frecuencia de antes
     for (auto& r : regions)
     {
         r.start = (juce::int64) std::llround ((double) r.start * scale);
@@ -148,7 +153,7 @@ void Timeline::mixSet (const PlaySet* set, juce::int64 pos, int n, float* g, flo
 
 void Timeline::play (juce::int64 pos, float* ioL, float* ioR, float* wetL, float* wetR, int n, bool affectDry) noexcept
 {
-    auto* set = live.load (std::memory_order_acquire);
+    auto* set = listenDry.load (std::memory_order_relaxed) ? nullptr : live.load (std::memory_order_acquire);      // A/B: cruza igual que un cambio de sonido
     const auto nowMs = juce::Time::getMillisecondCounter();
     const int fadeLen = juce::jmax (64, (int) (0.015 * sr));
     if (nowMs - lastPlayMs > 400) { heardSet = set; fadeSet = nullptr; fadeLeft = 0; }      // venia de parado: nada que cruzar
@@ -183,19 +188,40 @@ void Timeline::play (juce::int64 pos, float* ioL, float* ioR, float* wetL, float
 void Timeline::renderAudition (float* l, float* r, int n) noexcept
 {
     auto* a = audition.load (std::memory_order_acquire);
-    if (a == nullptr) return;
-    const int len = a->audio.getNumSamples();
-    int done = 0;
-    while (done < n)
+    const int fadeLen = juce::jmax (64, (int) (0.01 * sr));
+    if (a != heardAud)
     {
-        int p = a->pos.load();
-        if (p >= len) { if (a->loop && len > 0) { p = 0; } else break; }
-        const int m = juce::jmin (n - done, len - p);
-        juce::FloatVectorOperations::add (l + done, a->audio.getReadPointer (0, p), m);
-        juce::FloatVectorOperations::add (r + done, a->audio.getReadPointer (1, p), m);
-        a->pos.store (p + m);
-        done += m;
+        // relevo mientras suena (cambio un efecto o una variacion): sigue donde iba y se cruza, sin click
+        const bool relay = a != nullptr && a->follow && heardAud != nullptr;
+        if (relay) { a->pos.store (heardAud->pos.load()); fadeAud = heardAud; audFade = fadeLen; }
+        else { fadeAud = nullptr; audFade = 0; audDry = listenDry.load() ? 1.0f : 0.0f; }
+        heardAud = a;
     }
+    if (a == nullptr) return;
+    const float dryTo = listenDry.load (std::memory_order_relaxed) ? 1.0f : 0.0f, dryStep = 1.0f / (float) fadeLen;
+    const int len = a->audio.getNumSamples(); const bool ab = a->dry.getNumSamples() == len;
+    int p = a->pos.load();
+    for (int i = 0; i < n; ++i)
+    {
+        if (p >= len) { if (a->loop && len > 0) p = 0; else break; }
+        if (audDry != dryTo) audDry = audDry < dryTo ? juce::jmin (dryTo, audDry + dryStep) : juce::jmax (dryTo, audDry - dryStep);
+        const float d = ab ? audDry : 0.0f;
+        for (int c = 0; c < 2; ++c)
+        {
+            float v = a->audio.getSample (c, p);
+            if (d > 0) v += (a->dry.getSample (c, p) - v) * d;
+            if (audFade > 0 && p < fadeAud->audio.getNumSamples())
+            {
+                float o = fadeAud->audio.getSample (c, p);
+                if (d > 0 && p < fadeAud->dry.getNumSamples()) o += (fadeAud->dry.getSample (c, p) - o) * d;
+                v += (o - v) * (float) audFade / (float) fadeLen;
+            }
+            (c == 0 ? l : r)[i] += v;
+        }
+        if (audFade > 0 && --audFade == 0) fadeAud = nullptr;
+        ++p;
+    }
+    a->pos.store (p);
 }
 
 juce::int64 Timeline::getAuditionPos() const
@@ -212,7 +238,9 @@ void Timeline::renderMixdown (juce::int64 a, juce::int64 b, juce::AudioBuffer<fl
     out.clear();
     if (n == 0) return;
     std::vector<float> dryG ((size_t) n, 1.0f);
-    for (auto& [id, rd] : rendered)
+    std::vector<Rendered::Ptr> items;
+    for (auto& r : regions) if (auto rd = sounding (r.id, mixPreview)) items.push_back (rd);
+    for (auto& rd : items)
     {
         if (! rd->replacesDry || ! withWet) continue;
         for (size_t k = 0; k < rd->dryGain.size(); ++k)
@@ -228,7 +256,7 @@ void Timeline::renderMixdown (juce::int64 a, juce::int64 b, juce::AudioBuffer<fl
         const float sd = idx < sideData.size() ? sideData[idx] / 32767.0f * dryG[(size_t) i] : 0.0f;
         out.setSample (0, i, v + sd); out.setSample (1, i, v - sd);
     }
-    if (withWet) for (auto& [id, rd] : rendered)
+    if (withWet) for (auto& rd : items)
     {
         const auto s0 = juce::jmax (a, rd->wetStart), s1 = juce::jmin (b, rd->wetStart + rd->wet.getNumSamples());
         if (s1 <= s0) continue;
@@ -236,32 +264,17 @@ void Timeline::renderMixdown (juce::int64 a, juce::int64 b, juce::AudioBuffer<fl
     }
 }
 
-juce::uint32 Timeline::mixVersion() const
+void Timeline::fillPlayback (Audition& au, juce::int64 a, juce::int64 b)
 {
-    juce::uint32 h = (juce::uint32) rendered.size();
-    for (auto& [id, rd] : rendered) h = (((h * 31u + (juce::uint32) id) * 31u + (juce::uint32) rd->version) * 31u + (juce::uint32) rd->wetStart) * 31u + (juce::uint32) rd->wet.getNumSamples();
-    return h;
-}
-bool Timeline::anyEffectIn (juce::int64 a, juce::int64 b) const
-{
-    for (auto& [id, rd] : rendered)
-        if ((rd->wetStart < b && rd->wetStart + rd->wet.getNumSamples() > a) || (rd->dryStart < b && rd->dryStart + (juce::int64) rd->dryGain.size() > a)) return true;
-    return false;
-}
-void Timeline::mixPeaks (std::vector<float>& out) const
-{
-    const int nb = getNumPeakBlocks(); out.assign ((size_t) nb, -1.0f);
-    std::vector<std::pair<juce::int64, juce::int64>> spans;
-    for (auto& [id, rd] : rendered)
-        spans.push_back ({ juce::jmin (rd->wetStart, rd->dryStart) >> peakShift, juce::jmax (rd->wetStart + rd->wet.getNumSamples(), rd->dryStart + (juce::int64) rd->dryGain.size()) >> peakShift });
-    std::sort (spans.begin(), spans.end());
-    juce::AudioBuffer<float> buf; juce::int64 done = 0;
-    for (auto [a, b] : spans)
+    mixPreview = true; renderMixdown (a, b, au.audio); mixPreview = false;
+    const int n = au.audio.getNumSamples(), f = juce::jmin (n / 2, (int) (0.005 * sr));
+    au.dry.setSize (2, n);
+    for (int i = 0; i < n; ++i)
     {
-        a = juce::jmax (a, done, (juce::int64) 0); b = juce::jmin (b + 1, (juce::int64) nb); if (b <= a) continue;
-        renderMixdown (a << peakShift, b << peakShift, buf); done = b;
-        for (auto k = a; k < b; ++k) out[(size_t) k] = std::sqrt (juce::jmin (1.0f, buf.getMagnitude ((int) ((k - a) << peakShift), 1 << peakShift)));
+        const auto q = (size_t) (a + i); const float v = q < data.size() ? data[q] / 32767.0f : 0.0f, sd = q < sideData.size() ? sideData[q] / 32767.0f : 0.0f;
+        au.dry.setSample (0, i, v + sd); au.dry.setSample (1, i, v - sd);
     }
+    for (auto* m : { &au.audio, &au.dry }) for (int c = 0; c < 2; ++c) for (int i = 0; i < f; ++i) { const float g = (float) i / (float) f; m->getWritePointer (c)[i] *= g; m->getWritePointer (c)[n - 1 - i] *= g; }
 }
 
 juce::Range<juce::int64> Timeline::soundingRange (juce::int64 a, juce::int64 b) const
@@ -301,6 +314,34 @@ void Timeline::addAudio (juce::int64 pos, const juce::AudioBuffer<float>& in, fl
     if (onChange) onChange();
 }
 
+juce::uint32 Timeline::mixVersion() const
+{
+    juce::uint32 h = (juce::uint32) rendered.size();
+    for (auto& [id, rd] : rendered) h = (((h * 31u + (juce::uint32) id) * 31u + (juce::uint32) rd->version) * 31u + (juce::uint32) rd->wetStart) * 31u + (juce::uint32) rd->wet.getNumSamples();
+    return h;
+}
+bool Timeline::anyEffectIn (juce::int64 a, juce::int64 b) const
+{
+    for (auto& [id, rd] : rendered)
+        if ((rd->wetStart < b && rd->wetStart + rd->wet.getNumSamples() > a) || (rd->dryStart < b && rd->dryStart + (juce::int64) rd->dryGain.size() > a)) return true;
+    return false;
+}
+void Timeline::mixPeaks (std::vector<float>& out) const
+{
+    const int nb = getNumPeakBlocks(); out.assign ((size_t) nb, -1.0f);
+    std::vector<std::pair<juce::int64, juce::int64>> spans;
+    for (auto& [id, rd] : rendered)
+        spans.push_back ({ juce::jmin (rd->wetStart, rd->dryStart) >> peakShift, juce::jmax (rd->wetStart + rd->wet.getNumSamples(), rd->dryStart + (juce::int64) rd->dryGain.size()) >> peakShift });
+    std::sort (spans.begin(), spans.end());
+    juce::AudioBuffer<float> buf; juce::int64 done = 0;
+    for (auto [a, b] : spans)
+    {
+        a = juce::jmax (a, done, (juce::int64) 0); b = juce::jmin (b + 1, (juce::int64) nb); if (b <= a) continue;
+        renderMixdown (a << peakShift, b << peakShift, buf); done = b;
+        for (auto k = a; k < b; ++k) out[(size_t) k] = std::sqrt (juce::jmin (1.0f, buf.getMagnitude ((int) ((k - a) << peakShift), 1 << peakShift)));
+    }
+}
+
 void Timeline::playRange (juce::int64 a, juce::int64 b, bool loop)
 {
     const auto total = juce::jmin<juce::int64> (maxPos.load(), (juce::int64) data.size());
@@ -308,10 +349,7 @@ void Timeline::playRange (juce::int64 a, juce::int64 b, bool loop)
     if (b - a < (juce::int64) (0.05 * sr)) return;
     Audition::Ptr au = new Audition();
     au->origin = a; au->loop = loop;
-    renderMixdown (a, b, au->audio);
-    const int n = au->audio.getNumSamples();
-    const int f = juce::jmin (n / 2, (int) (0.005 * sr));
-    for (int c = 0; c < 2; ++c) for (int i = 0; i < f; ++i) { const float g = (float) i / (float) f; au->audio.getWritePointer (c)[i] *= g; au->audio.getWritePointer (c)[n - 1 - i] *= g; }
+    fillPlayback (*au, a, b);
     if (auditionHold != nullptr) graveyardAud.push_back ({ auditionHold, juce::Time::currentTimeMillis() });
     auditionHold = au;
     audition.store (au.get());
@@ -329,50 +367,15 @@ void Timeline::clearCapture()
     clearRegions();
 }
 
-void Timeline::pushUndo()
-{
-    undoStack.push_back (regions);
-    if (undoStack.size() > 60) undoStack.erase (undoStack.begin());
-    redoStack.clear();
-}
-
-void Timeline::restoreRegions (std::vector<TimelineRegion>&& r)
-{
-    regions = std::move (r);
-    for (auto it = rendered.begin(); it != rendered.end();)
-        it = findRegion (it->first) == nullptr ? rendered.erase (it) : std::next (it);
-    publish();
-    rerenderAll();
-    if (onChange) onChange();
-}
-
-bool Timeline::undo()
-{
-    if (undoStack.empty()) return false;
-    redoStack.push_back (regions);
-    auto r = std::move (undoStack.back()); undoStack.pop_back();
-    restoreRegions (std::move (r));
-    return true;
-}
-
-bool Timeline::redo()
-{
-    if (redoStack.empty()) return false;
-    undoStack.push_back (regions);
-    auto r = std::move (redoStack.back()); redoStack.pop_back();
-    restoreRegions (std::move (r));
-    return true;
-}
-
 void Timeline::splitRegion (int regionId, juce::int64 at)
 {
     auto* r = findRegion (regionId);
     if (r == nullptr || at <= r->start + (juce::int64) (0.04 * sr) || at >= r->end - (juce::int64) (0.04 * sr)) return;
-    const auto layers = r->layers; const auto end = r->end;
-    setRegionBounds (regionId, r->start, at);
-    if (layers.empty()) return;
-    const int nid = addRegion (at, end, layers[0]);
-    for (size_t i = 1; i < layers.size(); ++i) addLayer (nid, layers[i]);
+    // cada mitad se queda con su parte de la curva y con los macros: cortar no cambia como suena el efecto
+    const auto whole = *r; const double cut = (double) (at - whole.start) / (double) (whole.end - whole.start);
+    setRegionBounds (regionId, whole.start, at);
+    setLayers (regionId, slicedLayers (whole.layers, 0.0, cut));
+    addZone (at, whole.end, slicedLayers (whole.layers, cut, 1.0), whole.macros);
 }
 
 void Timeline::eraseRange (juce::int64 a, juce::int64 b, const juce::String& onlyKey)
@@ -389,15 +392,16 @@ void Timeline::eraseRange (juce::int64 a, juce::int64 b, const juce::String& onl
         if (r == nullptr) continue;
         const auto s0 = r->start, s1 = r->end;
         if (a <= s0 && b >= s1) { removeRegion (id); continue; }
+        const auto whole = *r; const double len = (double) (s1 - s0);
+        const auto keep = [&] (juce::int64 x, juce::int64 y) { setRegionBounds (id, x, y); setLayers (id, slicedLayers (whole.layers, (double) (x - s0) / len, (double) (y - s0) / len)); };
         if (a > s0 && b < s1)
         {
-            const auto layers = r->layers;
-            setRegionBounds (id, s0, a);
-            if (s1 - b >= minLen && ! layers.empty()) { const int nid = addRegion (b, s1, layers[0]); for (size_t i = 1; i < layers.size(); ++i) addLayer (nid, layers[i]); }
+            if (a - s0 >= minLen) keep (s0, a); else removeRegion (id);
+            if (s1 - b >= minLen) addZone (b, s1, slicedLayers (whole.layers, (double) (b - s0) / len, 1.0), whole.macros);
             continue;
         }
-        if (a <= s0) { if (s1 - b >= minLen) setRegionBounds (id, b, s1); else removeRegion (id); }
-        else         { if (a - s0 >= minLen) setRegionBounds (id, s0, a); else removeRegion (id); }
+        if (a <= s0) { if (s1 - b >= minLen) keep (b, s1); else removeRegion (id); }
+        else         { if (a - s0 >= minLen) keep (s0, a); else removeRegion (id); }
     }
 }
 
@@ -510,13 +514,14 @@ void Timeline::removeRegion (int id)
 {
     regions.erase (std::remove_if (regions.begin(), regions.end(), [id] (auto& r) { return r.id == id; }), regions.end());
     rendered.erase (id);
-    publish();
+    if (previewId == id) { previewId = 0; previewOut = nullptr; ++previewVersion; }
+    publish(); refreshPlayback();
     if (onChange) onChange();
 }
 
 void Timeline::clearRegions()
 {
-    regions.clear(); rendered.clear(); publish();
+    regions.clear(); rendered.clear(); previewId = 0; previewOut = nullptr; ++previewVersion; publish(); refreshPlayback();
     if (onChange) onChange();
 }
 
@@ -603,7 +608,9 @@ void Timeline::rerenderAll()
 void Timeline::requestRender (int regionId)
 {
     auto* reg = const_cast<TimelineRegion*> (findRegion (regionId));
-    if (reg == nullptr || ! renderFn || sr <= 0) return;
+    if (reg == nullptr) return;
+    meta::ensureUids (reg->layers); macros::prune (reg->macros, reg->layers);
+    if (! renderFn || sr <= 0) return;
     const int version = ++reg->renderVersion;
     auto& lv = latestVersion[regionId];
     if (lv == nullptr) lv = std::make_shared<std::atomic<int>> (0);
@@ -656,7 +663,7 @@ void Timeline::requestRender (int regionId)
             if (err.isNotEmpty()) { failed[regionId] = { version, err }; if (onChange) onChange(); return; }
             failed.erase (regionId);
             rendered[regionId] = out;
-            publish();
+            publish(); refreshPlayback();
             if (onChange) onChange();
         });
     });
@@ -667,8 +674,7 @@ void Timeline::publish()
     PlaySet::Ptr next = new PlaySet();
     for (auto& r : regions)
     {
-        auto it = rendered.find (r.id);
-        if (it != rendered.end()) next->items.push_back (it->second);
+        if (auto rd = sounding (r.id, true)) next->items.push_back (rd);
     }
     if (current != nullptr) graveyard.push_back ({ current, juce::Time::currentTimeMillis() });
     current = next;
@@ -780,11 +786,22 @@ juce::ValueTree Timeline::toValueTree() const
             for (int i = 0; i < r.source.getNumSamples(); ++i) q[i] = (juce::int16) juce::roundToInt (juce::jlimit (-1.0f, 1.0f, r.source.getSample (1, i)) * 32767.0f);
             rt.setProperty ("side", sb, nullptr);
         }
-        for (auto& l : r.layers)
-        {
-            rt.appendChild (layerToTree (l), nullptr);
-        }
+        for (auto& l : r.layers) rt.appendChild (layerToTree (l), nullptr);
+        if (! r.macros.empty()) rt.appendChild (macros::toValueTree (r.macros), nullptr);
         t.appendChild (rt, nullptr);
+    }
+    for (auto& m : markers)
+    {
+        juce::ValueTree mt ("Marker"); mt.setProperty ("name", m.name, nullptr); mt.setProperty ("ranges", Selection::toString (m.ranges), nullptr);
+        t.appendChild (mt, nullptr);
+    }
+    for (auto& f : favouriteChains)
+    {
+        juce::ValueTree ft ("Favourite");
+        ft.setProperty ("name", f.name, nullptr); ft.setProperty ("seed", (juce::int64) f.seed, nullptr); ft.setProperty ("amount", f.amount, nullptr);
+        for (auto& l : f.layers) ft.appendChild (layerToTree (l), nullptr);
+        if (! f.macros.empty()) ft.appendChild (macros::toValueTree (f.macros), nullptr);
+        t.appendChild (ft, nullptr);
     }
     t.setProperty ("libraryKey", libraryKey, nullptr);
     t.setProperty ("selected", selectedId, nullptr);
@@ -802,6 +819,8 @@ juce::ValueTree Timeline::toValueTree() const
 void Timeline::fromValueTree (const juce::ValueTree& t)
 {
     regions.clear(); rendered.clear(); failed.clear();
+    undoStack.clear(); redoStack.clear(); markers.clear(); favouriteChains.clear(); selection.clear();      // son del proyecto anterior
+    previewId = 0; previewOut = nullptr; ++previewVersion;
     if (! t.isValid()) { selectedId = 0; publish(); if (onChange) onChange(); return; }
     std::set<int> usedIds;
     const double savedSr = (double) t.getProperty ("sr", sr);
@@ -820,6 +839,15 @@ void Timeline::fromValueTree (const juce::ValueTree& t)
         // los ajustes por defecto de versiones viejas no sirven para los efectos rehechos: esos empiezan de cero
         if (l.presetKey.startsWith ("fx:") && l.values.count ("v") == 0) continue;
         if (l.presetKey.isNotEmpty()) defaults[l.presetKey] = l;
+    }
+    for (auto c : t)
+    {
+        if (c.hasType ("Marker")) markers.push_back ({ c.getProperty ("name").toString(), Selection::fromString (c.getProperty ("ranges").toString()) });
+        if (! c.hasType ("Favourite")) continue;
+        FavouriteChain f; f.name = c.getProperty ("name").toString(); f.seed = (juce::uint32) (juce::int64) c.getProperty ("seed"); f.amount = (float) c.getProperty ("amount");
+        for (auto lt : c) if (lt.hasType ("Layer")) f.layers.push_back (layerFromTree (lt));
+        f.macros = macros::fromValueTree (c.getChildWithName ("Macros"));
+        if (! f.layers.empty()) favouriteChains.push_back (std::move (f));
     }
     for (auto rt : t)
     {
@@ -849,10 +877,8 @@ void Timeline::fromValueTree (const juce::ValueTree& t)
             const int n = r.source.getNumSamples(), m = juce::jmin (n, (int) (sb->getSize() / 2)); auto* q = static_cast<const juce::int16*> (sb->getData());
             r.source.setSize (2, n, true, true, false); for (int i = 0; i < m; ++i) r.source.setSample (1, i, q[i] / 32767.0f);
         }
-        for (auto lt : rt)
-        {
-            r.layers.push_back (layerFromTree (lt));
-        }
+        for (auto lt : rt) if (lt.hasType ("Layer")) r.layers.push_back (layerFromTree (lt));
+        r.macros = macros::fromValueTree (rt.getChildWithName ("Macros"));
         // una zona con audio que falta o danado NO se tira en silencio: se queda y se marca con error
         if (r.end > r.start && ! r.layers.empty())
         {

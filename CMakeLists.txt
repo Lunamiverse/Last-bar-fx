@@ -79,8 +79,9 @@ set(INSANE_SOURCES
     Source/TailEngine.cpp
     Source/Timeline.cpp
     Source/FxRender.cpp Source/FxEngines.cpp Source/PitchTime.cpp
+    Source/Macros.cpp Source/Randomizer.cpp Source/History.cpp Source/Zones.cpp Source/KeyMap.cpp Source/FlexPanel.cpp
     Source/TempoTools.cpp Source/Recorder.cpp Source/Exporter.cpp Source/ChainPresets.cpp
-    Source/InsaneArt.cpp
+    Source/InsaneArt.cpp Source/Panels.cpp
     Source/HeatWave.cpp
     Source/StudioViews.cpp
     Source/Library.cpp

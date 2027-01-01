@@ -464,14 +464,15 @@ void renderClassic (const juce::AudioBuffer<float>& mono, const std::vector<FxLa
                     auto F0 = [] (double v) { const double a = std::abs (v); return a + std::log1p (std::exp (-2.0 * a)); };
                     const double drive = (1.0 + 45.0 * amt * amt) / juce::jmax (0.02f, wordRms * 4.0f);
                     juce::IIRFilter hp; hp.setCoefficients (juce::IIRCoefficients::makeHighPass (sr, 110.0, 0.7));
-                    OnePole lp; lp.setLowpass (juce::jmin (sr * 0.45, 2200.0 * std::pow (7.0, (double) tone)), sr);
+                    // dos polos, como el altavoz de un ampli: quita el filo de los flancos sin perder cuerpo
+                    OnePole lp, lp2; for (auto* f : { &lp, &lp2 }) f->setLowpass (juce::jmin (sr * 0.45, 2900.0 * std::pow (6.0, (double) tone)), sr);
                     double x0 = 0;
                     for (int i = 0; i < n; ++i)
                     {
                         const double x1 = hp.processSingleSampleRaw (s[(size_t) i]) * drive * (0.12 + 0.88 * lfo (i) * env (i)), dx = x1 - x0;
                         const double q = std::abs (dx) > 1e-4 ? (F0 (x1) - F0 (x0)) / dx : std::tanh (0.5 * (x0 + x1));
                         x0 = x1;
-                        y[(size_t) i] = lp.lp ((float) (q - 0.12 * q * q));       // un poco de asimetria = armonicos pares
+                        y[(size_t) i] = lp2.lp (lp.lp ((float) (q - 0.12 * q * q)));       // un poco de asimetria = armonicos pares
                     }
                 }
                 const float g = rmsActive (s.data(), n) / juce::jmax (1e-6f, rmsActive (y.data(), n));

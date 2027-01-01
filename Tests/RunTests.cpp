@@ -253,8 +253,10 @@ FxLayer card (const char* id, float a, float mix) { FxLayer l; l.presetKey = juc
 } // namespace
 
 #include "EngineTests.h"
-#include "GridTests.h"
 #include "ToolTests.h"
+#include "PanelTests.h"
+#include "FlexTests.h"
+#include "GridTests.h"
 
 int main (int argc, char** argv)
 {
@@ -273,12 +275,22 @@ int main (int argc, char** argv)
                           argc >= 7 ? juce::String (argv[5]).getIntValue() : 0, argc >= 7 ? juce::String (argv[6]).getIntValue() : 1);      // parte i de n, para correr en paralelo
         out.replaceWithText (report); return failures > 0 ? 1 : 0;
     }
+    // Solo el sistema de flexibilidad: LastBarFXTests <voces> <reporte.md> --flex
+    const Voice* fv = &voices[0]; for (auto& v : voices) if (v.name == "fem_melodica") fv = &v;
+    auto flex = [&] { flextests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, fv->audio); };
+    if (argc >= 4 && juce::String (argv[3]) == "--flex") { flex(); out.replaceWithText (report); return failures > 0 ? 1 : 0; }
     // Smart BPM, grabadora, sacar audio y cadenas: --tools [parte] [partes]
     if (argc >= 4 && juce::String (argv[3]) == "--tools")
     {
         tooltests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, voices, argc >= 6 ? juce::String (argv[4]).getIntValue() : 0, argc >= 6 ? juce::String (argv[5]).getIntValue() : 1);
         out.replaceWithText (report); return failures > 0 ? 1 : 0;
     }
+    if (argc >= 4 && juce::String (argv[3]) == "--panels")
+    {
+        paneltests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, voices[1].audio); out.replaceWithText (report); return failures > 0 ? 1 : 0;
+    }
+    // Capturas del panel de flexibilidad: LastBarFXTests <voces> <prefijo> --flexpanel
+    if (argc >= 4 && juce::String (argv[3]) == "--flexpanel") { flextests::shots (fv->audio, out); return 0; }
     if (argc >= 4 && juce::String (argv[3]) == "--fxdebug")
     {
         const int n = 24000;
@@ -339,6 +351,17 @@ int main (int argc, char** argv)
         }
         if (mode.startsWith ("fx-")) { p.timeline.clearRegions(); le->selectZone (0); le->setFxForTests (mode.substring (3)); }
         if (mode.startsWith ("catalogo")) { le->previewCatalogueForTests(); le->getShelfForTests().jumpForTests (mode == "catalogo2" ? 9999.0f : 0.0f); }
+        // paneles de abajo con datos reales: cadena | perillas | pasos | grabar
+        if (juce::StringArray { "cadena", "perillas", "pasos", "grabar" }.contains (mode))
+        {
+            p.timeline.clearRegions(); const auto b = (juce::int64) le->barSamples(); int z = 0; using V = insane::FxPanel::View;
+            for (auto* id : { "reverb", "delay", "tremolo", "pitch" }) { auto l = enginetests::with (id); if (z == 0) z = p.timeline.addRegion (b * 6, b * 14, l); else p.timeline.addLayer (z, l); }
+            auto st = enginetests::with (mode == "pasos" ? "seq" : "stutter"); p.timeline.addLayer (z, st); waitRendered (p); le->selectZone (z); le->hostSelectLayer (mode == "cadena" ? 2 : 4);
+            if (mode == "cadena") le->hostChange ([] (FxLayer& l) { l.curve = Curve::make (Curve::wave, 32); l.curve.pts = { { 0, 0.27f }, { 0.2f, 0.92f }, { 0.46f, 0.3f }, { 0.7f, 0.91f }, { 0.86f, 0.47f }, { 1, 0.53f } }; l.curve.shape = Curve::wave; });
+            p.setManualTempo (127.83);
+            if (mode == "grabar") for (int k = 0; k < 2; ++k) { p.recorder.start (b * (15 + k)); juce::MidiBuffer m; for (int i = 0; i + 512 < 200000; i += 512) { juce::AudioBuffer<float> q (2, 512); for (int c = 0; c < 2; ++c) q.copyFrom (c, 0, in, c, i, 512); p.processBlock (q, m); } p.recorder.stop(); }
+            le->getPanelForTests().setView (mode == "perillas" ? V::knobs : mode == "pasos" ? V::steps : mode == "grabar" ? V::recorder : V::curve); juce::MessageManager::getInstance()->runDispatchLoopUntil (600);
+        }
         if (mode == "consola") { le->setFxForTests ("stutter"); le->openConsoleForTests (true); }
         if (mode == "biblioteca") { le->openLibraryForTests (true); le->getLibraryForTests().open ("f:Dark Trap Vibes"); }
         if (mode == "cadena" || mode == "guardar") { le->openLibraryForTests (true); auto& lib = le->getLibraryForTests(); lib.open ("c:LAST WORD THROW"); if (mode == "guardar") { lib.canSave = true; lib.openSave(); } }
@@ -722,7 +745,20 @@ int main (int argc, char** argv)
                 const auto ms = [&] (double samples) { return juce::String (samples / sr * 1000.0, 1) + " ms"; };
                 if (id == "reverse") { posOk = firstDiff < e0.start - (juce::int64) (beat * 0.5); where = "crece desde " + ms ((double) (e0.start - firstDiff)) + " antes de la palabra"; }
                 else if (id == "revverb") { posOk = firstDiff >= e0.end - 1 && firstDiff < e0.end + (juce::int64) (0.02 * sr); where = "empieza al final de la parte (+" + ms ((double) (firstDiff - e0.end)) + ")"; }
-                else if (id == "stutter") { const auto sl = (juce::int64) (0.25 * beat); posOk = std::abs (firstDiff - (e0.start + sl)) < (juce::int64) (0.004 * sr); where = "1a repeticion a +" + juce::String (fd, 1) + " ms (1/16 = " + ms ((double) sl) + ")"; }
+                else if (const auto at = [&] () -> std::pair<double, const char*>
+                         {   // cuando debe empezar cada uno segun sus ajustes de fabrica (ms desde el inicio de la zona)
+                             const double st16 = beat / 4 / sr * 1000, len = (double) (e0.end - e0.start) / sr * 1000;
+                             if (id == "seq")     return { 2 * st16, "el primer corte del patron es el paso 3" };
+                             if (id == "freeze")  return { lay.values.at ("point") * len, "congela la vocal mas cercana a MOMENT" };
+                             if (id == "trail")   return { 2 * st16, "primer eco a 1/8" };
+                             if (id == "gate")    return { st16, "el paso 1 esta abierto; el 2 baja" };
+                             if (id == "shift")   return { 2 * st16, "la primera nota es la original; cambia a 1/8" };
+                             if (id == "bend")    return { (1.0 - lay.values.at ("time")) * len, "dobla el final" };
+                             if (id == "revtrem") return { 25, "pre-delay 25 ms" };
+                             if (id == "hall")    return { 45, "pre-delay 45 ms" };
+                             if (id == "halo")    return { 60, "pre-delay" };
+                             return { -1, "" };
+                         }(); at.first >= 0) { posOk = fd >= at.first - 1.0 && fd < at.first + (id == "seq" || id == "freeze" ? 124.0 : 70.0); where = juce::String (at.second) + " (esperado +" + juce::String (at.first, 1) + " ms, medido +" + juce::String (fd, 1) + " ms)"; }
                 else if (id == "tape") { const auto st = e0.start + (e0.end - e0.start) / 2; posOk = std::abs (firstDiff - st) < (juce::int64) (0.02 * sr); where = "frena desde la mitad de la parte (+" + juce::String (fd, 0) + " ms)"; }
                 else if (id == "throw" || id == "delay")
                 {
@@ -1004,6 +1040,7 @@ int main (int argc, char** argv)
             check (bpmOk, "bpm manual / sync");
         }
     }
+    flex();
     line ("");
     line ("---");
     line (failures == 0 ? "**Resultado: todas las comprobaciones pasaron.**" : "**Resultado: " + juce::String (failures) + " comprobaciones fallaron (ver ❌ arriba).**");
