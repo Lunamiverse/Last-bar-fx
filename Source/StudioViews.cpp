@@ -163,16 +163,18 @@ void WaveView::ensureView()
 double WaveView::xToS (float x) const { const auto w = waveArea(); return v0 + (double) (x - w.getX()) / (double) w.getWidth() * (v1 - v0); }
 float WaveView::sToX (double s) const { const auto w = waveArea(); return w.getX() + (float) ((s - v0) / (v1 - v0) * (double) w.getWidth()); }
 
-juce::int64 WaveView::snap (juce::int64 s) const
+juce::int64 WaveView::snap (juce::int64 s, int dir) const
 {
-    const double beat = ed.beatSamples(); double q = 0;
-    switch (ed.gridIndex) { case 1: q = beat / 4; break; case 2: q = beat / 2; break; case 3: q = beat; break; case 4: q = ed.barSamples(); break; default: return s; }
-    return q <= 1 ? s : (juce::int64) std::llround (std::round ((double) s / q) * q);
+    const double q = ed.gridSamples(), o = ed.gridOffset();
+    if (q <= 1 || juce::ModifierKeys::currentModifiers.isAltDown()) return std::max<juce::int64> (0, s);      // LIBRE: la muestra exacta
+    const double k = ((double) s - o) / q, n = dir < 0 ? std::floor (k + 1e-6) : dir > 0 ? std::ceil (k - 1e-6) : std::round (k);
+    return std::max<juce::int64> (0, (juce::int64) std::llround (n * q + o));
 }
-juce::int64 WaveView::snapBar (double s, int dir) const
+int WaveView::selEdgeAt (float x) const
 {
-    const double b = juce::jmax (1.0, ed.barSamples()), q = s / b;
-    return (juce::int64) std::llround (juce::jmax (0.0, dir < 0 ? std::floor (q + 0.02) : dir > 0 ? std::ceil (q - 0.02) : std::round (q)) * b);
+    if (! ed.hasBars() || ed.barsMode) return 0;
+    const float a = std::abs (x - sToX ((double) ed.selA)), b = std::abs (x - sToX ((double) ed.selB));
+    return juce::jmin (a, b) > 7 ? 0 : a < b ? 1 : 2;
 }
 
 int WaveView::zoneAt (juce::Point<float> p) const
@@ -294,12 +296,18 @@ void WaveView::paint (juce::Graphics& g)
     const double pxBar = bar / spp;
     {
         const int every = pxBar < 9 ? 16 : pxBar < 18 ? 8 : pxBar < 36 ? 4 : pxBar < 70 ? 2 : 1;
-        for (auto b = (juce::int64) juce::jmax (0.0, std::floor (v0 / bar)); (double) b * bar <= v1; ++b)
+        const double o = ed.gridOffset();
+        if (const double q = ed.gridSamples(); q > 1 && q / spp >= 7.0 && q < bar - 1)        // la rejilla activa, muy suave
         {
-            const float x = sToX ((double) b * bar); const bool major = b % every == 0;
+            g.setColour (art::cyan.withAlpha (0.11f));
+            for (double k = std::ceil ((v0 - o) / q); k * q + o <= v1; k += 1) g.fillRect (sToX (k * q + o) - 0.5f, W.getY() + 20, 1.0f, W.getHeight() - 20);
+        }
+        for (auto b = (juce::int64) std::floor ((v0 - o) / bar); (double) b * bar + o <= v1; ++b)
+        {
+            const float x = sToX ((double) b * bar + o); const bool major = b % every == 0;
             if (major) { g.setGradientFill (juce::ColourGradient (art::violet.withAlpha (near || userZoomed ? 0.30f : 0.10f), x, W.getY(), art::violet.withAlpha (0.02f), x, W.getBottom(), false)); g.fillRect (x - 0.5f, W.getY(), 1.0f, W.getHeight()); }
             if (major && (near || userZoomed)) { g.setColour (art::dim.withAlpha (0.8f)); g.setFont (lab (14.0f, false)); g.drawText (juce::String (b + 1), juce::Rectangle<float> (x + 4, R.getY() + 6, 44, 16), juce::Justification::centredLeft); }
-            if (pxBar > 90) for (int k = 1; k < proc.sigNum.load(); ++k) { g.setColour (art::violet.withAlpha (0.10f)); g.fillRect (sToX ((double) b * bar + k * beat) - 0.5f, W.getY() + 20, 1.0f, W.getHeight() - 20); }
+            if (pxBar > 90) for (int k = 1; k < proc.sigNum.load(); ++k) { g.setColour (art::violet.withAlpha (0.10f)); g.fillRect (sToX ((double) b * bar + o + k * beat) - 0.5f, W.getY() + 20, 1.0f, W.getHeight() - 20); }
         }
     }
 
@@ -461,6 +469,7 @@ void WaveView::mouseMove (const juce::MouseEvent& e)
     if (! W.contains (e.position)) return;
     if (ed.barsMode) { setMouseCursor (juce::MouseCursor::IBeamCursor); hint = "SELECT BARS: arrastra para elegir los compases."; return; }
     if (endingAt (e.position) >= 0 && ed.tool == Tool::draw) { setMouseCursor (juce::MouseCursor::PointingHandCursor); hint = "Final de frase: clic para ponerle " + ed.fxName ("fx:" + ed.currentFx) + "."; return; }
+    if (selEdgeAt (e.position.x) != 0) { setMouseCursor (juce::MouseCursor::LeftRightResizeCursor); hint = "Arrastra el borde para ajustar lo elegido."; return; }
     const int z = zoneAt (e.position);
     if (z != 0)
     {
@@ -501,6 +510,7 @@ void WaveView::mouseDown (const juce::MouseEvent& e)
         return;
     }
     if (ed.barsMode) { drag = Drag::bars; dragA = dragB = s; return; }
+    if (const int k = selEdgeAt (e.position.x)) { drag = k == 1 ? Drag::selLeft : Drag::selRight; return; }
     auto grabMove = [&] { ed.selectZone (z); drag = Drag::moveZone; dragZone = z; auto* r = tl.findRegion (z); moveOrigS = r->start; moveOrigE = r->end; dragA = s; };
     if (z != 0 && ed.tool != Tool::split)
     {
@@ -536,7 +546,9 @@ void WaveView::mouseDrag (const juce::MouseEvent& e)
         case Drag::ruler: cursor = std::max<juce::int64> (0, snap (s)); break;
         case Drag::create: dragB = snap (s); break;
         case Drag::erase: dragB = s; break;
-        case Drag::bars: dragB = s; ed.setBars (snapBar ((double) juce::jmin (dragA, dragB), -1), snapBar ((double) juce::jmax (dragA, dragB), 1)); break;
+        case Drag::bars: dragB = s; if (e.getDistanceFromDragStart() > 3) ed.setBars (snap (juce::jmin (dragA, dragB), -1), snap (juce::jmax (dragA, dragB), 1)); break;
+        case Drag::selLeft:  ed.setBars (juce::jmin (snap (s), ed.selB - ed.minSelection()), ed.selB); break;
+        case Drag::selRight: ed.setBars (ed.selA, juce::jmax (snap (s), ed.selA + ed.minSelection())); break;
         case Drag::startEdge: case Drag::endEdge: case Drag::moveZone:
         {
             auto* r = tl.findRegion (dragZone); if (r == nullptr) break;
@@ -552,7 +564,7 @@ void WaveView::mouseDrag (const juce::MouseEvent& e)
     }
 }
 
-void WaveView::mouseUp (const juce::MouseEvent&)
+void WaveView::mouseUp (const juce::MouseEvent& e)
 {
     auto& tl = proc.timeline; const double sr = juce::jmax (1.0, tl.getSampleRate()); const auto was = drag; drag = Drag::none;
     if (was == Drag::create)
@@ -564,7 +576,11 @@ void WaveView::mouseUp (const juce::MouseEvent&)
         ed.zonesChanged();
     }
     else if (was == Drag::erase) { tl.pushUndo(); tl.eraseRange (juce::jmin (dragA, dragB), juce::jmax (dragA, dragB)); ed.zonesChanged(); }
-    else if (was == Drag::bars) { ed.setBars (snapBar ((double) juce::jmin (dragA, dragB), -1), juce::jmax (snapBar ((double) juce::jmin (dragA, dragB), -1) + (juce::int64) ed.barSamples(), snapBar ((double) juce::jmax (dragA, dragB), 1))); ed.setBarsMode (false); }
+    else if (was == Drag::bars)
+    {   // un toque sin arrastrar: con rejilla elige ese paso; en FREE no hay paso que elegir y sigue esperando el arrastre
+        if (e.getDistanceFromDragStart() <= 3) { if (ed.gridIndex == 0) { ed.say ("DRAG ON THE WAVE"); return; } ed.setBars (snap (dragA, -1), snap (dragA, -1) + (juce::int64) std::llround (ed.gridSamples())); }
+        ed.setBarsMode (false);
+    }
     else if (undoPushed) ed.zonesChanged();
 }
 
@@ -645,9 +661,10 @@ void StripView::rebuild()
     }
     // compases
     const double bar = ed.barSamples(); const float px = (float) (bar / T) * W; const int ev = px > 26 ? 1 : px > 13 ? 2 : px > 6.5f ? 4 : 8;
-    for (int b = 0; (double) b * bar <= T; b += ev)
+    const double off = ed.gridOffset();
+    for (int b = 0; (double) b * bar + off <= T; b += ev)
     {
-        const float x = (float) (b * bar / T) * W; const auto c = hue.getColourAtPosition (juce::jlimit (0.0f, 1.0f, x / W)).brighter (0.5f); const bool big = b % (ev * 4) == 0;
+        const float x = (float) ((b * bar + off) / T) * W; if (x < 0) continue; const auto c = hue.getColourAtPosition (juce::jlimit (0.0f, 1.0f, x / W)).brighter (0.5f); const bool big = b % (ev * 4) == 0;
         if (big) { g.setColour (c.withAlpha (0.25f)); g.fillRect (x - 2, 0.0f, 4.0f, H + 2); }
         g.setColour (c.withAlpha (big ? 0.95f : 0.55f)); g.fillRect (x - (big ? 1.1f : 0.5f), big ? 0.0f : H * 0.16f, big ? 2.2f : 1.0f, big ? H + 1 : H * 0.84f);
     }
@@ -660,7 +677,7 @@ void StripView::rebuild()
 void StripView::tick (double t)
 {
     auto& tl = proc.timeline; const auto ver = tl.captureVersionNow(); const double T = total(), bar = ed.barSamples();
-    juce::uint32 sig = ver; for (auto& r : tl.getRegions()) sig = sig * 31 + (juce::uint32) (r.start ^ (r.end << 3)) + (r.layers.empty() ? 0u : (juce::uint32) r.layers[0].presetKey.hashCode());
+    juce::uint32 sig = ver * 31 + (juce::uint32) proc.timeline.gridOffset; for (auto& r : tl.getRegions()) sig = sig * 31 + (juce::uint32) (r.start ^ (r.end << 3)) + (r.layers.empty() ? 0u : (juce::uint32) r.layers[0].presetKey.hashCode());
     if ((sig != cacheVersion || ! juce::exactlyEqual (T, cacheTotal) || ! juce::exactlyEqual (bar, cacheBar)) && (t - cacheT > 0.25 || ! cache.isValid() || drag != Drag::none || ! tl.uiPlaying.load()))
     { cacheVersion = sig; cacheTotal = T; cacheBar = bar; cacheT = t; rebuild(); repaint(); }
     const float p = 0.85f + 0.15f * (float) std::sin (t * 2.1);
@@ -695,7 +712,7 @@ void StripView::paint (juce::Graphics& g)
         { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (r.toNearestInt());
           for (float x = xa + 3; x < xb; x += 3.1f) { const auto s0 = (juce::int64) xToS (x), s1 = (juce::int64) xToS (x + 3.1f); float pk = 0; const int e1 = (int) (s1 >> Timeline::peakShift); for (int k = (int) (s0 >> Timeline::peakShift); k <= e1; ++k) pk = juce::jmax (pk, tl.getPeak (k));
               const float hh = (yBot - yTop) * (0.25f + 0.72f * pk); g.setGradientFill (juce::ColourGradient (art::lime.withAlpha (0.10f), x, yBot - hh, art::lime.withAlpha (0.75f), x, yBot, false)); g.fillRect (x, yBot - hh, 1.3f, hh); }
-          const double bar = ed.barSamples(); g.setColour (art::lime.withAlpha (0.55f)); for (double s = std::ceil (a / bar) * bar; s < b; s += bar) if (sToX (s) > xa + 2) g.fillRect (sToX (s) - 0.6f, r.getY(), 1.2f, r.getHeight()); }
+          const double bar = ed.barSamples(); g.setColour (art::lime.withAlpha (0.55f)); const double o = ed.gridOffset(); for (double s = std::ceil ((a - o) / bar) * bar + o; s < b; s += bar) if (sToX (s) > xa + 2) g.fillRect (sToX (s) - 0.6f, r.getY(), 1.2f, r.getHeight()); }
         art::neonRect (g, r, 2.5f, juce::Colour (0xffd2ff8c), art::green, 2.8f, pulse);
         // asas
         const float my = (yTop + yBot) * 0.5f - 2;
@@ -706,7 +723,7 @@ void StripView::paint (juce::Graphics& g)
             g.setGradientFill (juce::ColourGradient (juce::Colour (0xfff2ffd8), hx, my - 10, juce::Colour (0xffc4ff80), hx, my + 12, false)); g.fillPath (t);
         }
         // pastilla con los compases
-        const auto txt = ed.barsText (a, b); g.setFont (lab (19.5f, true, 0.06f));
+        const auto txt = drag == Drag::left || drag == Drag::right || drag == Drag::move || wave.draggingSelection() ? ed.exactText (a, b) : ed.barsText (a, b); g.setFont (lab (19.5f, true, 0.06f));
         const float tw = juce::jmax (150.0f, (float) juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), txt) + 36);
         auto pr = juce::Rectangle<float> (juce::jlimit (6.0f, (float) getWidth() - tw - 6, (xa + xb) * 0.5f - tw * 0.5f), 4, tw, 31);
         g.setColour (juce::Colour (0xf0050805)); g.fillRoundedRectangle (pr, 13); art::neonRect (g, pr, 13, art::lime, art::green, 1.5f, 0.45f);
@@ -732,15 +749,15 @@ void StripView::mouseDown (const juce::MouseEvent& e)
 }
 void StripView::mouseDrag (const juce::MouseEvent& e)
 {
-    const double s = xToS (e.position.x), bar = ed.barSamples(); auto& tl = proc.timeline;
+    const double s = xToS (e.position.x); auto& tl = proc.timeline;
     if (drag == Drag::pan) { const double sp = wave.v1 - wave.v0; wave.v0 = juce::jlimit (0.0, juce::jmax (0.0, total() - sp), s - sp * 0.5); wave.v1 = wave.v0 + sp; wave.userZoomed = true; return; }
-    if (drag == Drag::create) { if (e.getDistanceFromDragStart() > 3) ed.setBars (wave.snapBar (juce::jmin (s, dragS), -1), wave.snapBar (juce::jmax (s, dragS), 1)); return; }
+    if (drag == Drag::create) { if (e.getDistanceFromDragStart() > 3) ed.setBars (wave.snap ((juce::int64) juce::jmin (s, dragS), -1), wave.snap ((juce::int64) juce::jmax (s, dragS), 1)); return; }
     if (drag == Drag::none || e.getDistanceFromDragStart() < 2) return;
     juce::int64 a = (juce::int64) origA, b = (juce::int64) origB;
     if (ed.hasBars())
     {
-        if (drag == Drag::left) a = juce::jmin (wave.snapBar (s, 0), b - (juce::int64) bar); else if (drag == Drag::right) b = juce::jmax (wave.snapBar (s, 0), a + (juce::int64) bar);
-        else { const auto len = b - a; a = wave.snapBar (origA + s - dragS, 0); b = a + len; }
+        if (drag == Drag::left) a = juce::jmin (wave.snap ((juce::int64) s), b - ed.minSelection()); else if (drag == Drag::right) b = juce::jmax (wave.snap ((juce::int64) s), a + ed.minSelection());
+        else { const auto len = b - a; a = wave.snap ((juce::int64) (origA + s - dragS)); b = a + len; }
         ed.setBars (std::max<juce::int64> (0, a), b);
     }
     else if (auto* r = tl.findRegion (ed.selected))
@@ -757,7 +774,10 @@ void StripView::mouseUp (const juce::MouseEvent& e)
 {
     const auto was = drag; drag = Drag::none;
     if (was == Drag::create && e.getDistanceFromDragStart() <= 3 && e.getNumberOfClicks() < 2)
-        ed.setBars (wave.snapBar (dragS, -1), wave.snapBar (dragS, -1) + (juce::int64) ed.barSamples());              // un toque = ese compas
+    {   // un toque: con rejilla elige ese paso; en FREE pone ahi el cursor de PLAY
+        const auto at = wave.snap ((juce::int64) dragS, -1);
+        if (ed.gridIndex > 0) ed.setBars (at, at + (juce::int64) std::llround (ed.gridSamples())); else { wave.cursor = at; ed.clearBars(); wave.repaint(); }
+    }
     if (undoPushed) ed.zonesChanged();
     if (was != Drag::none && was != Drag::pan) { ed.setBarsMode (false); double a, b; if (box (a, b) && (b - a) < total() * 0.5 && e.getNumberOfClicks() < 2) wave.focusOn (a, b); }
     repaint();

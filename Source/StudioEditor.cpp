@@ -34,7 +34,8 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
         content.addAndMakeVisible (edges[i]);
     }
     content.addAndMakeVisible (wave);
-    content.addAndMakeVisible (strip);
+    content.addAndMakeVisible (strip); content.addAndMakeVisible (gridSwitch);
+    gridSwitch.setTooltip ("FREE: eliges y mueves en cualquier punto. Con rejilla, todo cae en la division elegida, al tempo de FL. Tecla G: cambia entre las dos. Alt al arrastrar: suelta la rejilla.");
 
     lamps = { &status, &libraryB, &gearB, &selectB, &applyB, &starB, &undoL, &redoL, &playL, &zoomInL, &zoomOutL };
     for (auto* l : lamps) { l->setMouseCursor (juce::MouseCursor::PointingHandCursor); content.addAndMakeVisible (l); }
@@ -112,7 +113,7 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
     prep (redoB, {}, "redo", "Rehacer (Ctrl+Shift+Z)"); redoB.onClick = [this] { redoL.onClick(); };
     prep (clear, {}, "clear", "Quita todas las zonas (se puede deshacer)");
     clear.onClick = [this] { if (proc.timeline.getRegions().empty()) return; proc.timeline.pushUndo(); proc.timeline.clearRegions(); selectZone (0); zonesChanged(); };
-    prep (grid, {}, {}, "Iman de la cuadricula para dibujar en tiempo"); grid.onClick = [this] { gridIndex = (gridIndex + 1) % 5; };
+    prep (grid, {}, {}, "Iman de la cuadricula para dibujar en tiempo"); grid.onClick = [this] { gridSwitch.showMenu(); };
     prep (play, {}, "play"); play.onClick = [this] { togglePlay(); };
     prep (loop, "toggle", "loop", "REPETIR: PLAY repite los compases o la zona elegida"); loop.setClickingTogglesState (true);
     prep (zoomOut, {}, "minus", "Alejar"); zoomOut.onClick = [this] { wave.zoomStep (-1); };
@@ -208,7 +209,16 @@ juce::String Editor::fxName (const juce::String& key) const
 }
 juce::String Editor::barsText (double a, double b) const
 {
-    const double bar = barSamples(); const int f = (int) std::floor (a / bar + 0.02) + 1, l = juce::jmax (f, (int) std::ceil (b / bar - 0.02));
+    const double bar = barSamples(), beat = beatSamples(), o = gridOffset(), tol = 0.002 * juce::jmax (1.0, proc.timeline.getSampleRate());
+    a -= o; b -= o;
+    auto onLine = [&] (double s) { return std::abs (s - std::round (s / bar) * bar) <= tol; };
+    const int f = (int) std::floor ((a + tol) / bar) + 1, l = juce::jmax (f, (int) std::ceil ((b - tol) / bar));
+    if (! onLine (a) || ! onLine (b))
+    {   // empieza o termina a mitad de compas: se dice el tiempo (compas.tiempo) y cuanto dura
+        auto at = [&] (double s) { const double in = s - std::floor (s / bar) * bar; return juce::String ((int) std::floor (s / bar) + 1) + "." + juce::String ((int) std::floor (in / beat) + 1); };
+        const auto p = at (a + tol), q = at (juce::jmax (a + tol, b - tol));
+        return (p == q ? "BAR " + p : "BARS " + p + " - " + q) + "  \xc2\xb7  " + juce::String ((b - a) / juce::jmax (1.0, proc.timeline.getSampleRate()), 2) + " s";
+    }
     return f == l ? "BAR " + juce::String (f) : "BARS " + juce::String (f) + " - " + juce::String (l);
 }
 
@@ -216,6 +226,63 @@ void Editor::setBars (juce::int64 a, juce::int64 b)
 {
     if (selected != 0) { selected = 0; proc.timeline.selectedId = 0; loadPanel(); }
     selA = std::max<juce::int64> (0, a); selB = std::max (selA, b); strip.repaint();
+}
+double Editor::gridOffset() const { return (double) proc.timeline.gridOffset; }
+double Editor::gridSamples() const
+{   // 1/1 = un compas entero; las demas son figuras (1/4 = negra), siempre con el tempo de FL
+    if (gridIndex <= 0) return 0.0;
+    return gridIndex == 1 ? barSamples() : 4.0 * beatSamples() * juce::jmax (1, proc.sigDen.load()) / 4.0 / (double) (1 << (gridIndex - 1));
+}
+void Editor::setGrid (int i)
+{
+    gridIndex = juce::jlimit (0, 7, i); if (gridIndex > 0) lastGrid = gridIndex;
+    say (gridIndex == 0 ? juce::String ("FREE GRID") : "SNAP " + juce::String (gridName (gridIndex)));
+    gridSwitch.repaint(); wave.repaint(); console.repaint();
+}
+juce::String Editor::exactText (double a, double b) const
+{
+    const double sr = juce::jmax (1.0, proc.timeline.getSampleRate());
+    auto t = [sr] (double s) { const auto ms = (juce::int64) std::llround (s / sr * 1000.0); return juce::String (ms / 60000) + ":" + juce::String (ms / 1000 % 60).paddedLeft ('0', 2) + "." + juce::String (ms % 1000).paddedLeft ('0', 3); };
+    return t (a) + " - " + t (b);
+}
+juce::Range<juce::int64> Editor::dragForTests (bool onWave, double from, double to)
+{
+    juce::Component& c = onWave ? (juce::Component&) wave : strip;
+    auto toX = [&] (double s) { return onWave ? wave.sToX (s) : strip.sToX (s); };
+    const juce::Point<float> a (toX (from), onWave ? 100.0f : 70.0f), b (toX (to), a.y); const auto now = juce::Time::getCurrentTime();
+    auto ev = [&] (juce::Point<float> p) { return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p, juce::ModifierKeys::leftButtonModifier, 1.0f, 0, 0, 0, 0, &c, &c, now, a, now, 1, std::abs (to - from) > 0); };
+    const auto at = [&] (juce::Point<float> p) { return (juce::int64) (onWave ? wave.xToS (p.x) : strip.xToS (p.x)); };
+    const juce::Range<juce::int64> r (at (a), at (b));       // antes de soltar: al soltar la franja acerca la onda
+    c.mouseDown (ev (a)); c.mouseDrag (ev (a + (b - a) * 0.5f)); c.mouseDrag (ev (b)); c.mouseUp (ev (b));
+    return r;
+}
+void Editor::GridSwitch::paint (juce::Graphics& g)
+{
+    auto r = getLocalBounds().toFloat().reduced (3); const bool on = ed.gridIndex > 0;
+    auto left = r.withWidth (r.getWidth() * 0.44f), right = r.withTrimmedLeft (r.getWidth() * 0.44f);
+    g.setColour (juce::Colour (0xff07060c)); g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
+    g.setColour (art::violet.withAlpha (0.45f)); g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.0f);
+    const auto lit = (on ? right : left).reduced (1.5f); const auto col = on ? art::cyan : art::lime;
+    g.setColour (col.withAlpha (0.16f)); g.fillRoundedRectangle (lit, lit.getHeight() * 0.5f); art::neonRect (g, lit, lit.getHeight() * 0.5f, col, col, 1.2f, 0.45f);
+    g.setFont (lab (14.5f, true, 0.05f));
+    g.setColour (on ? art::dim : art::lime); g.drawText ("FREE", left, juce::Justification::centred);
+    g.setColour (on ? art::cyan.brighter (0.4f) : art::dim); g.drawText (gridName (ed.lastGrid), right.withTrimmedRight (14), juce::Justification::centred);
+    juce::Path v; const float x = right.getRight() - 17, y = right.getCentreY(); v.startNewSubPath (x - 4, y - 2); v.lineTo (x, y + 2); v.lineTo (x + 4, y - 2); g.strokePath (v, juce::PathStrokeType (1.5f));
+}
+void Editor::GridSwitch::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu()) { showMenu(); return; }
+    if (e.position.x < (float) getWidth() * 0.44f) ed.setGrid (0);
+    else if (ed.gridIndex == 0 && e.position.x < (float) getWidth() - 28) ed.setGrid (ed.lastGrid);
+    else showMenu();
+}
+void Editor::GridSwitch::showMenu()
+{
+    juce::PopupMenu m; m.setLookAndFeel (&getLookAndFeel());
+    m.addItem (1, "FREE: sin iman", true, ed.gridIndex == 0); m.addSeparator();
+    static const char* what[] = { "", "compas", "medio compas", "negras", "corcheas", "semicorcheas", "fusas", "semifusas" };
+    for (int i = 1; i <= 7; ++i) m.addItem (i + 1, juce::String (gridName (i)) + "  " + what[i], true, ed.gridIndex == i);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [safe = juce::Component::SafePointer<GridSwitch> (this)] (int r) { if (safe != nullptr && r > 0) safe->ed.setGrid (r - 1); });
 }
 void Editor::clearBars() { selA = selB = 0; strip.repaint(); }
 void Editor::setBarsMode (bool on) { barsMode = on; selectB.lit = on; if (on) say ("DRAG ON THE WAVE"); }
@@ -523,6 +590,7 @@ bool Editor::keyPressed (const juce::KeyPress& k)
     if (k.getModifiers().isCommandDown()) return false;
     if (ch == '+' || ch == '=') { wave.zoomStep (1); return true; }
     if (ch == '-') { wave.zoomStep (-1); return true; }
+    if (ch == 'g' || ch == 'G') { setGrid (gridIndex == 0 ? lastGrid : 0); return true; }
     if (const int i = juce::String ("bech").indexOfChar (ch); i >= 0 && ch != 0) { setTool ((Tool) i); say (juce::StringArray { "PENCIL", "ERASER", "SCISSORS", "HAND" }[i]); return true; }
     return false;
 }
@@ -575,7 +643,7 @@ void Editor::updateStatus()
     if (console.isVisible())
     {
         play.getProperties().set ("icon", aud ? "stop" : "play"); if (const juce::String t = aud ? "STOP" : "PLAY"; play.getButtonText() != t) play.setButtonText (t);
-        static const char* gn[] = { "LIBRE", "1/16", "1/8", "1/4", "COMPAS" }; grid.setButtonText (juce::String ("GRID ") + gn[gridIndex]); presetName.setButtonText (fxName (libraryKey));
+        grid.setButtonText (juce::String ("GRID ") + gridName (gridIndex)); presetName.setButtonText (fxName (libraryKey));
         undoB.setEnabled (tl.canUndo()); redoB.setEnabled (tl.canRedo());
     }
     undoL.setEnabled (tl.canUndo()); redoL.setEnabled (tl.canRedo());
@@ -655,7 +723,7 @@ void Editor::resized()
     const float s = (float) getWidth() / (float) baseW;
     content.setBounds (0, 0, baseW, baseH); content.setTransform (juce::AffineTransform::scale (s)); intro.setBounds (getLocalBounds());
     edges[0].setBounds (art::lampArea (art::Lamp::edgeGreen).toNearestInt()); edges[1].setBounds (art::lampArea (art::Lamp::edgePink).toNearestInt());
-    wave.setBounds (112, 108, 1264, 206); strip.setBounds (108, 282, 1268, 98);
+    wave.setBounds (112, 108, 1264, 206); strip.setBounds (108, 282, 1268, 98); gridSwitch.setBounds (800, 62, 138, 35);
     status.setBounds (615, 60, 300, 40);
     libraryB.setBounds (art::lampArea (art::Lamp::bars).toNearestInt()); gearB.setBounds (art::lampArea (art::Lamp::gear).toNearestInt());
     selectB.setBounds (art::lampArea (art::Lamp::select).toNearestInt()); applyB.setBounds (art::lampArea (art::Lamp::apply).toNearestInt()); starB.setBounds (art::lampArea (art::Lamp::star).toNearestInt());

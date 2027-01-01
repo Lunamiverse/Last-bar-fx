@@ -74,8 +74,9 @@ namespace insane
         juce::Rectangle<float> waveArea() const { return getLocalBounds().toFloat().reduced (14.0f, 0).withTrimmedTop (8.0f).withTrimmedBottom (6.0f); }
         double xToS (float x) const;
         float sToX (double s) const;
-        juce::int64 snap (juce::int64 s) const;
-        juce::int64 snapBar (double s, int dir) const;      // -1 inicio del compas, +1 final
+        juce::int64 snap (juce::int64 s, int dir = 0) const;     // LIBRE: no toca nada. Con rejilla: 0 la linea mas cercana, -1 la de antes, +1 la de despues
+        bool draggingSelection() const { return drag == Drag::bars || drag == Drag::selLeft || drag == Drag::selRight; }
+        int selEdgeAt (float x) const;                      // 1 / 2 = borde izquierdo / derecho de lo elegido
         void showAll();
         bool userZoomed = false;
         juce::int64 cursor = 0;                 // donde empieza PLAY (clic en la regla)
@@ -99,7 +100,7 @@ namespace insane
         float displayGain = 1.0f, brLo = 0, brHi = 1, level = 0, prevLevel = 0, flash = 0;
         juce::uint32 gainVersion = 0xffffffffu, colsVersion = 0xffffffffu;
         double colsV0 = -1, colsV1 = -1, lastT = 0;
-        enum class Drag { none, create, bars, erase, moveZone, startEdge, endEdge, ruler } drag = Drag::none;
+        enum class Drag { none, create, bars, erase, moveZone, startEdge, endEdge, ruler, selLeft, selRight } drag = Drag::none;
         juce::int64 dragA = 0, dragB = 0, moveOrigS = 0, moveOrigE = 0;
         int dragZone = 0;
         bool undoPushed = false;
@@ -122,6 +123,7 @@ namespace insane
         void tick (double t);
         double total() const;
     private:
+        friend class Editor;
         static constexpr float x0 = 34.0f, x1 = 1242.0f, yTop = 44.0f, yBot = 87.0f;    // relativas al componente
         float sToX (double s) const { return x0 + (float) (s / total()) * (x1 - x0); }
         double xToS (float x) const { return juce::jlimit (0.0, total(), (double) (x - x0) / (x1 - x0) * total()); }
@@ -268,7 +270,14 @@ namespace insane
         bool hasBars() const { return selB > selA; }
         void setBars (juce::int64 a, juce::int64 b);
         void clearBars();
-        int gridIndex = 2;                                // 0 libre, 1 1/16, 2 1/8, 3 1/4, 4 compas
+        // Rejilla: siempre arranca LIBRE (no se guarda con el proyecto). 0 libre, 1 = 1/1 (compas) ... 7 = 1/64
+        int gridIndex = 0, lastGrid = 3;
+        static const char* gridName (int i) { static const char* n[] = { "FREE", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64" }; return n[juce::jlimit (0, 7, i)]; }
+        void setGrid (int index);
+        juce::int64 minSelection() const { return (juce::int64) (gridIndex > 0 ? gridSamples() : 0.01 * juce::jmax (1.0, proc.timeline.getSampleRate())); }
+        double gridSamples() const;                       // lo que mide un paso de la rejilla (0 = libre)
+        double gridOffset() const;                        // donde cae el compas 1
+        juce::String exactText (double a, double b) const;
         double barSamples() const;
         double beatSamples() const;
         juce::String barsText (double a, double b) const;
@@ -300,6 +309,7 @@ namespace insane
         double viewSpanForTests() const { return wave.v1 - wave.v0; }
         double viewStartForTests() const { return wave.v0; }
         void wheelForTests (float dx, float dy);
+        juce::Range<juce::int64> dragForTests (bool onWave, double from, double to);      // arrastre de raton de verdad; devuelve donde cayo el raton
         void zoomStepForTests (int d) { wave.zoomStep (d); }
         void showAllForTests() { wave.showAll(); }
         void skipIntroForTests() { intro.skip(); intro.setVisible (false); }
@@ -352,6 +362,14 @@ namespace insane
         float edgeAlpha[2] { -1, -1 };
         WaveView wave;
         StripView strip;
+        struct GridSwitch : public juce::Component, public juce::SettableTooltipClient      // FREE | 1/4
+        {
+            explicit GridSwitch (Editor& e) : ed (e) { setMouseCursor (juce::MouseCursor::PointingHandCursor); setTitle ("GRID"); }
+            void paint (juce::Graphics&) override;
+            void mouseDown (const juce::MouseEvent&) override;
+            void showMenu();
+            Editor& ed;
+        } gridSwitch { *this };
         LampButton status { LampButton::Kind::status }, libraryB { LampButton::Kind::bars }, gearB { LampButton::Kind::gear }, selectB { LampButton::Kind::select },
                    applyB { LampButton::Kind::apply }, starB { LampButton::Kind::star }, undoL { LampButton::Kind::undo }, redoL { LampButton::Kind::redo },
                    playL { LampButton::Kind::play }, zoomInL { LampButton::Kind::zoomIn }, zoomOutL { LampButton::Kind::zoomOut };

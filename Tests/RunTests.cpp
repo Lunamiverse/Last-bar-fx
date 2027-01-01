@@ -253,6 +253,7 @@ FxLayer card (const char* id, float a, float mix) { FxLayer l; l.presetKey = juc
 } // namespace
 
 #include "EngineTests.h"
+#include "GridTests.h"
 
 int main (int argc, char** argv)
 {
@@ -321,6 +322,8 @@ int main (int argc, char** argv)
         if (mode == "consola") { le->setFxForTests ("stutter"); le->openConsoleForTests (true); }
         if (mode == "biblioteca") { le->openLibraryForTests (true); le->getLibraryForTests().open ("f:Dark Trap Vibes"); }
         if (mode.startsWith ("zoom")) { le->selectZone (0); for (int k = 0; k < mode.substring (4).getIntValue(); ++k) le->zoomStepForTests (1); }
+        if (mode == "grid") { p.timeline.clearRegions(); le->selectZone (0); le->setGrid (4); const auto b = le->barSamples(); le->setBars ((juce::int64) (b * 9.375), (juce::int64) (b * 11.5)); for (int k = 0; k < 3; ++k) le->zoomStepForTests (1); }
+        if (mode == "rejilla") { std::cout << gridtests::run (p, *le, [] (const juce::String& s) { std::cout << s << "\n"; }) << " fallos\n"; return 0; }
         const float scale = argc >= 7 ? juce::String (argv[6]).getFloatValue() : 1.0f;
         for (int k = 0; k < 12; ++k) le->tickForTests();
         auto img = le->createComponentSnapshot (le->getLocalBounds(), true, scale);
@@ -816,6 +819,7 @@ int main (int argc, char** argv)
             std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
             auto* le = dynamic_cast<insane::Editor*> (ed.get());
             le->skipIntroForTests();
+            check (gridtests::run (p, *le, line) == 0, "rejilla libre y con iman");
             le->selectZone (zB);
             for (auto* fxId : { "throw", "reverse", "stutter", "preset", "phone", "delay", "reverb", "tape" })
             {
