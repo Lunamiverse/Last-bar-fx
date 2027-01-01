@@ -12,7 +12,7 @@
 class HeatWave
 {
 public:
-    struct Column { float h = 0, bright = 0.3f; };          // h: 0..1 de media pantalla
+    struct Column { float h = 0, bright = 0.3f, sharp = 0; };          // h: 0..1 de media pantalla; sharp: 1 = sin fundir (donde actua un efecto se ve cada golpe)
 
     void setSize (int w, int h);
     int width() const { return W; }

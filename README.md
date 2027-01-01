@@ -15,6 +15,14 @@ Formatos: **VST3** (Mac y Windows) y **AU** (Mac). Sin inteligencia artificial, 
 
 Botón redondo = PLAY / STOP. Ranuras de la izquierda = zoom (también dos dedos arriba o abajo). Puntos del centro = deshacer y rehacer. Barras = **LIBRARY**. Engranaje = consola con todos los ajustes, BPM, modo en vivo, tamaño de la ventana. Clic derecho en una casilla = sus ajustes completos.
 
+**Rejilla**: abre siempre en **FREE**, sin imán: los bordes quedan justo donde los sueltas. El control de al lado activa 1/1, 1/2, 1/4, 1/8, 1/16, 1/32 o 1/64 al tempo del proyecto. Tecla **G** = cambiar entre las dos; **Alt** al arrastrar = soltar el imán un momento.
+
+**VOICE DNA**: el plugin no puede saber qué voz está oyendo, así que se lo dices tú con el botón **VOICE**: LEAD, DOUBLES, HARMONIES o ADLIBS, para toda la pista o solo para los compases elegidos. Sin marcar, la onda usa todos los colores.
+
+**Onda**: dibuja el sonido ya con los efectos puestos, así que se ven los ecos, las colas y los cortes reales.
+
+**Cadenas**: en la LIBRARY, **SAVE CHAIN** guarda los efectos de la zona elegida con su orden, perillas, curvas y ajuste de tempo.
+
 ## Efectos
 
 | | |
@@ -32,9 +40,9 @@ Botón redondo = PLAY / STOP. Ranuras de la izquierda = zoom (también dos dedos
 | **REVERB** | de cuarto a catedral |
 | **REV REVERB** | la cola al revés crece después de la zona y se corta en tiempo |
 | **CHORUS**, **PITCH** (con formante), **HARMONY** | |
-| **PRESET** | cualquiera de los 139 presets de la librería (Genre DNA) como zona |
+| **PRESET** | cualquiera de los 143 presets de la librería (Genre DNA) como zona |
 
-Cada zona se prepara de antemano a partir de la voz capturada (en segundo plano, nunca en el hilo de audio) y se suma en su posición exacta. Latencia **0**. El modo anterior (detección automática en vivo con los 139 presets, A/B, Smart Mix…) sigue en el menú: *Modo en vivo*.
+Cada zona se prepara de antemano a partir de la voz capturada (en segundo plano, nunca en el hilo de audio) y se suma en su posición exacta. Latencia **0**. El modo anterior (detección automática en vivo con los 143 presets, A/B, Smart Mix…) sigue en el menú: *Modo en vivo*.
 
 ![Librería](docs/02-libreria.png)
 

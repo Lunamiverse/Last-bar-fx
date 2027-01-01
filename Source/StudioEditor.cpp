@@ -34,7 +34,8 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
         content.addAndMakeVisible (edges[i]);
     }
     content.addAndMakeVisible (wave);
-    content.addAndMakeVisible (strip); content.addAndMakeVisible (gridSwitch);
+    content.addAndMakeVisible (strip); content.addAndMakeVisible (gridSwitch); content.addAndMakeVisible (voiceChip);
+    voiceChip.setTooltip ("VOICE DNA: di que voz es esta (Lead, Doubles, Harmonies, Adlibs) y la onda toma su color. Con compases elegidos, marca solo esos.");
     gridSwitch.setTooltip ("FREE: eliges y mueves en cualquier punto. Con rejilla, todo cae en la division elegida, al tempo de FL. Tecla G: cambia entre las dos. Alt al arrastrar: suelta la rejilla.");
 
     lamps = { &status, &libraryB, &gearB, &selectB, &applyB, &starB, &undoL, &redoL, &playL, &zoomInL, &zoomOutL };
@@ -150,7 +151,12 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
 
     //==== biblioteca ====
     content.addChildComponent (library);
-    library.onLoad = [this] (const juce::String& k) { choosePreset (k); say ("PRESET LOADED"); };
+    library.onLoad = [this] (const juce::String& k) { if (ChainPresets::isKey (k)) loadChain (k); else { choosePreset (k); say ("PRESET LOADED"); } };
+    library.onSaveChain = [this] (const juce::String& n, const juce::String& g, const juce::String& d)
+    {
+        if (proc.timeline.findRegion (selected) == nullptr) { say ("PICK A ZONE FIRST"); return juce::String(); }
+        const auto k = proc.chains.save (proc.chainFromZone (selected, n, g, d), false); say (k.isEmpty() ? "COULD NOT SAVE" : "CHAIN SAVED"); return k;
+    };
     library.onClose = [this] { setLibrary (false); };
 
     // modo en vivo (la pantalla de deteccion automatica, completa)
@@ -228,6 +234,37 @@ void Editor::setBars (juce::int64 a, juce::int64 b)
 {
     if (selected != 0) { selected = 0; proc.timeline.selectedId = 0; loadPanel(); }
     selA = std::max<juce::int64> (0, a); selB = std::max (selA, b); strip.repaint();
+}
+const char* Editor::voiceName (int k) { static const char* n[] = { "VOICE", "LEAD", "DOUBLES", "HARMONIES", "ADLIBS" }; return n[juce::jlimit (0, 4, k)]; }
+juce::Colour Editor::voiceColour (int k)
+{
+    switch (k) { case 1: return juce::Colour (0xffff4f86); case 2: return juce::Colour (0xff25c8ff); case 3: return juce::Colour (0xff9b6bff); case 4: return juce::Colour (0xffb4ff2e); default: return art::dim; }
+}
+int Editor::shownVoice() const
+{
+    const double sr = juce::jmax (1.0, proc.timeline.getSampleRate());
+    return (int) (hasBars() ? proc.voiceAt ((double) (selA + selB) * 0.5 / sr) : proc.trackVoice);
+}
+void Editor::setVoice (int k)
+{
+    const double sr = juce::jmax (1.0, proc.timeline.getSampleRate()); const auto kind = (LastBarFXProcessor::Voice) juce::jlimit (0, 4, k);
+    if (hasBars()) proc.tagVoice ((double) selA / sr, (double) selB / sr, kind); else proc.tagVoice (0, 0, kind);
+    say (k == 0 ? juce::String ("VOICE COLOR OFF") : juce::String (voiceName (k))); voiceChip.repaint(); wave.repaint();
+}
+void Editor::VoiceChip::paint (juce::Graphics& g)
+{
+    const int k = ed.shownVoice(); const auto col = voiceColour (k); auto r = getLocalBounds().toFloat().reduced (3);
+    g.setColour (juce::Colour (0xff07060c)); g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
+    if (k > 0) art::neonRect (g, r, r.getHeight() * 0.5f, col.brighter (0.2f), col, 1.2f, 0.45f); else { g.setColour (art::violet.withAlpha (0.45f)); g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.0f); }
+    g.setColour (k > 0 ? col.brighter (0.35f) : art::dim); g.setFont (lab (14.0f, true, 0.04f)); g.drawFittedText (voiceName (k), r.reduced (7, 0).toNearestInt(), juce::Justification::centred, 1, 0.8f);
+}
+void Editor::VoiceChip::mouseDown (const juce::MouseEvent&)
+{
+    juce::PopupMenu m; m.setLookAndFeel (&getLookAndFeel()); const int k = ed.shownVoice();
+    m.addSectionHeader (ed.hasBars() ? "VOZ DE LO ELEGIDO" : "VOZ DE TODA LA PISTA");
+    for (int i = 1; i <= 4; ++i) m.addColouredItem (i + 1, voiceName (i), voiceColour (i), true, k == i);
+    m.addSeparator(); m.addItem (1, "Sin marcar: onda de colores", true, k == 0);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [safe = juce::Component::SafePointer<VoiceChip> (this)] (int r) { if (safe != nullptr && r > 0) safe->ed.setVoice (r - 1); });
 }
 double Editor::gridOffset() const { return (double) proc.timeline.gridOffset; }
 double Editor::gridSamples() const
@@ -373,6 +410,7 @@ void Editor::loadPanel()
     const bool st = ! isPreset && c->usesSteps; const int mask = (int) get ("steps", 255);
     for (int i = 0; i < 8; ++i) { auto& b = steps[(size_t) i]; b.setVisible (st); b.getProperties().set ("colour", (juce::int64) col.getARGB()); b.setToggleState ((mask >> i) & 1, juce::dontSendNotification); b.repaint(); }
     allSteps.setVisible (st); allSteps.getProperties().set ("colour", (juce::int64) col.getARGB()); allSteps.setToggleState (mask == 255, juce::dontSendNotification);
+    library.canSave = proc.timeline.findRegion (selected) != nullptr;
     library.loadedKey = isPreset ? libraryKey : juce::String(); library.tileFx = currentFx; library.tileName = isPreset ? "PRESET" : juce::String (c->name); library.repaint();
     console.repaint();
 }
@@ -423,6 +461,20 @@ void Editor::choosePreset (const juce::String& key)
     libraryKey = key; proc.timeline.libraryKey = key; proc.presets.addRecent (key);
     if (auto* r = proc.timeline.findRegion (target)) { proc.timeline.pushUndo(); auto l = r->layers; l[(size_t) juce::jmax (0, hostLayer())] = defaults ("preset"); proc.timeline.setLayers (target, l); }
     selectFx ("preset"); refreshFavStar();
+}
+// Una cadena va a la zona elegida; con compases elegidos, crea ahi la zona
+void Editor::loadChain (const juce::String& key)
+{
+    auto& tl = proc.timeline; auto* c = proc.chains.find (key); if (c == nullptr || c->layers.empty()) return;
+    if (tl.findRegion (selected) != nullptr) { proc.loadChain (key, selected); selectZone (selected); }
+    else if (hasBars())
+    {
+        if (! tl.hasAudio (selA, selB)) { say ("NO VOICE THERE YET"); return; }
+        tl.pushUndo(); const int id = tl.addRegion (selA, selB, c->layers[0]); tl.setLayers (id, c->layers); selectZone (id); setBarsMode (false);
+        if (std::abs (c->tempoMult - proc.tempoMult.load()) > 0.01) { proc.tempoMult.store (c->tempoMult); if (proc.onTempo) proc.onTempo(); }
+    }
+    else { say ("SELECT BARS FIRST"); return; }
+    proc.presets.addRecent (key); zonesChanged(); library.loadedKey = key; say ("CHAIN LOADED");
 }
 void Editor::refreshFavStar() { const bool on = proc.presets.isFavourite (libraryKey); presetFav.getProperties().set ("icon", on ? "starOn" : "star"); presetFav.setToggleState (on, juce::dontSendNotification); presetFav.repaint(); }
 
@@ -726,7 +778,7 @@ void Editor::resized()
     const float s = (float) getWidth() / (float) baseW;
     content.setBounds (0, 0, baseW, baseH); content.setTransform (juce::AffineTransform::scale (s)); intro.setBounds (getLocalBounds());
     edges[0].setBounds (art::lampArea (art::Lamp::edgeGreen).toNearestInt()); edges[1].setBounds (art::lampArea (art::Lamp::edgePink).toNearestInt());
-    wave.setBounds (112, 108, 1264, 206); strip.setBounds (108, 282, 1268, 98); gridSwitch.setBounds (800, 62, 138, 35);
+    wave.setBounds (112, 108, 1264, 206); strip.setBounds (108, 282, 1268, 98); gridSwitch.setBounds (800, 62, 138, 35); voiceChip.setBounds (1232, 42, 92, 32);
     status.setBounds (615, 60, 300, 40);
     libraryB.setBounds (art::lampArea (art::Lamp::bars).toNearestInt()); gearB.setBounds (art::lampArea (art::Lamp::gear).toNearestInt());
     selectB.setBounds (art::lampArea (art::Lamp::select).toNearestInt()); applyB.setBounds (art::lampArea (art::Lamp::apply).toNearestInt()); starB.setBounds (art::lampArea (art::Lamp::star).toNearestInt());

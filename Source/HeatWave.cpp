@@ -139,6 +139,11 @@ const juce::Image& HeatWave::render (double t, float dt, float head, float live,
             const float fx = (float) x;
             h *= 1.0f + 0.035f * std::sin (fx * 0.055f - tt * 1.7f) + 0.02f * std::sin (fx * 0.13f + tt * 2.3f);
             if (head >= 0) { const float d = (fx - head) / 16.0f; h *= 1.0f + (0.18f * live + 0.20f * flash) * std::exp (-d * d); }
+            if (const auto& cx = cols[(size_t) x]; cx.sharp > 0)
+            {   // el detalle real del efecto: ecos, cortes y latidos
+                const float l = x > 0 ? cols[(size_t) x - 1].h : cx.h, r = x + 1 < W ? cols[(size_t) x + 1].h : cx.h;
+                h += ((cx.h * 2.0f + l + r) * 0.25f - h) * cx.sharp;
+            }
             hs[(size_t) x] = juce::jmin (0.985f, h);
             br[(size_t) x] += (b / juce::jmax (1.0e-4f, wb) - br[(size_t) x]) * 0.5f;
         }

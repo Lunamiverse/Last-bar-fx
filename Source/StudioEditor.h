@@ -95,6 +95,10 @@ namespace insane
         HeatWave heat;
         VoiceMap map;
         juce::Image heatImage;
+        std::vector<float> mix; juce::AudioBuffer<float> closeUp; juce::int64 closeFrom = 0; juce::uint32 mixVer = 0, dnaVer = 0;      // lo que suena con los efectos puestos
+        float heardSample (juce::int64) const;
+        void styleColumns (double spp);
+        void paintFragments (juce::Graphics&);
         double v0 = 0, v1 = 0, a0 = 0, a1 = 0, anim = 1;    // vista y destino de la transicion
         double f0 = 0, f1 = 0;
         bool hasView = false;
@@ -266,6 +270,9 @@ namespace insane
         // Rejilla: siempre arranca LIBRE (no se guarda con el proyecto). 0 libre, 1 = 1/1 (compas) ... 7 = 1/64
         int gridIndex = 0, lastGrid = 3;
         static const char* gridName (int i) { static const char* n[] = { "FREE", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64" }; return n[juce::jlimit (0, 7, i)]; }
+        void setVoice (int kind);                         // a lo elegido; sin nada elegido, a toda la pista
+        int shownVoice() const;
+        static juce::Colour voiceColour (int kind); static const char* voiceName (int kind);
         void setGrid (int index);
         juce::int64 minSelection() const { return (juce::int64) (gridIndex > 0 ? gridSamples() : 0.01 * juce::jmax (1.0, proc.timeline.getSampleRate())); }
         double gridSamples() const;                       // lo que mide un paso de la rejilla (0 = libre)
@@ -303,6 +310,7 @@ namespace insane
         void wheelForTests (float dx, float dy);
         juce::Range<juce::int64> dragForTests (bool onWave, double from, double to);      // arrastre de raton de verdad; devuelve donde cayo el raton
         void zoomStepForTests (int d) { wave.zoomStep (d); }
+        void clearBarsForTests() { clearBars(); }
         void showAllForTests() { wave.showAll(); }
         void skipIntroForTests() { intro.skip(); intro.setVisible (false); }
         void showIntroAtForTests (double t) { intro.setTimeForTests (t); }
@@ -339,6 +347,7 @@ namespace insane
         void loadChain (const juce::String& key);
         void exportFiles (int what);
         FxLayer shownNew() const;
+        void loadChain (const juce::String& key);
         void modeClicked (int m);
         void stepClicked (int k);
         void applyToTargets (const std::function<void (FxLayer&)>& change);
@@ -381,6 +390,13 @@ namespace insane
             void showMenu();
             Editor& ed;
         } gridSwitch { *this };
+        struct VoiceChip : public juce::Component, public juce::SettableTooltipClient      // VOICE DNA
+        {
+            explicit VoiceChip (Editor& e) : ed (e) { setMouseCursor (juce::MouseCursor::PointingHandCursor); setTitle ("VOICE"); }
+            void paint (juce::Graphics&) override;
+            void mouseDown (const juce::MouseEvent&) override;
+            Editor& ed;
+        } voiceChip { *this };
         LampButton status { LampButton::Kind::status }, libraryB { LampButton::Kind::bars }, gearB { LampButton::Kind::gear }, selectB { LampButton::Kind::select },
                    applyB { LampButton::Kind::apply }, starB { LampButton::Kind::star }, undoL { LampButton::Kind::undo }, redoL { LampButton::Kind::redo },
                    playL { LampButton::Kind::play }, zoomInL { LampButton::Kind::zoomIn }, zoomOutL { LampButton::Kind::zoomOut };

@@ -43,6 +43,11 @@ namespace insane
         const juce::StringArray& shown() const { return keys; }
         juce::String selectedKey() const { return current; }
         void loadSelected();
+        // guardar la cadena de la zona elegida (efectos, orden, perillas, curvas y tempo)
+        std::function<juce::String (const juce::String& name, const juce::String& genre, const juce::String& description)> onSaveChain;      // devuelve la clave nueva
+        bool canSave = false;                         // hay una zona elegida
+        void openSave(); void closeSave(); bool isSaving() const { return saving; }
+        void fillSaveForTests (const juce::String& n, const juce::String& genreName, const juce::String& d) { nameEd.setText (n, false); saveGenre = genreName; descEd.setText (d, false); commitSave(); }
         bool wavesReady() const;
         static juce::Rectangle<int> area() { return { 0, 0, 1200, 444 }; }          // en el lienzo de la maqueta
         static juce::Rectangle<int> knobArea() { return { 54 - 62, 300 - 62, 124, 124 }; }
@@ -52,7 +57,7 @@ namespace insane
 
     private:
         struct Env { std::vector<float> h, b; };
-        struct Hit { enum Kind { none, close, tab, search, genre, row, star, load, tile } kind = none; int i = -1; bool operator== (const Hit& o) const { return kind == o.kind && i == o.i; } };
+        struct Hit { enum Kind { none, close, tab, search, genre, row, star, load, tile, save, saveGenre, saveOk, saveCancel } kind = none; int i = -1; bool operator== (const Hit& o) const { return kind == o.kind && i == o.i; } };
         Hit hitAt (juce::Point<float>) const;
         void changeListenerCallback (juce::ChangeBroadcaster*) override { refresh(); }
         void refresh();
@@ -60,6 +65,12 @@ namespace insane
         const juce::Image* wave (const juce::String& key, bool big);
         juce::Rectangle<float> panel() const, tabRect (int) const, genreRect (int) const, rowRect (int) const, listBox() const, detailBox() const, loadRect() const, searchRect() const, tileRect() const, genreBox() const;
         bool inTab (const TailPreset&) const;
+        struct Info { bool ok = false, chain = false, own = false; juce::String name, desc; juce::StringArray genres, fx, ids; juce::String family; };
+        Info info (const juce::String& key) const;
+        static juce::String chainGenre (const juce::String& g);      // su nombre en la lista de generos
+        void commitSave(); void chooseGenre();
+        juce::Rectangle<float> saveRect() const, saveGenreRect() const, saveOkRect() const, saveCancelRect() const;
+        juce::TextEditor nameEd, descEd; bool saving = false; juce::String saveGenre { "Trap" };
 
         LastBarFXProcessor& proc;
         std::vector<Genre> genres;

@@ -1,4 +1,5 @@
 #include "StudioEditor.h"
+#include "FxEngines.h"
 
 // Las partes vivas de la pantalla: onda, linea de compases, casillas, perillas, luces e intro.
 using namespace insane;
@@ -256,29 +257,95 @@ void WaveView::fillColumns()
         for (int b = 0; b < nb; b += st) if (const float e = tl.getPeak (b); e * e * displayGain > 0.10f) q.push_back (map.bright (tl, b));
         if (q.size() > 20) { std::sort (q.begin(), q.end()); brLo = q[q.size() / 12]; brHi = juce::jmax (brLo + 0.05f, q[q.size() * 11 / 12]); }
     }
+    if (const auto mv = tl.mixVersion() * 31u + ver; mv != mixVer) { mixVer = mv; tl.mixPeaks (mix); colsVersion = ver - 1; }
+    juce::uint32 dna = (juce::uint32) proc.trackVoice; for (auto& vt : proc.voiceTags) dna = dna * 31u + (juce::uint32) (vt.start * 1000) + (juce::uint32) (vt.end * 7000) + (juce::uint32) vt.kind;
+    if (dna != dnaVer) { dnaVer = dna; colsVersion = ver - 1; }
     if (colsVersion == ver && juce::exactlyEqual (colsV0, v0) && juce::exactlyEqual (colsV1, v1) && (int) heat.cols.size() == n) return;
     colsVersion = ver; colsV0 = v0; colsV1 = v1;
-    const double spp = (v1 - v0) / n, tot = juce::jmax (1.0, (double) tl.getMaxPos());
+    const double sr = juce::jmax (1.0, tl.getSampleRate()), spp = (v1 - v0) / n, tot = juce::jmax (1.0, (double) tl.getMaxPos());
     heat.soft = juce::jlimit (0, 5, (int) std::round (std::log2 (juce::jmax (1.0, spp / 1200.0)) * 1.6));
+    // se dibuja lo que SUENA: dentro de una zona (y en su cola) los picos salen del audio ya procesado
+    auto peakNow = [&] (int b) { return b >= 0 && b < (int) mix.size() && mix[(size_t) b] >= 0 ? mix[(size_t) b] : tl.getPeak (b); };
+    const bool near = spp < 300.0 && tl.anyEffectIn ((juce::int64) v0, (juce::int64) v1);
+    if (near) { closeFrom = std::max<juce::int64> (0, (juce::int64) v0); tl.renderMixdown (closeFrom, juce::jmax (closeFrom, (juce::int64) std::ceil (v1) + 2), closeUp); } else closeUp.setSize (2, 0);
     for (int x = 0; x < n; ++x)
     {
         const double s0 = v0 + x * spp; float pk = 0, br = 0, w = 1.0e-5f;
         if (spp < 300.0)
         {   // de cerca: el pico real de esas muestras, no el bloque
             const auto i0 = (juce::int64) s0, i1 = juce::jmax (i0 + 1, (juce::int64) (s0 + spp));
-            for (auto i = i0; i < i1; ++i) pk = juce::jmax (pk, std::abs (tl.getSampleAt (i)));
+            for (auto i = i0; i < i1; ++i) pk = juce::jmax (pk, std::abs (heardSample (i)));
             const int b = (int) (i0 >> Timeline::peakShift); br = map.bright (tl, b); w = 1;
         }
         else
         {
             const int b0 = (int) ((juce::int64) s0 >> Timeline::peakShift), b1 = juce::jmax (b0, (int) ((juce::int64) (s0 + spp) >> Timeline::peakShift));
             float sum = 0; int cnt = 0; const int st = juce::jmax (1, (b1 - b0) / 8);
-            for (int b = b0; b <= b1; ++b) { const float q = tl.getPeak (b), e = q * q; pk = juce::jmax (pk, e); sum += e; ++cnt; if ((b - b0) % st == 0 && e > 0.0005f) { br += map.bright (tl, b) * e; w += e; } }
+            for (int b = b0; b <= b1; ++b) { const float q = peakNow (b), e = q * q; pk = juce::jmax (pk, e); sum += e; ++cnt; if ((b - b0) % st == 0 && e > 0.0005f) { br += map.bright (tl, b) * e; w += e; } }
             pk = pk * 0.55f + 0.45f * juce::jmin (pk, 1.5f * sum / (float) juce::jmax (1, cnt));         // de lejos: cuerpo ademas de pico
         }
         auto& c = heat.cols[(size_t) x];
         c.h = juce::jmin (0.96f, std::pow (juce::jmin (1.0f, pk * displayGain), 0.85f) * 0.95f); // el tono recorre la cancion y el timbre de la voz lo empuja: grave hacia atras, agudo hacia delante
-        c.bright = (float) (s0 / tot) + 0.22f * (juce::jlimit (0.0f, 1.0f, (br / w - brLo) / (brHi - brLo)) - 0.4f);
+        const float timbre = juce::jlimit (0.0f, 1.0f, (br / w - brLo) / (brHi - brLo));
+        { const int b = (int) ((juce::int64) (s0 + spp * 0.5) >> Timeline::peakShift); c.sharp = b >= 0 && b < (int) mix.size() && mix[(size_t) b] >= 0 ? 0.9f : 0.0f; }
+        const int voice = (int) proc.voiceAt (s0 / sr);
+        if (voice == 0) c.bright = (float) (s0 / tot) + 0.22f * (timbre - 0.4f);
+        else
+        {   // VOICE DNA: cada voz vive en su propio tramo de la paleta; el timbre la mueve dentro de ese tramo
+            static const float mid[] = { 0, 0.952f, 0.782f, 0.852f, 0.655f }, wide[] = { 0, 0.040f, 0.045f, 0.040f, 0.060f };
+            c.bright = mid[voice] + wide[voice] * (timbre - 0.5f) + 0.008f * std::sin ((float) (s0 / sr) * 1.7f);
+        }
+    }
+    styleColumns (spp);
+}
+float WaveView::heardSample (juce::int64 i) const
+{
+    const auto k = i - closeFrom; return k >= 0 && k < closeUp.getNumSamples() ? closeUp.getSample (0, (int) k) : proc.timeline.getSampleAt (i);
+}
+
+// Cada efecto deja su marca en la luz, con sus valores de verdad: el tono corre el color, la distorsion rompe el borde.
+// Lo demas (colas, ecos, repeticiones, latidos, subidas) ya viene en la altura, porque es el audio procesado.
+void WaveView::styleColumns (double spp)
+{
+    for (auto& r : proc.timeline.getRegions())
+        for (auto& l : r.layers)
+        {
+            if (! l.presetKey.startsWith ("fx:")) continue;
+            if (auto o = l.values.find ("off"); o != l.values.end() && o->second > 0.5f) continue;
+            const auto id = l.presetKey.substring (3); float semis = 0, rough = 0;
+            if (id == "distort") rough = l.values.count ("a") ? l.values.at ("a") : 0.5f;
+            else for (auto& k : fx::spec (l).knobs) if (k.id == "semi" || (k.id == "form" && juce::StringArray { "deepvox", "highvox" }.contains (id))) { semis = k.value (l.values.count (k.id) ? l.values.at (k.id) : k.def); break; }
+            if (std::abs (semis) < 0.05f && rough <= 0) continue;
+            const int x0 = juce::jmax (0, (int) (((double) r.start - v0) / spp)), x1 = juce::jmin ((int) heat.cols.size(), (int) std::ceil (((double) r.end - v0) / spp));
+            const bool grows = juce::StringArray { "riser", "lift", "bend" }.contains (id);
+            for (int x = x0; x < x1; ++x)
+            {
+                auto& c = heat.cols[(size_t) x]; const float u = juce::jlimit (0.0f, 1.0f, (float) ((v0 + x * spp - (double) r.start) / juce::jmax (1.0, (double) (r.end - r.start))));
+                c.bright += juce::jlimit (-0.24f, 0.24f, semis / 24.0f * 0.24f) * (grows ? u : 1.0f);
+                if (rough > 0) { const float n = std::sin ((float) x * 12.9898f) * 43758.547f; c.h = juce::jmin (0.96f, c.h * (1.0f + 0.55f * rough * ((n - std::floor (n)) - 0.5f))); }
+            }
+        }
+}
+// Glitch, Chop y Effectrix: la onda se parte en pedazos corridos con borde cian y rosa, al ritmo y solo donde actua el efecto
+void WaveView::paintFragments (juce::Graphics& g)
+{
+    if (! heatImage.isValid()) return;
+    const auto W = waveArea(); const double beat = ed.beatSamples(); const float px = (float) heatImage.getWidth() / W.getWidth();
+    const auto ph = proc.timeline.uiPlaying.load() ? proc.timeline.uiPlayPos.load() : proc.timeline.getAuditionPos();
+    for (auto& r : proc.timeline.getRegions())
+    {
+        if (r.layers.empty() || ! juce::StringArray { "fx:glitch", "fx:chop", "fx:seq" }.contains (r.layers[0].presetKey)) continue;
+        const bool live = ph >= r.start && ph < r.end; int k = 0; double st = beat * 0.25; while (sToX (st) - sToX (0) < 14.0f && st < beat * 4) st *= 2;
+        for (double s = (double) r.start; s < (double) r.end && k < 128; s += st, ++k)
+        {
+            const float a = juce::jmax (W.getX(), sToX (s)), b = juce::jmin (W.getRight(), sToX (juce::jmin (s + st, (double) r.end))); if (b - a < 3) continue;
+            juce::Random rnd ((juce::int64) (r.id * 977 + k * 31 + (live ? (int) (lastT * 14.0) : 0)) * 2654435761LL + 977); rnd.nextInt(); if (rnd.nextFloat() > 0.6f) continue;
+            const float amt = live ? 6.0f + 16.0f * ed.liveLevel : 6.0f, y0 = W.getCentreY() + (rnd.nextFloat() - 0.5f) * W.getHeight() * 0.55f, hh = 10.0f + rnd.nextFloat() * 26.0f, dx = (rnd.nextFloat() - 0.5f) * 2.0f * amt;
+            auto src = juce::Rectangle<float> ((a - W.getX()) * px, (y0 - W.getY()) * (float) heatImage.getHeight() / W.getHeight(), (b - a) * px, hh * (float) heatImage.getHeight() / W.getHeight()).toNearestInt();
+            g.setColour (juce::Colours::black); g.fillRect (a, y0, b - a, hh);
+            g.drawImage (heatImage, (int) (a + dx), (int) y0, (int) (b - a), (int) hh, src.getX(), src.getY(), src.getWidth(), src.getHeight());
+            g.setColour (art::cyan.withAlpha (0.75f)); g.fillRect (a + dx - 2.0f, y0, 2.0f, hh); g.setColour (art::magenta.withAlpha (0.75f)); g.fillRect (b + dx, y0, 2.0f, hh);
+        }
     }
 }
 
@@ -311,6 +378,7 @@ void WaveView::paint (juce::Graphics& g)
         }
     }
 
+    const bool dimmed = ed.hasBars() && (proc.trackVoice != LastBarFXProcessor::Voice::none || ! proc.voiceTags.empty());
     if (tl.getMaxPos() <= 0)
     {
         // pantalla en espera: la linea de vida, sin inventar una voz que no existe
@@ -324,13 +392,13 @@ void WaveView::paint (juce::Graphics& g)
     else
     {
         g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-        if (heatImage.isValid()) { g.setOpacity (spp < 48.0 ? 0.35f : 1.0f); g.drawImage (heatImage, W); g.setOpacity (1.0f); }
+        if (heatImage.isValid()) { g.setOpacity (spp < 48.0 ? 0.35f : dimmed ? 0.42f : 1.0f); g.drawImage (heatImage, W); g.setOpacity (1.0f); if (spp >= 48.0) paintFragments (g); }
         if (spp < 48.0)
         {   // zoom profundo: la onda real, muestra por muestra
             juce::Path wv; const float amp = W.getHeight() * 0.44f * juce::jmin (displayGain, 6.0f); bool st = false;
             for (double s = std::floor (v0); s <= std::ceil (v1); s += 1.0)
             {
-                const float y = mid - juce::jlimit (-W.getHeight() * 0.48f, W.getHeight() * 0.48f, tl.getSampleAt ((juce::int64) s) * amp), x = sToX (s);
+                const float y = mid - juce::jlimit (-W.getHeight() * 0.48f, W.getHeight() * 0.48f, heardSample ((juce::int64) s) * amp), x = sToX (s);
                 if (st) wv.lineTo (x, y); else { wv.startNewSubPath (x, y); st = true; }
             }
             g.setColour (juce::Colour (0xff3048ff).withAlpha (0.55f)); g.strokePath (wv, juce::PathStrokeType (2.0f), juce::AffineTransform::translation (1.8f, 0));
@@ -354,6 +422,14 @@ void WaveView::paint (juce::Graphics& g)
     paintZones (g);
 
     // compases elegidos: la misma luz verde de la caja de abajo
+    if (dimmed)
+    {   // con VOICE DNA: lo no elegido baja la luz y lo elegido brilla en el color de su voz
+        const float a = juce::jlimit (0.0f, (float) getWidth(), sToX ((double) ed.selA)), b = juce::jlimit (0.0f, (float) getWidth(), sToX ((double) ed.selB));
+        if (heatImage.isValid() && spp >= 48.0)
+        {
+            juce::Graphics::ScopedSaveState s2 (g); g.reduceClipRegion (juce::Rectangle<float>::leftTopRightBottom (a, 0, b, (float) getHeight()).getSmallestIntegerContainer()); g.drawImage (heatImage, W); paintFragments (g);
+        }
+    }
     if (ed.hasBars())
     {
         const float a = juce::jmax (-4.0f, sToX ((double) ed.selA)), b = juce::jmin ((float) getWidth() + 4, sToX ((double) ed.selB));
@@ -410,7 +486,7 @@ void WaveView::paint (juce::Graphics& g)
 
 void WaveView::paintZones (juce::Graphics& g)
 {
-    auto& tl = proc.timeline; const auto W = waveArea(); const float mid = W.getCentreY(), half = W.getHeight() * 0.42f;
+    auto& tl = proc.timeline; const auto W = waveArea(); const float mid = W.getCentreY();
     std::vector<float> laneEnd;
     for (auto& r : tl.getRegions())
     {
@@ -418,28 +494,9 @@ void WaveView::paintZones (juce::Graphics& g)
         const float a = sToX ((double) r.start), b = juce::jmax (a + 2.0f, sToX ((double) r.end));
         if (b < W.getX() - 200 || a > W.getRight()) continue;
         const auto key = r.layers[0].presetKey; const auto col = ed.fxColour (key); const bool sel = r.id == ed.selected;
-        const auto& v = r.layers[0].values;
-        auto val = [&v] (const char* id, float d) { auto it = v.find (id); return it != v.end() ? it->second : d; };
         auto zr = juce::Rectangle<float>::leftTopRightBottom (a, W.getY() + 8, b, W.getBottom() - 12);
 
-        if (key == "fx:reverse")                                     // lo que entra ANTES
-        {
-            const float sz = val ("size", 1), pa = sToX ((double) r.start - ed.beatSamples() * (sz >= 1.5f ? 2.0 : sz >= 0.5f ? 1.0 : 0.5));
-            juce::Path t; t.addTriangle (pa, mid, a, mid - half * 0.6f, a, mid + half * 0.6f); g.setGradientFill (juce::ColourGradient (col.withAlpha (0.0f), pa, mid, col.withAlpha (0.28f), a, mid, false)); g.fillPath (t);
-        }
-        if (key == "fx:revverb" || key == "fx:throw" || key == "fx:delay" || key == "fx:reverb" || ! key.startsWith ("fx:"))   // lo que queda DESPUES
-        {
-            const float tb = juce::jmin (W.getRight(), b + juce::jmax (30.0f, (b - a) * 1.5f));
-            juce::Path t; t.addTriangle (b, mid - half * 0.5f, b, mid + half * 0.5f, tb, mid); g.setGradientFill (juce::ColourGradient (col.withAlpha (0.24f), b, mid, col.withAlpha (0.0f), tb, mid, false)); g.fillPath (t);
-        }
         g.setGradientFill (juce::ColourGradient (col.withAlpha (sel ? 0.20f : 0.10f), 0, zr.getY(), col.withAlpha (sel ? 0.06f : 0.02f), 0, mid, false)); g.fillRoundedRectangle (zr, 7);
-        if (key == "fx:stutter")
-        {
-            static const double beatsFor[] = { 0.125, 0.25, 0.5 };
-            const int mask = (int) val ("steps", 255); const double slice = beatsFor[juce::jlimit (0, 2, juce::roundToInt (val ("size", 1)))] * ed.beatSamples();
-            for (int k = 0; k < 8 && (double) r.start + (k + 1) * slice <= (double) r.end + 1; ++k)
-            { const float sa = sToX ((double) r.start + k * slice), sb = sToX ((double) r.start + (k + 1) * slice); g.setColour (col.withAlpha (((mask >> k) & 1) ? 0.30f : 0.05f)); g.fillRect (sa + 1, mid - half * 0.35f, juce::jmax (1.0f, sb - sa - 2), half * 0.7f); }
-        }
         const auto st = tl.zoneState (r.id); const bool err = st == Timeline::ZoneState::error;
         const auto ec = err ? art::red : col;
         if (sel || err) art::neonRect (g, zr, 7, ec.brighter (0.5f), ec, 1.7f, 0.9f);

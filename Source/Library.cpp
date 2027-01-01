@@ -21,6 +21,8 @@ namespace
         else if (id == "globe")   { s.addEllipse (2, 2, 20, 20); s.addEllipse (7.6f, 2, 8.8f, 20); ln ({ { 2, 12 }, { 22, 12 } }); ln ({ { 3.8f, 7 }, { 20.2f, 7 } }); ln ({ { 3.8f, 17 }, { 20.2f, 17 } }); }
         else if (id == "heart")   { s.startNewSubPath (12, 21); s.cubicTo (-2.5f, 11.5f, 2.5f, 1.5f, 8, 3.6f); s.quadraticTo (11, 4.6f, 12, 7.4f); s.quadraticTo (13, 4.6f, 16, 3.6f); s.cubicTo (21.5f, 1.5f, 26.5f, 11.5f, 12, 21); s.closeSubPath(); }
         else if (id == "house")   { ln ({ { 1.8f, 12 }, { 12, 2.6f }, { 22.2f, 12 } }); ln ({ { 5, 10.4f }, { 5, 21.4f }, { 19, 21.4f }, { 19, 10.4f } }); ln ({ { 10, 21 }, { 10, 14.6f }, { 14, 14.6f }, { 14, 21 } }); }
+        else if (id == "bolt")    ln ({ { 13.5f, 1.8f }, { 4.5f, 13.6f }, { 11.4f, 13.6f }, { 10, 22.2f }, { 19.5f, 9.8f }, { 12.4f, 9.8f } }, true);
+        else if (id == "orbit")   { s.addEllipse (8.4f, 8.4f, 7.2f, 7.2f); juce::Path o; o.addEllipse (1.5f, 7.6f, 21, 8.8f); s.addPath (o, juce::AffineTransform::rotation (-0.6f, 12, 12)); }
         else if (id == "grid")    { for (float y : { 2.5f, 13.5f }) for (float x : { 2.5f, 13.5f }) s.addRoundedRectangle (x, y, 8, 8, 1.2f); }
         else if (id == "clock")   { s.addEllipse (2.5f, 2.5f, 19, 19); ln ({ { 12, 6.5f }, { 12, 12 }, { 16, 14.4f } }); }
         else if (id == "user")    { s.addEllipse (8, 3, 8, 8); s.startNewSubPath (3.5f, 21.5f); s.quadraticTo (4.5f, 14.5f, 12, 14.5f); s.quadraticTo (19.5f, 14.5f, 20.5f, 21.5f); }
@@ -57,7 +59,7 @@ Library::Library (LastBarFXProcessor& p) : proc (p)
 {
     // los de la maqueta, en su orden; OTHER abre todos los demas generos reales
     genres = { { "ALL GENRES", "starOn", {} }, { "TRAP", "crown", { "Trap" } }, { "RNB", "diamond", { "R&B" } }, { "REGGAETON", "palm", { U ("Reggaetón") } }, { "HIP HOP", "globe", { "Hip-Hop" } },
-               { "POP", "heart", { "Pop" } }, { "HOUSE", "house", { "House" } }, { "DANCE", "star", { "Dance" } } };
+               { "POP", "heart", { "Pop" } }, { "HOUSE", "house", { "House" } }, { "ELECTRONIC", "bolt", { "Electronic" } }, { "DANCE", "star", { "Dance" } }, { "EXPERIMENTAL", "orbit", { "Experimental" } } };
     Genre other { "OTHER", "grid", {} }; juce::StringArray main; for (auto& g : genres) main.addArray (g.names);
     for (auto& g : allGenres()) if (! main.contains (g)) other.names.add (g);
     genres.push_back (other);
@@ -70,6 +72,13 @@ Library::Library (LastBarFXProcessor& p) : proc (p)
     search.onEscapeKey = [this] { search.setText ({}); search.setVisible (false); repaint(); if (auto* t = getTopLevelComponent()) t->grabKeyboardFocus(); };
     search.onFocusLost = [this] { if (search.isEmpty()) { search.setVisible (false); repaint(); } };
     addChildComponent (search);
+    for (auto* e : { &nameEd, &descEd })
+    {
+        e->setFont (lab (17.0f, false)); e->setIndents (10, 7); e->setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xff0c0911)); e->setColour (juce::TextEditor::outlineColourId, juce::Colour (0xff3a3344));
+        e->setColour (juce::TextEditor::focusedOutlineColourId, art::lime.withAlpha (0.8f)); e->onEscapeKey = [this] { closeSave(); }; addChildComponent (*e);
+    }
+    nameEd.setTextToShowWhenEmpty ("Nombre de tu cadena", art::faint); nameEd.setInputRestrictions (48); nameEd.onReturnKey = [this] { commitSave(); };
+    descEd.setTextToShowWhenEmpty ("Descripcion (opcional)", art::faint); descEd.setMultiLine (true); descEd.setInputRestrictions (160);
     setWantsKeyboardFocus (true);
     proc.presets.addChangeListener (this);
 }
@@ -81,6 +90,10 @@ juce::Rectangle<float> Library::genreBox() const { const auto p = panel(); retur
 juce::Rectangle<float> Library::listBox() const { const auto p = panel(); return { p.getX() + 176, p.getY() + 97, 540, 329 }; }
 juce::Rectangle<float> Library::detailBox() const { const auto p = panel(); return { p.getX() + 724, p.getY() + 97, 348, 329 }; }
 juce::Rectangle<float> Library::loadRect() const { const auto d = detailBox(); return { d.getRight() - 184, d.getBottom() - 52, 178, 46 }; }
+juce::Rectangle<float> Library::saveRect() const { const auto d = detailBox(); return { d.getX() + 6, d.getBottom() - 52, 150, 46 }; }
+juce::Rectangle<float> Library::saveOkRect() const { return loadRect(); }
+juce::Rectangle<float> Library::saveCancelRect() const { return saveRect(); }
+juce::Rectangle<float> Library::saveGenreRect() const { const auto d = detailBox(); return { d.getX() + 16, d.getY() + 96, d.getWidth() - 32, 34 }; }
 juce::Rectangle<float> Library::searchRect() const { const auto p = panel(); return { p.getRight() - (search.isVisible() ? 192.0f : 102.0f), p.getY() + 46, search.isVisible() ? 180.0f : 84.0f, 42 }; }
 juce::Rectangle<float> Library::tabRect (int i) const { static const float c[] = { 211, 299, 390, 493, 612 }, w[] = { 64, 84, 76, 112, 104 }; const auto p = panel(); return { p.getX() + c[i] - w[i] * 0.5f, p.getY() + 50, w[i], 35 }; }
 juce::Rectangle<float> Library::genreRect (int i) const { const auto b = genreBox(); return { b.getX(), b.getY() + 4 + (float) i * 36.0f - gScroll, b.getWidth(), 35 }; }
@@ -95,7 +108,15 @@ Library::Hit Library::hitAt (juce::Point<float> p) const
     if (juce::Rectangle<float> (P.getRight() - 54, P.getY() + 6, 44, 40).contains (p)) return { Hit::close, 0 };
     if (searchRect().contains (p)) return { Hit::search, 0 };
     for (int i = 0; i < 5; ++i) if (tabRect (i).contains (p)) return { Hit::tab, i };
+    if (saving)
+    {
+        if (saveOkRect().contains (p)) return { Hit::saveOk, 0 };
+        if (saveCancelRect().contains (p)) return { Hit::saveCancel, 0 };
+        if (saveGenreRect().contains (p)) return { Hit::saveGenre, 0 };
+        if (detailBox().contains (p)) return {};
+    }
     if (loadRect().contains (p)) return { Hit::load, 0 };
+    if (canSave && saveRect().contains (p)) return { Hit::save, 0 };
     if (genreBox().contains (p)) for (int i = 0; i < (int) genres.size(); ++i) if (genreRect (i).contains (p)) return { Hit::genre, i };
     if (listBox().contains (p)) for (int i = 0; i < keys.size(); ++i) if (rowRect (i).contains (p)) return { p.x > rowRect (i).getRight() - 46 ? Hit::star : Hit::row, i };
     return {};
@@ -117,6 +138,41 @@ bool Library::inTab (const TailPreset& p) const
         default: return true;
     }
 }
+juce::String Library::chainGenre (const juce::String& g)
+{
+    if (g.equalsIgnoreCase ("EDM")) return "Electronic";
+    for (auto& a : allGenres()) if (a.equalsIgnoreCase (g) || (g.equalsIgnoreCase ("REGGAETON") && a.startsWith ("Reggaet"))) return a;
+    return g;
+}
+Library::Info Library::info (const juce::String& k) const
+{
+    Info i;
+    if (ChainPresets::isKey (k))
+    {
+        if (auto* c = proc.chains.find (k))
+        {
+            i.ok = i.chain = true; i.own = ! c->factory; i.name = c->factory ? c->name.toLowerCase() : c->name; i.desc = c->description; i.fx = c->effects(); i.family = "FX Chain"; if (c->genre.isNotEmpty()) i.genres.add (chainGenre (c->genre));
+            for (auto& l : c->layers) i.ids.add (l.presetKey.startsWith ("fx:") ? l.presetKey.substring (3) : juce::String ("preset"));
+            if (c->factory) { auto w = juce::StringArray::fromTokens (i.name, " ", ""); for (auto& x : w) x = x.substring (0, 1).toUpperCase() + x.substring (1); i.name = w.joinIntoString (" "); }
+        }
+    }
+    else if (auto* p = proc.presets.find (k)) { i.ok = true; i.own = p->isUser; i.name = p->name; i.desc = p->autoDescription(); i.genres = p->genres; i.family = p->family; }
+    return i;
+}
+void Library::openSave() { saving = true; nameEd.setText ({}, false); descEd.setText ({}, false); if (genres[(size_t) genre].names.size() == 1) saveGenre = genres[(size_t) genre].names[0]; nameEd.setVisible (true); descEd.setVisible (true); nameEd.grabKeyboardFocus(); repaint(); }
+void Library::closeSave() { saving = false; nameEd.setVisible (false); descEd.setVisible (false); grabKeyboardFocus(); repaint(); }
+void Library::commitSave()
+{
+    if (nameEd.getText().trim().isEmpty()) { nameEd.grabKeyboardFocus(); return; }
+    const auto k = onSaveChain ? onSaveChain (nameEd.getText(), saveGenre, descEd.getText().trim()) : juce::String(); if (k.isEmpty()) return;
+    closeSave(); tab = Tab::all; genre = 0; search.setText ({}, false); current = k; scroll = scrollTo = 0; small.erase (k); large.erase (k); asked.removeString (k); { const juce::ScopedLock sl (lock); envs.erase (k); } refresh();
+}
+void Library::chooseGenre()
+{
+    juce::PopupMenu m; m.setLookAndFeel (&getLookAndFeel()); juce::StringArray names; for (auto& g : genres) if (g.names.size() == 1 && ! names.contains (g.names[0])) names.add (g.names[0]);
+    for (int i = 0; i < names.size(); ++i) m.addItem (i + 1, names[i], true, names[i] == saveGenre);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (localAreaToGlobal (saveGenreRect().toNearestInt())), [names, safe = juce::Component::SafePointer<Library> (this)] (int r) { if (safe != nullptr && r > 0) { safe->saveGenre = names[r - 1]; safe->repaint(); } });
+}
 void Library::refresh()
 {
     PresetManager::Query q; const auto& g = genres[(size_t) genre];
@@ -130,7 +186,22 @@ void Library::refresh()
         if (tab == Tab::favorites && g.special == 2 && ! p->isUser) continue;
         if (g.special == 0 && tab != Tab::favorites && p->family == "Vocal FX") keys.add (k); else rest.add (k);           // los INSANE primero
     }
-    keys.addArray (rest);
+    // las cadenas completas: las tuyas primero, luego las de fabrica
+    juce::StringArray mine, made;
+    for (auto& k : proc.chains.keys())
+    {
+        const auto i = info (k); const bool fav = proc.presets.isFavourite (k), beat = i.ids.contains ("stutter") || i.ids.contains ("rhythm") || i.ids.contains ("chop") || i.ids.contains ("seq") || i.ids.contains ("gate") || i.ids.contains ("slice");
+        bool in = tab == Tab::all || tab == Tab::fx || (tab == Tab::beats && beat) || (tab == Tab::favorites && fav);
+        if (g.special == 1) in = in && proc.presets.getRecent().contains (k); else if (g.special == 2) in = in && i.own;
+        else if (! g.names.isEmpty())
+        {
+            bool any = false, known = false; for (auto& x : i.genres) { any = any || g.names.contains (x); known = known || allGenres().contains (x); }
+            in = in && (any || (g.label == "OTHER" && ! known));
+        }
+        if (q.search.isNotEmpty()) in = in && (i.name + " " + i.desc + " " + i.genres.joinIntoString (" ") + " " + i.fx.joinIntoString (" ")).containsIgnoreCase (q.search);
+        if (in) (i.own ? mine : made).add (k);
+    }
+    mine.addArray (keys); keys = mine; keys.addArray (made); keys.addArray (rest);
     if (! keys.contains (current)) current = keys.isEmpty() ? juce::String() : keys[0];
     scrollTo = juce::jlimit (0.0f, juce::jmax (0.0f, (float) keys.size() * 39.6f - (listBox().getHeight() - 12)), scrollTo);
     repaint();
@@ -146,7 +217,8 @@ void Library::setSearch (const juce::String& s) { search.setText (s, juce::dontS
 void Library::open (const juce::String& k)
 {
     search.setText ({}, juce::dontSendNotification); search.setVisible (false); tab = Tab::all; genre = 0; gScroll = gScrollTo = scroll = scrollTo = 0;
-    if (proc.presets.find (k) != nullptr) current = k; refresh();
+    saving = false; nameEd.setVisible (false); descEd.setVisible (false);
+    if (info (k).ok) current = k; refresh();
     if (const int i = keys.indexOf (current); i > 7) { scrollTo = (float) (i - 3) * 39.6f; scroll = scrollTo; refresh(); scroll = scrollTo; }
 }
 void Library::loadSelected() { if (current.isNotEmpty() && onLoad) { onLoad (current); pulse = 1; } }
@@ -155,10 +227,10 @@ void Library::loadSelected() { if (current.isNotEmpty() && onLoad) { onLoad (cur
 void Library::request (const juce::String& key)
 {
     if (asked.contains (key)) return; asked.add (key);
-    auto layer = proc.makeLayer (key); layer.values["mix"] = 1.0f;
-    pool.addJob ([this, key, layer]
+    std::vector<FxLayer> ls; if (auto* ch = ChainPresets::isKey (key) ? proc.chains.find (key) : nullptr) ls = ch->layers; else { auto layer = proc.makeLayer (key); layer.values["mix"] = 1.0f; ls.push_back (layer); }
+    pool.addJob ([this, key, ls]
     {
-        const double sr = 44100; const auto& w = testWord(); Timeline::RenderOut o; const std::vector<FxLayer> ls { layer }; LastBarFXProcessor::renderLayers ({ w, ls, sr, { 120.0, 0 }, 0 }, o);
+        const double sr = 44100; const auto& w = testWord(); Timeline::RenderOut o; LastBarFXProcessor::renderLayers ({ w, ls, sr, { 120.0, 0 }, 0 }, o);
         constexpr int N = 240; const double span = 3.0 * sr; Env e; e.h.resize (N); e.b.resize (N); const int pre = (int) (0.1 * sr);
         auto at = [&] (int i) { float v = 0; if (i >= 0 && i < w.getNumSamples()) v = w.getSample (0, i) * (i < (int) o.dryGain.size() ? o.dryGain[(size_t) i] : 1.0f); const auto q = i - (int) o.wetOffset; if (q >= 0 && q < o.wet.getNumSamples()) v += 0.5f * (o.wet.getSample (0, q) + o.wet.getSample (o.wet.getNumChannels() - 1, q)); return v; };
         float mx = 0.02f;
@@ -201,7 +273,10 @@ bool Library::tick (float)
 }
 
 //==============================================================================
-void Library::resized() { const auto s = searchRect(); juce::ignoreUnused (s); search.setBounds (juce::Rectangle<float> (panel().getRight() - 184, panel().getY() + 52, 128, 30).toNearestInt()); }
+void Library::resized()
+{
+    const auto d = detailBox(); nameEd.setBounds (juce::Rectangle<float> (d.getX() + 16, d.getY() + 50, d.getWidth() - 32, 34).toNearestInt()); descEd.setBounds (juce::Rectangle<float> (d.getX() + 16, d.getY() + 142, d.getWidth() - 32, 118).toNearestInt());
+    search.setBounds (juce::Rectangle<float> (panel().getRight() - 184, panel().getY() + 52, 128, 30).toNearestInt()); }
 
 void Library::paint (juce::Graphics& g)
 {
@@ -269,8 +344,13 @@ void Library::paint (juce::Graphics& g)
             if (sel) { const auto q = r.reduced (1, 0.5f); g.setColour (juce::Colour (0xff0a1405)); g.fillRoundedRectangle (q, 9); art::neonRect (g, q, 9, art::lime, art::green, 1.7f, 0.75f); }
             else { if (ov) { g.setColour (juce::Colours::white.withAlpha (0.05f)); g.fillRoundedRectangle (r.reduced (2), 8); } if (i + 1 >= keys.size() || keys[i + 1] != current) { g.setColour (juce::Colour (0xff2a2433)); g.fillRect (r.getX() + 6, r.getBottom() - 0.5f, r.getWidth() - 12, 1.0f); } }
             if (auto* im = wave (keys[i], false)) g.drawImage (*im, { r.getX() + 9, r.getCentreY() - 18, 98, 36 }); else { g.setColour (art::violet.withAlpha (0.3f)); g.fillRect (r.getX() + 14, r.getCentreY() - 0.5f, 84.0f, 1.0f); }
-            auto* p = proc.presets.find (keys[i]); if (p == nullptr) continue;
-            g.setColour (juce::Colours::white.withAlpha (sel || ov ? 1.0f : 0.90f)); g.setFont (lab (18.5f, false, 0.005f)); g.drawFittedText (p->name, r.withTrimmedLeft (120).withTrimmedRight (48).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
+            const auto p = info (keys[i]); if (! p.ok) continue;
+            g.setColour (juce::Colours::white.withAlpha (sel || ov ? 1.0f : 0.90f)); g.setFont (lab (18.5f, false, 0.005f)); if (p.chain)
+            {   // los efectos de la cadena, en su orden y con su color
+                float x = r.getRight() - 62; for (int k = p.ids.size(); --k >= 0;) { art::drawFxIcon (g, p.ids[k], { x - 18, r.getCentreY() - 9, 18, 18 }, art::fxColours (p.ids[k]).a, art::fxColours (p.ids[k]).b, 0.6f); x -= 26; }
+                g.setColour (juce::Colours::white.withAlpha (sel || ov ? 1.0f : 0.90f)); g.setFont (lab (18.5f, false, 0.005f));
+            }
+            g.drawFittedText (p.name, r.withTrimmedLeft (120).withTrimmedRight (48).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
             const bool fav = proc.presets.isFavourite (keys[i]), so = hover == Hit { Hit::star, i }; genreIcon (g, fav ? "starOn" : "star", { r.getRight() - 39, r.getCentreY() - 13, 25, 25 }, fav ? juce::Colour (0xffd8ff4a) : juce::Colours::white.withAlpha (so ? 1.0f : 0.62f));
         }
         if (keys.isEmpty()) { g.setColour (art::dim); g.setFont (lab (18.0f, false)); g.drawFittedText (tab == Tab::favorites ? "Toca la estrella de un preset y aparece aqui." : genres[(size_t) genre].special == 2 ? "Aun no has guardado presets propios." : "Nada con ese filtro.", L.reduced (30).toNearestInt(), juce::Justification::centred, 3); }
@@ -279,14 +359,32 @@ void Library::paint (juce::Graphics& g)
 
     // ficha
     const auto D = detailBox(); box (D, 14); const float x = D.getX() + 18, w = D.getWidth() - 36;
-    if (auto* p = proc.presets.find (current))
+    if (saving)
+    {
+        g.setColour (juce::Colours::white); g.setFont (lab (20.0f, true, 0.01f)); g.drawText ("SAVE FX CHAIN", juce::Rectangle<float> (x, D.getY() + 14, w, 24), juce::Justification::centredLeft);
+        const auto r = saveGenreRect(); g.setColour (juce::Colour (0xff0c0911)); g.fillRect (r); g.setColour (juce::Colour (0xff3a3344)); g.drawRect (r, 1.0f);
+        g.setColour (art::text); g.setFont (lab (17.0f, false)); g.drawText (saveGenre, r.withTrimmedLeft (11), juce::Justification::centredLeft); g.setColour (art::lime); { juce::Path v; v.addTriangle (r.getRight() - 24, r.getCentreY() - 3, r.getRight() - 12, r.getCentreY() - 3, r.getRight() - 18, r.getCentreY() + 4); g.fillPath (v); }
+        for (int k = 0; k < 2; ++k)
+        {
+            const auto b = (k ? saveOkRect() : saveCancelRect()).reduced (3); const bool ov = hover.kind == (k ? Hit::saveOk : Hit::saveCancel); const auto c = k ? art::lime : art::violet;
+            g.setColour (c.withAlpha (ov ? 0.24f : 0.10f)); g.fillRoundedRectangle (b, 17); if (k) art::neonRect (g, b, 17, art::lime, art::green, 2.0f, 0.9f); else { g.setColour (c.withAlpha (0.8f)); g.drawRoundedRectangle (b, 17, 1.3f); }
+            g.setFont (lab (18.0f, true, 0.02f)); g.setColour (k ? art::lime : art::text.withAlpha (0.85f)); g.drawText (k ? "SAVE" : "CANCEL", b, juce::Justification::centred);
+        }
+    }
+    else if (const auto p = info (current); p.ok)
     {
         if (auto* im = wave (current, true)) g.drawImage (*im, { D.getX() + 7, D.getY() + 10, D.getWidth() - 14, 126 });
-        g.setColour (juce::Colours::white); g.setFont (lab (22.0f, true, 0.005f)); g.drawFittedText (p->name, juce::Rectangle<float> (x, D.getY() + 142, w, 26).toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
-        juce::StringArray g2; for (auto& s : p->genres) { if (g2.size() == 2) break; g2.add (s.trim()); } const auto sub = (g2.isEmpty() ? juce::String (p->isUser ? "My preset" : "INSANE") : g2.joinIntoString (", ")) + U ("  •  ") + (p->family.isNotEmpty() ? p->family : juce::String ("Vocal FX"));
+        g.setColour (juce::Colours::white); g.setFont (lab (22.0f, true, 0.005f)); g.drawFittedText (p.name, juce::Rectangle<float> (x, D.getY() + 142, w, 26).toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
+        juce::StringArray g2; for (auto& s : p.genres) { if (g2.size() == 2) break; g2.add (s.trim()); } const auto sub = (g2.isEmpty() ? juce::String (p.own ? "My preset" : "INSANE") : g2.joinIntoString (", ")) + U ("  •  ") + (p.family.isNotEmpty() ? p.family : juce::String ("Vocal FX"));
         g.setColour (art::text.withAlpha (0.8f)); g.setFont (lab (17.0f, false, 0.005f)); g.drawFittedText (sub, juce::Rectangle<float> (x, D.getY() + 168, w, 22).toNearestInt(), juce::Justification::centredLeft, 1, 0.7f);
         g.setColour (juce::Colour (0xff2a2433)); g.fillRect (x, D.getY() + 196, w, 1.0f); g.setColour (art::lime.withAlpha (0.8f)); g.fillRect (x, D.getY() + 195.5f, 7.0f, 2.0f);
-        g.setColour (art::text.withAlpha (0.62f)); g.setFont (lab (16.5f, false, 0.005f)); g.drawFittedText (p->autoDescription(), juce::Rectangle<float> (x, D.getY() + 204, w, 66).toNearestInt(), juce::Justification::topLeft, 3, 0.9f);
+        g.setColour (art::text.withAlpha (0.62f)); g.setFont (lab (16.5f, false, 0.005f)); g.drawFittedText (p.desc, juce::Rectangle<float> (x, D.getY() + 204, w, p.chain ? 42.0f : 66.0f).toNearestInt(), juce::Justification::topLeft, p.chain ? 2 : 3, 0.9f);
+        if (p.chain) { g.setColour (art::lime.withAlpha (0.85f)); g.setFont (lab (15.0f, true, 0.02f)); g.drawFittedText (p.fx.joinIntoString ("  >  "), juce::Rectangle<float> (x, D.getY() + 248, w, 20).toNearestInt(), juce::Justification::centredLeft, 1, 0.7f); }
+        if (canSave)
+        {
+            const auto q = saveRect().reduced (3); g.setColour (art::violet.withAlpha (hover.kind == Hit::save ? 0.26f : 0.10f)); g.fillRoundedRectangle (q, 17); g.setColour (art::violet.brighter (0.3f)); g.drawRoundedRectangle (q, 17, 1.3f);
+            g.setColour (art::text.withAlpha (0.92f)); g.setFont (lab (17.0f, true, 0.02f)); g.drawText ("SAVE CHAIN", q, juce::Justification::centred);
+        }
         const auto b = loadRect(); const bool ov = hover.kind == Hit::load, done = loadedKey == current;
         g.setGradientFill (juce::ColourGradient (art::green.withAlpha (0.06f + (ov ? 0.16f : 0) + 0.4f * pulse), 0, b.getY(), art::green.withAlpha (0.18f + (ov ? 0.16f : 0) + 0.4f * pulse), 0, b.getBottom(), false)); g.fillRoundedRectangle (b.reduced (3), 17); art::neonRect (g, b.reduced (3), 17, art::lime, art::green, 2.0f, 0.9f + 0.5f * pulse + (ov ? 0.3f : 0));
         genreIcon (g, done ? "check" : "load", { b.getX() + 20, b.getCentreY() - 10, 20, 20 }, art::lime); g.setFont (lab (18.0f, true, 0.02f)); art::neonText (g, done ? "LOADED" : "LOAD PRESET", b.withTrimmedLeft (44).withTrimmedRight (8), art::lime, juce::Justification::centred, 0.5f);
@@ -306,8 +404,19 @@ void Library::mouseDown (const juce::MouseEvent& e)
         case Hit::genre: setGenre (h.i); break;
         case Hit::search: search.setVisible (true); search.grabKeyboardFocus(); repaint(); break;
         case Hit::star: { const auto k = keys[h.i]; proc.presets.toggleFavourite (k); repaint(); break; }
-        case Hit::row: current = keys[h.i]; repaint(); break;
+        case Hit::row:
+            current = keys[h.i]; repaint();
+            if (e.mods.isPopupMenu() && info (current).chain && info (current).own)
+            {
+                juce::PopupMenu m; m.setLookAndFeel (&getLookAndFeel()); m.addItem (1, "Borrar esta cadena");
+                m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [k = current, safe = juce::Component::SafePointer<Library> (this)] (int r) { if (safe != nullptr && r == 1 && safe->proc.chains.remove (k)) safe->refresh(); });
+            }
+            break;
         case Hit::load: loadSelected(); break;
+        case Hit::save: openSave(); break;
+        case Hit::saveOk: commitSave(); break;
+        case Hit::saveCancel: closeSave(); break;
+        case Hit::saveGenre: chooseGenre(); break;
         case Hit::none: break;
     }
 }
