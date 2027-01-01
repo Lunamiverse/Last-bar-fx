@@ -31,7 +31,7 @@ namespace insane
         virtual void hostChainMenu (juce::Component&) = 0;                // guardar / cargar cadenas
     };
 
-    class FxPanel : public juce::Component, public juce::SettableTooltipClient
+    class FxPanel : public juce::Component, public juce::SettableTooltipClient, private juce::TextEditor::Listener
     {
     public:
         enum class View { curve, knobs, steps, recorder };
@@ -51,12 +51,14 @@ namespace insane
         juce::String getTooltip() override;
         static juce::Rectangle<float> plot() { return { 96, 64, 618, 156 }; }
         void toggleRecord();
+        bool isTyping() const { return box.isVisible(); }
+        void typeForTests (const juce::String& s) { box.setText (s, false); endEdit (true); }
         juce::int64 recordAt() const;
 
     private:
         struct Hit
         {
-            enum Kind { none, tab, shape, point, plot, smooth, random, reset, mode, knob, page, cell, rec, monitor, take, takePlay, takeDel, takeDrag, takeName, recUndo, takeNudge } kind = none; int i = -1, j = 0;
+            enum Kind { none, tab, shape, point, plot, smooth, random, reset, mode, knob, page, value, cell, rec, monitor, take, takePlay, takeDel, takeDrag, takeName, recUndo, takeNudge } kind = none; int i = -1, j = 0;
             bool operator== (const Hit& o) const { return kind == o.kind && i == o.i && j == o.j; }
         };
         Hit hitAt (juce::Point<float>) const;
@@ -71,11 +73,14 @@ namespace insane
         float playhead() const;                                           // 0..1 dentro del tramo, o -1
         void paintCell (const juce::MouseEvent&, bool first);
         void dragTake (int id);
+        void setKnob (int i, float v01);                                  // escribe la perilla en la zona (sin paso de deshacer)
+        void beginEdit (int knob); void endEdit (bool apply);             // valor exacto con el teclado
+        void textEditorReturnKeyPressed (juce::TextEditor&) override { endEdit (true); } void textEditorEscapeKeyPressed (juce::TextEditor&) override { endEdit (false); } void textEditorFocusLost (juce::TextEditor&) override { endEdit (true); }
 
         PanelHost& host; View view = View::curve;
         FxLayer shown; fx::Spec spec; Curve edit; juce::String fxId; art::FxColours col {};
         Hit hover, down; int dragPoint = -1, page = 0, cellValue = 0, cellRow = 0, lastCol = 0; float knobStart = 0, knobLive = 0; bool dirty = false; double sincePush = 1, t = 0; float lastPh = -1;
-        int confirmDel = 0; double confirmT = 0; bool dragging = false; juce::Random rnd; float level = 0; int takeScroll = 0;
+        int confirmDel = 0; double confirmT = 0; bool dragging = false; juce::Random rnd; float level = 0; int takeScroll = 0; juce::TextEditor box; int editing = -1;
     };
 
     class SmartBpm : public juce::Component, public juce::SettableTooltipClient, private juce::TextEditor::Listener
@@ -100,7 +105,7 @@ namespace insane
         PanelHost& host; Hit hover = none, down = none; double start = 0, t = 0; float tapGlow = 0, beatGlow = 0; int lastBeat = -1; juce::TextEditor box; juce::String lastText; bool canUse = false;
     };
 
-    class FxChain : public juce::Component, public juce::SettableTooltipClient
+    class FxChain : public juce::Component, public juce::SettableTooltipClient, private juce::TextEditor::Listener
     {
     public:
         explicit FxChain (PanelHost&);
@@ -116,11 +121,16 @@ namespace insane
         juce::String getTooltip() override;
         bool wetOnly = false;                                             // que lleva el archivo al arrastrar un efecto
         exporter::Options optionsFor (int row) const;                     // row < 0 = toda la cadena (o los compases elegidos)
+        bool isTyping() const { return box.isVisible(); }
+        void typeForTests (const juce::String& s) { box.setText (s, false); endEdit (true); }
     private:
-        struct Hit { enum Kind { none, row, grip, dot, del, menu, up, down, out } kind = none; int i = -1; bool operator== (const Hit& o) const { return kind == o.kind && i == o.i; } };
+        struct Hit { enum Kind { none, row, grip, dot, del, menu, up, down, out, lane, wet, copy } kind = none; int i = -1; bool operator== (const Hit& o) const { return kind == o.kind && i == o.i; } };
         Hit hitAt (juce::Point<float>) const; juce::Rectangle<float> rowRect (int) const; const std::vector<FxLayer>* layers() const;
         void dragOut (int row);
-        PanelHost& host; Hit hover, pressed; std::set<int> multi; int multiZone = 0; float scroll = 0, dragY = 0; int from = -1, to = -1; bool outside = false; double t = 0; float lv = 0;
+        juce::Rectangle<float> laneRect (int) const, wetRect (int) const; bool detailed (int row) const;      // segunda linea de la fila: rama y dry/wet
+        void duplicate (int row);
+        void endEdit (bool apply); void textEditorReturnKeyPressed (juce::TextEditor&) override { endEdit (true); } void textEditorEscapeKeyPressed (juce::TextEditor&) override { endEdit (false); } void textEditorFocusLost (juce::TextEditor&) override { endEdit (true); }
+        PanelHost& host; Hit hover, pressed; std::set<int> multi; int multiZone = 0; float scroll = 0, dragY = 0; int from = -1, to = -1; bool outside = false; double t = 0; float lv = 0; float dragStart = 0; bool changed = false; juce::TextEditor box; int editing = -1;
         static constexpr float top = 46, rowH = 38, listH = 156;
     };
 }

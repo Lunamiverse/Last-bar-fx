@@ -1,4 +1,6 @@
 #include "Panels.h"
+#include "LayerMeta.h"
+#include "KeyMap.h"
 
 namespace insane
 {
@@ -13,6 +15,10 @@ static void drawPill (juce::Graphics& g, R r, const juce::String& s, juce::Colou
     g.setFont (F (h)); g.setColour (on ? c.brighter (0.55f) : art::text.withAlpha (over ? 1.0f : 0.8f)); g.drawText (s, r, centred);
 }
 
+// casilla para escribir un valor exacto: aparece encima del numero y se va con Enter, Esc o al tocar otra cosa
+static void styleBox (juce::TextEditor& b, float h) { b.setJustification (centred); b.setInputRestrictions (12); b.setFont (F (h)); b.setBorder ({}); b.setIndents (2, 1); b.setColour (juce::TextEditor::backgroundColourId, juce::Colour (0xff0a0810)); b.setColour (juce::TextEditor::textColourId, art::lime); b.setColour (juce::TextEditor::outlineColourId, art::green); b.setColour (juce::TextEditor::focusedOutlineColourId, art::green); }
+static void openBox (juce::TextEditor& b, R r, const juce::String& s) { b.setBounds (r.toNearestInt()); b.setText (s, false); b.setVisible (true); b.grabKeyboardFocus(); b.selectAll(); }
+
 static void exportAndDrag (PanelHost& h, std::vector<exporter::Options> os, juce::Component* src)
 {
     juce::StringArray files; juce::MouseCursor::showWaitCursor();
@@ -25,14 +31,14 @@ static void exportAndDrag (PanelHost& h, std::vector<exporter::Options> os, juce
 //==============================================================================
 //  FX CURVE / KNOBS / STEPS / RECORDER
 //==============================================================================
-FxPanel::FxPanel (PanelHost& h) : host (h) { setRepaintsOnMouseActivity (false); }
+FxPanel::FxPanel (PanelHost& h) : host (h) { setRepaintsOnMouseActivity (false); styleBox (box, 16.0f); box.addListener (this); addChildComponent (box); }
 
-void FxPanel::setView (View v) { if (v == View::steps && spec.gridCols == 0) v = View::knobs; view = v; page = 0; confirmDel = 0; repaint(); }
+void FxPanel::setView (View v) { endEdit (false); if (v == View::steps && spec.gridCols == 0) v = View::knobs; view = v; page = 0; confirmDel = 0; repaint(); }
 
 void FxPanel::refresh()
 {
     shown = host.hostShown(); const auto id = shown.presetKey.startsWith ("fx:") ? shown.presetKey.substring (3) : juce::String ("preset");
-    spec = fx::spec (shown); if (id != fxId) { page = 0; fxId = id; } col = art::fxColours (id);
+    spec = fx::spec (shown); if (id != fxId) { endEdit (false); page = 0; fxId = id; } col = art::fxColours (id);
     if (dragPoint < 0 && ! dirty) edit = shown.curve;
     if (view == View::steps && spec.gridCols == 0) view = View::knobs;
     page = juce::jmin (page, juce::jmax (0, ((int) spec.knobs.size() - 1) / 6)); repaint();
@@ -64,7 +70,7 @@ FxPanel::Hit FxPanel::hitAt (P p) const
     if (view == View::knobs || view == View::steps) for (int i = 0; i < spec.modes.size(); ++i) if (modeRect (i).contains (p)) return { Hit::mode, i };
     if (view == View::knobs)
     {
-        for (int i = 0; i < 6; ++i) if (page * 6 + i < (int) spec.knobs.size()) if (R (118, 150).withCentre (knobAt (i)).contains (p)) return { Hit::knob, page * 6 + i };
+        for (int i = 0; i < 6; ++i) if (page * 6 + i < (int) spec.knobs.size()) if (R (92, 24).withCentre (knobAt (i).translated (0, 66)).contains (p)) return { Hit::value, page * 6 + i }; else if (R (118, 150).withCentre (knobAt (i)).contains (p)) return { Hit::knob, page * 6 + i };
         if (spec.knobs.size() > 6 && R (770, 222, 44, 24).contains (p)) return { Hit::page };
     }
     if (view == View::steps)
@@ -186,12 +192,14 @@ void FxPanel::paintKnobs (juce::Graphics& g)
     for (int i = 0; i < spec.modes.size(); ++i) drawPill (g, modeRect (i), spec.modes[i], col.a, i == md, hover == Hit { Hit::mode, i }, 14.5f);
     for (int s = 0; s < 6; ++s)
     {
-        const int i = page * 6 + s; if (i >= (int) spec.knobs.size()) break; const auto& k = spec.knobs[(size_t) i]; auto it = shown.values.find (k.id); const float v = it != shown.values.end() ? it->second : k.def; const P c = knobAt (s); const bool hot = hover == Hit { Hit::knob, i } || down == Hit { Hit::knob, i };
+        const int i = page * 6 + s; if (i >= (int) spec.knobs.size()) break; const auto& k = spec.knobs[(size_t) i]; auto it = shown.values.find (k.id); const float v = it != shown.values.end() ? it->second : k.def; const P c = knobAt (s); const bool hot = hover == Hit { Hit::knob, i } || down == Hit { Hit::knob, i } || down == Hit { Hit::value, i }, lock = meta::locked (shown, k.id);
         const auto cl = s % 2 == 0 ? col.a : col.b; g.setColour (art::text.withAlpha (0.95f)); g.setFont (F (15.5f)); g.drawText (k.label.toUpperCase(), R (126, 20).withCentre ({ c.x, 81 }), centred);
+        if (lock || hover == Hit { Hit::knob, i })       // candado: el azar y las variaciones no tocan esta perilla
+        { const float x = c.x + 50, y = 103; g.setColour (lock ? art::lime : art::text.withAlpha (0.35f)); juce::Path u; u.addCentredArc (x, y - 3, 3.6f, 4.6f, 0, -1.57f, 1.57f, true); g.strokePath (u, juce::PathStrokeType (1.6f)); if (lock) g.fillRoundedRectangle (R (11, 8.5f).withCentre ({ x, y + 2 }), 1.6f); else g.drawRoundedRectangle (R (11, 8.5f).withCentre ({ x, y + 2 }), 1.6f, 1.2f); }
         const float rr = 47, a0 = -2.05f, a1 = 2.05f, an = a0 + v * (a1 - a0); art::drawKnob (g, c, 41); juce::Path tr; tr.addCentredArc (c.x, c.y, rr, rr, 0, a0, a1, true); g.setColour (juce::Colour (0xff5a5068).withAlpha (0.7f)); g.strokePath (tr, juce::PathStrokeType (1.6f));
         if (v > 0.004f) { juce::Path p; p.addCentredArc (c.x, c.y, rr, rr, 0, a0, an, true); art::neonPath (g, p, cl.interpolatedWith (juce::Colours::white, hot ? 0.45f : 0.25f), cl, 3.4f, hot ? 1.1f : 0.75f); }
         auto at = [&] (float q) { return P (c.x + std::sin (an) * q, c.y - std::cos (an) * q); }; juce::Path m; m.startNewSubPath (at (15)); m.lineTo (at (27)); g.setColour (juce::Colours::white); g.strokePath (m, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        g.setFont (F (16.5f, false)); g.setColour (art::text); g.drawText (k.text (v), R (110, 20).withCentre ({ c.x, 214 }), centred);
+        g.setFont (F (16.5f, false)); g.setColour (hover == Hit { Hit::value, i } ? art::lime : art::text); g.drawText (k.text (v), R (110, 20).withCentre ({ c.x, 214 }), centred);
         if (! k.choices.isEmpty()) { g.setColour (cl); juce::Path q; for (float sg : { -1.0f, 1.0f }) { const float x = c.x + sg * 46; q.startNewSubPath (x - sg * 3, 209); q.lineTo (x + sg * 2, 214); q.lineTo (x - sg * 3, 219); } g.strokePath (q, juce::PathStrokeType (1.8f)); }
     }
     if (spec.knobs.size() > 6) pill (g, { 770, 222, 44, 24 }, juce::String (page + 1) + "/" + juce::String (((int) spec.knobs.size() + 5) / 6), col.a, false, hover.kind == Hit::page);
@@ -286,7 +294,13 @@ void FxPanel::dragTake (int id) { exporter::Options o; o.what = exporter::What::
 
 void FxPanel::mouseDown (const juce::MouseEvent& e)
 {
-    down = hitAt (e.position); dragging = false; auto& rec = host.processor().recorder; const auto r = host.hostRange(); const double beats = r.getLength() / juce::jmax (1.0, host.hostBar()) * 4.0;
+    endEdit (true); down = hitAt (e.position); dragging = false;
+    if (e.mods.isPopupMenu() && (down.kind == Hit::knob || down.kind == Hit::value))
+    {
+        const auto id = spec.knobs[(size_t) down.i].id; const bool on = ! meta::locked (shown, id); down = {};
+        host.hostBegin(); host.hostChange ([&] (FxLayer& l) { meta::setLocked (l, id, on); }); host.hostSay (on ? "KNOB LOCKED" : "KNOB UNLOCKED"); refresh(); return;
+    }
+    auto& rec = host.processor().recorder; const auto r = host.hostRange(); const double beats = r.getLength() / juce::jmax (1.0, host.hostBar()) * 4.0;
     switch (down.kind)
     {
         case Hit::tab: if (down.i < 2 || spec.gridCols > 0) setView ((View) down.i); break;
@@ -303,7 +317,7 @@ void FxPanel::mouseDown (const juce::MouseEvent& e)
             size_t at = 0; while (at < edit.pts.size() && edit.pts[at].x <= p.x) ++at; edit.pts.insert (edit.pts.begin() + (long) at, p); edit.shape = -1; dragPoint = (int) at; dirty = true; break;
         }
         case Hit::mode: host.hostBegin(); host.hostChange ([this] (FxLayer& l) { l.values["size"] = (float) down.i; const auto sp = fx::spec (l); for (auto& k : sp.knobs) if (l.values.count (k.id) == 0) l.values[k.id] = k.def; if (sp.gridCols > 0 && l.grid.empty()) { fx::loadPattern (l, 0); if (l.grid.empty()) l.grid.assign ((size_t) sp.gridCols, 1); } }); refresh(); break;
-        case Hit::knob: { const auto& k = spec.knobs[(size_t) down.i]; auto it = shown.values.find (k.id); knobStart = knobLive = it != shown.values.end() ? it->second : k.def; host.hostBegin(); break; }
+        case Hit::knob: case Hit::value: { const auto& k = spec.knobs[(size_t) down.i]; auto it = shown.values.find (k.id); knobStart = knobLive = it != shown.values.end() ? it->second : k.def; if (down.kind == Hit::knob) host.hostBegin(); break; }
         case Hit::page: page = (page + 1) % (((int) spec.knobs.size() + 5) / 6); break;
         case Hit::cell: host.hostBegin(); paintCell (e, true); break;
         case Hit::rec: toggleRecord(); break;
@@ -326,16 +340,35 @@ void FxPanel::mouseDrag (const juce::MouseEvent& e)
         auto& p = edit.pts[(size_t) dragPoint]; float x = (float) juce::jlimit (0.0, 1.0, (s - r.getStart()) / juce::jmax (1.0, r.getLength())); if (dragPoint > 0) x = juce::jmax (x, edit.pts[(size_t) dragPoint - 1].x); if (dragPoint < n - 1) x = juce::jmin (x, edit.pts[(size_t) dragPoint + 1].x);
         p = { x, juce::jlimit (0.0f, 1.0f, (b.getBottom() - e.position.y) / b.getHeight()) }; edit.shape = -1; dirty = true; push (false); repaint(); return;
     }
-    if (down.kind == Hit::knob)
+    if (down.kind == Hit::value && ! dragging) { if (e.getDistanceFromDragStart() < 3) return; dragging = true; host.hostBegin(); }
+    if (down.kind == Hit::knob || down.kind == Hit::value)
     {
         const auto& k = spec.knobs[(size_t) down.i]; float v = juce::jlimit (0.0f, 1.0f, knobStart + (float) (e.getDistanceFromDragStartX() - e.getDistanceFromDragStartY()) / (e.mods.isShiftDown() ? 1100.0f : 190.0f)); if (! k.choices.isEmpty()) v = fx::KnobSpec::forIndex (k.index (v), k.choices.size());
-        if (std::abs (v - knobLive) < 1.0e-5f) return; knobLive = v; const auto id = k.id; const bool pat = id == "pattern" && (fxId == "seq"); const int pi = k.index (v); host.hostChange ([&] (FxLayer& l) { l.values[id] = v; if (pat) fx::loadPattern (l, pi); }); refresh(); return;
+        if (std::abs (v - knobLive) < 1.0e-5f) return; knobLive = v; setKnob (down.i, v); return;
     }
     if (down.kind == Hit::cell) { paintCell (e, false); return; }
     if (down.kind == Hit::takeDrag && ! dragging && e.getDistanceFromDragStart() > 5) { dragging = true; dragTake (down.i); }
 }
 
-void FxPanel::mouseUp (const juce::MouseEvent&) { if (dirty) push (true); dragPoint = -1; down = {}; refresh(); }
+void FxPanel::mouseUp (const juce::MouseEvent&) { if (dirty) push (true); const int type = down.kind == Hit::value && ! dragging ? down.i : -1; dragPoint = -1; down = {}; refresh(); if (type >= 0) beginEdit (type); }
+void FxPanel::setKnob (int i, float v)
+{
+    const auto k = spec.knobs[(size_t) i]; const bool pat = k.id == "pattern" && fxId == "seq"; host.hostChange ([&] (FxLayer& l) { l.values[k.id] = v; if (pat) fx::loadPattern (l, k.index (v)); }); refresh();
+}
+void FxPanel::beginEdit (int i)
+{
+    if (i >= (int) spec.knobs.size()) return; const auto& k = spec.knobs[(size_t) i]; auto it = shown.values.find (k.id); editing = i;
+    openBox (box, R (104, 24).withCentre (knobAt (i - page * 6).translated (0, 66)), k.text (it != shown.values.end() ? it->second : k.def)); repaint();
+}
+void FxPanel::endEdit (bool apply)
+{
+    if (! box.isVisible()) return; const int i = editing; editing = -1; const auto s = box.getText(); box.setVisible (false); repaint();
+    if (! apply || ! juce::isPositiveAndBelow (i, (int) spec.knobs.size())) return;
+    const auto k = spec.knobs[(size_t) i]; auto it = shown.values.find (k.id); const float old = it != shown.values.end() ? it->second : k.def; float v = old;
+    if (s.trim() == k.text (old).trim()) return;                          // sin cambios: el valor guardado puede ser mas fino que el texto
+    if (! fx::parseKnob (k, s, v)) { host.hostSay ("TYPE A NUMBER LIKE " + k.text (old)); return; }
+    if (std::abs (v - old) > 1.0e-6f) { host.hostBegin(); setKnob (i, v); }
+}
 void FxPanel::mouseMove (const juce::MouseEvent& e)
 {
     const auto h = hitAt (e.position); if (h == hover) return; hover = h;
@@ -353,7 +386,7 @@ void FxPanel::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelD
     if (h.kind != Hit::knob || std::abs (w.deltaY) < 1.0e-4f) return;
     const auto& k = spec.knobs[(size_t) h.i]; auto it = shown.values.find (k.id); float v = it != shown.values.end() ? it->second : k.def;
     if (! k.choices.isEmpty()) { if (sincePush < 0.09) return; sincePush = 0; v = fx::KnobSpec::forIndex (juce::jlimit (0, k.choices.size() - 1, k.index (v) + (w.deltaY > 0 ? 1 : -1)), k.choices.size()); } else v = juce::jlimit (0.0f, 1.0f, v + w.deltaY * 0.12f);
-    const auto id = k.id; const int pi = k.index (v); const bool pat = id == "pattern" && fxId == "seq"; host.hostChange ([&] (FxLayer& l) { l.values[id] = v; if (pat) fx::loadPattern (l, pi); }); refresh();
+    setKnob (h.i, v);
 }
 juce::String FxPanel::getTooltip()
 {
@@ -366,7 +399,8 @@ juce::String FxPanel::getTooltip()
         case Hit::smooth: return "Curva suave, o lineas rectas con esquinas";
         case Hit::random: return view == View::steps ? "Patron al azar" : "Curva al azar, en tiempo";
         case Hit::reset: return view == View::steps ? "Vuelve al patron de fabrica" : "Vuelve a efecto completo";
-        case Hit::knob: return "Arrastra para cambiar. Shift: fino. Doble clic: valor de fabrica";
+        case Hit::knob: return "Arrastra para cambiar. Shift: fino. Doble clic: valor de fabrica. Clic derecho: candado (el azar no la toca)";
+        case Hit::value: return "Clic: escribe el valor exacto";
         case Hit::rec: return "Graba lo que entra a esta pista. Si FL esta sonando, la toma queda donde la cantaste";
         case Hit::monitor: return "ON: te oyes mientras grabas. OFF: INSANE calla tu voz en directo mientras grabas (evita el doble si ya te oyes por tu interfaz)";
         case Hit::take: return "Enciende o apaga esta toma en la cancion";
@@ -483,21 +517,26 @@ juce::String SmartBpm::getTooltip()
 //==============================================================================
 //  FX CHAIN
 //==============================================================================
-FxChain::FxChain (PanelHost& h) : host (h) {}
+FxChain::FxChain (PanelHost& h) : host (h) { styleBox (box, 14.0f); box.addListener (this); addChildComponent (box); }
 const std::vector<FxLayer>* FxChain::layers() const { auto* r = host.processor().timeline.findRegion (host.hostZone()); return r != nullptr ? &r->layers : nullptr; }
 R FxChain::rowRect (int i) const { return { 8, top + (float) i * rowH - scroll, 195, rowH }; }
+R FxChain::laneRect (int i) const { const auto r = rowRect (i); return { r.getX() + 56, r.getY() + 20, 30, 16 }; }
+R FxChain::wetRect (int i) const { const auto r = rowRect (i); return { r.getX() + 88, r.getY() + 20, 74, 16 }; }
+bool FxChain::detailed (int i) const { if (i == hover.i || i == editing || (i == pressed.i && from < 0)) return true; const auto& l = (*layers())[(size_t) i]; return meta::lane (l) > 0 || meta::wet (l) < 0.9999f; }
 FxChain::Hit FxChain::hitAt (P p) const
 {
     if (p.y < top - 2) return p.x > 168 ? Hit { Hit::menu } : Hit { Hit::out };
-    if (p.y > top + listH) { if (p.x > 168) return { Hit::down }; if (p.x > 134) return { Hit::up }; return {}; }
-    if (auto* l = layers()) for (int i = 0; i < (int) l->size(); ++i) if (rowRect (i).contains (p)) { const float x = p.x - 8; return { x < 26 ? Hit::grip : x < 54 ? Hit::dot : x > 164 ? Hit::del : Hit::row, i }; }
+    if (p.y > top + listH) { if (p.x > 168) return { Hit::down }; if (p.x > 134) return { Hit::up }; if (p.x > 96) return { Hit::copy }; return {}; }
+    if (auto* l = layers()) for (int i = 0; i < (int) l->size(); ++i) if (rowRect (i).contains (p)) { if (laneRect (i).contains (p)) return { Hit::lane, i }; if (wetRect (i).contains (p)) return { Hit::wet, i }; const float x = p.x - 8; return { x < 26 ? Hit::grip : x < 54 ? Hit::dot : x > 164 ? Hit::del : Hit::row, i }; }
     return {};
 }
-static bool isOff (const FxLayer& l) { auto it = l.values.find ("off"); return it != l.values.end() && it->second > 0.5f; }
+static bool isOff (const FxLayer& l) { return meta::bypassed (l); }
+static juce::Colour laneColour (int ln) { const juce::Colour c[] = { art::dim, art::lime, art::cyan, art::magenta, juce::Colour (0xffffb52e) }; return c[juce::jlimit (0, 4, ln)]; }
+static juce::String laneName (int ln) { return ln == 0 ? juce::String() : juce::String::charToString ((juce::juce_wchar) ('A' + ln - 1)); }
 
 void FxChain::tick (float dt, float live)
 {
-    t += dt; lv += (live - lv) * 0.3f; if (host.hostZone() != multiZone) { multiZone = host.hostZone(); multi.clear(); scroll = 0; repaint(); }
+    t += dt; lv += (live - lv) * 0.3f; if (host.hostZone() != multiZone) { endEdit (false); multiZone = host.hostZone(); multi.clear(); scroll = 0; repaint(); }
     auto& tl = host.processor().timeline; if (layers() != nullptr && (tl.uiPlaying.load() || tl.isAuditioning())) repaint();
 }
 
@@ -522,11 +561,21 @@ void FxChain::paint (juce::Graphics& g)
             const P d (r.getX() + 40, r.getCentreY());
             if (i < n - 1 && from < 0) { g.setColour (fc.a.withAlpha (0.35f * al)); g.fillRect (d.x - 0.8f, d.y + 9, 1.6f, rowH - 18); if (run) { const float q = (float) std::fmod (t * 1.6 + 0.25 * i, 1.0); g.setColour (juce::Colours::white.withAlpha (0.25f + 0.75f * juce::jmin (1.0f, lv * 2))); g.fillEllipse (R (4.5f, 4.5f).withCentre ({ d.x, d.y + 9 + q * (rowH - 18) })); } }
             if (off) { g.setColour (fc.a.withAlpha (0.6f)); g.drawEllipse (R (14, 14).withCentre (d), 1.6f); } else { g.setColour (fc.a.withAlpha (0.3f + (run ? 0.3f * lv : 0))); g.fillEllipse (R (24, 24).withCentre (d)); juce::ColourGradient cg (fc.a.brighter (0.5f), d.x - 4, d.y - 5, fc.b.darker (0.2f), d.x + 6, d.y + 8, false); g.setGradientFill (cg); g.fillEllipse (R (15, 15).withCentre (d)); }
-            g.setColour (art::text.withAlpha (al)); g.setFont (F (17.0f, false, 0.01f)); g.drawFittedText (host.hostName (l.presetKey), r.withTrimmedLeft (58).withTrimmedRight (32).toNearestInt(), left, 1, 0.75f);
+            g.setColour (art::text.withAlpha (al)); g.setFont (F (17.0f, false, 0.01f)); const bool det = detailed (i); g.drawFittedText (host.hostName (l.presetKey), (det ? r.withHeight (23) : r).withTrimmedLeft (58).withTrimmedRight (32).toNearestInt(), left, 1, 0.75f);
+            if (det)
+            {
+                const float dy = r.getY() - rowRect (i).getY(); const int ln = meta::lane (l); const float w = meta::wet (l); const auto a = laneRect (i).translated (0, dy), b = wetRect (i).translated (0, dy); const bool ha = hover == Hit { Hit::lane, i }, hb = hover == Hit { Hit::wet, i }; const auto lc = laneColour (ln);
+                // rama: letra y color; el fondo de la pastilla es su nivel
+                const auto q = a.reduced (1, 1.5f); g.setColour (lc.withAlpha (ln > 0 ? 0.13f : 0.05f)); g.fillRoundedRectangle (q, 6); if (ln > 0) { g.setColour (lc.withAlpha (0.3f)); g.fillRoundedRectangle (q.withWidth (juce::jmax (6.0f, q.getWidth() * 0.5f * meta::laneGain (l))), 6); }
+                g.setColour (lc.withAlpha ((ha ? 1.0f : 0.6f) * al)); g.drawRoundedRectangle (q, 6, 1); g.setFont (F (12.5f));
+                if (ln > 0) { g.setColour (lc.brighter (0.5f).withAlpha (al)); g.drawText (laneName (ln), q, centred); } else { juce::Path k; const auto c = q.getCentre(); k.startNewSubPath (c.x - 7, c.y); k.lineTo (c.x - 3, c.y); k.lineTo (c.x + 1, c.y - 3.5f); k.lineTo (c.x + 7, c.y - 3.5f); k.startNewSubPath (c.x - 3, c.y); k.lineTo (c.x + 1, c.y + 3.5f); k.lineTo (c.x + 7, c.y + 3.5f); g.strokePath (k, juce::PathStrokeType (1.3f)); }
+                if (i != editing) { g.setFont (F (12.5f, false)); g.setColour (art::text.withAlpha ((hb ? 1.0f : 0.72f) * al)); g.drawText ("WET", b.withWidth (28), left); g.drawText (juce::String (juce::roundToInt (w * 100)) + "%", b.withTrimmedLeft (28), juce::Justification::centredRight); g.setColour (art::text.withAlpha (0.15f)); g.fillRect (b.getX(), b.getBottom() - 1.5f, b.getWidth(), 1.5f); g.setColour (fc.a.withAlpha (0.9f * al)); g.fillRect (b.getX(), b.getBottom() - 1.5f, b.getWidth() * w, 1.5f); }
+            }
             const float x = r.getRight() - 17, y = r.getCentreY(); g.setColour (hover == Hit { Hit::del, i } ? art::red : art::text.withAlpha (0.9f)); g.drawLine (x - 5.5f, y - 5.5f, x + 5.5f, y + 5.5f, 1.9f); g.drawLine (x - 5.5f, y + 5.5f, x + 5.5f, y - 5.5f, 1.9f);
         }
     }
     g.setFont (F (15.5f, false)); g.setColour (art::text.withAlpha (ls != nullptr && ls->size() > 1 ? 0.9f : 0.45f)); g.drawText ("Reorder", R (16, top + listH + 8, 90, 24), left);
+    { const float x = 115, y = top + listH + 20; g.setColour (hover.kind == Hit::copy ? art::lime : art::text.withAlpha (host.hostLayer() >= 0 ? 0.85f : 0.4f)); g.drawRoundedRectangle (x - 7, y - 7, 10, 10, 2, 1.5f); juce::Path q; q.startNewSubPath (x + 3, y - 3); q.lineTo (x + 7, y - 3); q.lineTo (x + 7, y + 7); q.lineTo (x - 3, y + 7); q.lineTo (x - 3, y + 3); g.strokePath (q, juce::PathStrokeType (1.5f)); }
     for (int k = 0; k < 2; ++k) { const float x = k == 0 ? 151.0f : 185.0f, y = top + listH + 20, s = k == 0 ? -1.0f : 1.0f; juce::Path a; a.startNewSubPath (x, y - s * 7); a.lineTo (x, y + s * 7); a.startNewSubPath (x - 5, y + s * 2); a.lineTo (x, y + s * 7); a.lineTo (x + 5, y + s * 2); g.setColour (hover.kind == (k == 0 ? Hit::up : Hit::down) ? art::lime : art::text.withAlpha (ls != nullptr && ls->size() > 1 ? 0.85f : 0.4f)); g.strokePath (a, juce::PathStrokeType (1.9f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
 }
 
@@ -540,9 +589,11 @@ void FxChain::dragOut (int row) { exportAndDrag (host, { optionsFor (row) }, thi
 
 void FxChain::mouseDown (const juce::MouseEvent& e)
 {
-    pressed = hitAt (e.position); outside = false; auto& tl = host.processor().timeline; const int z = host.hostZone(), sel = host.hostLayer();
+    endEdit (true); changed = false; pressed = hitAt (e.position); outside = false; auto& tl = host.processor().timeline; const int z = host.hostZone(), sel = host.hostLayer();
     if (pressed.kind == Hit::menu || e.mods.isPopupMenu()) { host.hostChainMenu (*this); pressed = {}; return; }
     if (pressed.kind == Hit::row) { if (e.mods.isCommandDown() || e.mods.isShiftDown()) { if (multi.empty() && sel >= 0) multi.insert (sel); if (multi.count (pressed.i)) multi.erase (pressed.i); else multi.insert (pressed.i); } else { if (multi.count (pressed.i) == 0) multi.clear(); host.hostSelectLayer (pressed.i); } }
+    if (pressed.kind == Hit::lane || pressed.kind == Hit::wet) { const auto& l = (*layers())[(size_t) pressed.i]; dragStart = pressed.kind == Hit::wet ? meta::wet (l) : meta::laneGain (l); host.hostSelectLayer (pressed.i); }
+    if (pressed.kind == Hit::copy) { if (sel >= 0) duplicate (sel); else host.hostSay ("PICK AN EFFECT FIRST"); }
     if (pressed.kind == Hit::dot) { tl.pushUndo(); auto ls = *layers(); auto& l = ls[(size_t) pressed.i]; if (isOff (l)) l.values.erase ("off"); else l.values["off"] = 1; tl.setLayers (z, ls); host.hostSelectLayer (pressed.i); }
     if (pressed.kind == Hit::del) { tl.pushUndo(); multi.clear(); const bool last = layers()->size() == 1; const int i = pressed.i; tl.removeLayer (z, i); host.hostSelectLayer (last ? -1 : juce::jmax (0, i - 1)); pressed = {}; }
     if ((pressed.kind == Hit::up || pressed.kind == Hit::down) && layers() != nullptr && sel >= 0) { const int d = sel + (pressed.kind == Hit::up ? -1 : 1); if (d >= 0 && d < (int) layers()->size()) { tl.pushUndo(); multi.clear(); tl.moveLayer (z, sel, d); host.hostSelectLayer (d); } }
@@ -551,26 +602,55 @@ void FxChain::mouseDown (const juce::MouseEvent& e)
 void FxChain::mouseDrag (const juce::MouseEvent& e)
 {
     if (outside || e.getDistanceFromDragStart() < 5) return;
+    if (pressed.i >= 0 && (layers() == nullptr || pressed.i >= (int) layers()->size())) return;      // la zona cambio mientras arrastraba
     if (pressed.kind == Hit::out) { outside = true; dragOut (-1); return; }
+    if (pressed.kind == Hit::wet || (pressed.kind == Hit::lane && meta::lane ((*layers())[(size_t) pressed.i]) > 0))
+    {
+        auto& tl = host.processor().timeline; const bool w = pressed.kind == Hit::wet; const float d = (float) (e.getDistanceFromDragStartX() - e.getDistanceFromDragStartY()) / (e.mods.isShiftDown() ? 800.0f : 130.0f), v = std::round (juce::jlimit (0.0f, w ? 1.0f : 2.0f, dragStart + d) * 100) / 100; const int i = pressed.i;
+        const auto& l = (*layers())[(size_t) i]; if (std::abs (v - (w ? meta::wet (l) : meta::laneGain (l))) < 0.004f) return;
+        if (! changed) { changed = true; tl.pushUndo(); }
+        tl.editLayers (host.hostZone(), [&] (std::vector<FxLayer>& ls) { if (w) meta::setWet (ls[(size_t) i], v); else meta::setLaneGain (ls, i, v); });
+        if (! w) host.hostSay ("BRANCH " + laneName (meta::lane ((*layers())[(size_t) i])) + "  " + juce::String (juce::roundToInt (v * 100)) + "%"); repaint(); return;
+    }
     if (pressed.kind != Hit::row && pressed.kind != Hit::grip) return;
     // dentro del panel: reordenar. Fuera: el efecto sale como archivo
     if (! getLocalBounds().expanded (10).contains (e.getPosition())) { outside = true; from = to = -1; const int r = pressed.i; repaint(); dragOut (r); return; }
     from = pressed.i; dragY = (float) e.getDistanceFromDragStartY(); to = juce::jlimit (0, (int) layers()->size() - 1, from + juce::roundToInt (dragY / rowH)); repaint();
 }
+void FxChain::duplicate (int i)
+{
+    auto& tl = host.processor().timeline; tl.pushUndo(); multi.clear(); tl.editLayers (host.hostZone(), [i] (std::vector<FxLayer>& ls) { auto l = ls[(size_t) i]; l.values.erase ("uid"); ls.insert (ls.begin() + i + 1, l); meta::ensureUids (ls); });
+    host.hostSelectLayer (i + 1); host.hostSay ("EFFECT DUPLICATED");
+}
+void FxChain::endEdit (bool apply)
+{
+    if (! box.isVisible()) return; const int i = editing; editing = -1; const auto s = box.getText().replaceCharacter (',', '.').retainCharacters ("0123456789."); box.setVisible (false); repaint();
+    auto* ls = layers(); if (! apply || s.isEmpty() || ls == nullptr || ! juce::isPositiveAndBelow (i, (int) ls->size())) return;
+    const float v = juce::jlimit (0.0f, 1.0f, s.getFloatValue() * 0.01f); if (std::abs (v - meta::wet ((*ls)[(size_t) i])) < 0.0005f) return;
+    auto& tl = host.processor().timeline; tl.pushUndo(); tl.editLayers (host.hostZone(), [&] (std::vector<FxLayer>& q) { meta::setWet (q[(size_t) i], v); });
+}
 void FxChain::mouseUp (const juce::MouseEvent&)
 {
+    if (pressed.kind == Hit::lane && ! changed && ! outside && layers() != nullptr && pressed.i < (int) layers()->size())      // clic: en linea > A > B > C > D > en linea
+    {
+        const int i = pressed.i, ln = (meta::lane ((*layers())[(size_t) i]) + 1) % (meta::maxLanes + 1); auto& tl = host.processor().timeline; tl.pushUndo(); tl.editLayers (host.hostZone(), [&] (std::vector<FxLayer>& ls) { meta::setLane (ls, i, ln); });
+        host.hostSay (ln == 0 ? juce::String ("IN SERIES") : "PARALLEL BRANCH " + laneName (ln));
+    }
+    if (pressed.kind == Hit::wet && ! changed && ! outside) { const int i = pressed.i; pressed = {}; editing = i; openBox (box, wetRect (i).expanded (1, 1), juce::String (meta::wet ((*layers())[(size_t) i]) * 100, 1).replace (".0", "")); repaint(); return; }
     if (from >= 0 && to >= 0 && from != to) { auto& tl = host.processor().timeline; const int a = from, b = to; from = to = -1; multi.clear(); tl.pushUndo(); tl.moveLayer (host.hostZone(), a, b); host.hostSelectLayer (b); host.hostSay ("NEW ORDER"); }
     from = to = -1; pressed = {}; repaint();
 }
 void FxChain::mouseMove (const juce::MouseEvent& e) { const auto h = hitAt (e.position); if (h == hover) return; hover = h; setMouseCursor (h.kind == Hit::none ? juce::MouseCursor::NormalCursor : h.kind == Hit::grip || h.kind == Hit::out ? juce::MouseCursor::DraggingHandCursor : juce::MouseCursor::PointingHandCursor); repaint(); }
-void FxChain::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) { const int n = layers() != nullptr ? (int) layers()->size() : 0; scroll = juce::jlimit (0.0f, juce::jmax (0.0f, (float) n * rowH - listH), scroll - w.deltaY * 120.0f); repaint(); }
+void FxChain::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w) { endEdit (true); const int n = layers() != nullptr ? (int) layers()->size() : 0; scroll = juce::jlimit (0.0f, juce::jmax (0.0f, (float) n * rowH - listH), scroll - w.deltaY * 120.0f); repaint(); }
 juce::String FxChain::getTooltip()
 {
     switch (hover.kind)
     {
         case Hit::out: return "Arrastra este titulo a FL: sale la zona con toda su cadena (o los compases elegidos)";
         case Hit::row: case Hit::grip: return "Arrastra arriba o abajo: cambia el orden. Arrastra hacia afuera: saca SOLO este efecto a FL. Cmd/Ctrl + clic: elegir varios";
-        case Hit::dot: return "Encender / apagar este efecto"; case Hit::del: return "Quitarlo de la cadena"; case Hit::menu: return "Cadenas guardadas y archivos para tu DAW"; case Hit::up: return "Subir el efecto elegido"; case Hit::down: return "Bajar el efecto elegido"; default: return {};
+        case Hit::dot: return "Encender / apagar este efecto"; case Hit::del: return "Quitarlo de la cadena"; case Hit::lane: return "Rama en paralelo. Clic: en linea, A, B, C, D. Los efectos seguidos con letras distintas suenan a la vez y se mezclan. Arrastra la letra: nivel de la rama";
+        case Hit::wet: return "Dry/wet de este efecto. Arrastra, o clic para escribirlo"; case Hit::copy: return "Duplicar el efecto elegido, con todos sus ajustes";
+        case Hit::menu: return "Cadenas guardadas y archivos para tu DAW"; case Hit::up: return "Subir el efecto elegido"; case Hit::down: return "Bajar el efecto elegido"; default: return {};
     }
 }
 }
