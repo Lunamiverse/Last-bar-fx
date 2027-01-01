@@ -11,11 +11,11 @@ class LastBarFXEditor;
 //==============================================================================
 // INSANE: el aparato. La pantalla es la maqueta de chaddy hecha realidad.
 //
-//  carcasa fotografica (art::shell) + partes vivas encima, en coordenadas de la maqueta (1229 x 1280):
+//  carcasa fotografica (art::shell) + partes vivas encima, en coordenadas de la maqueta (1536 x 1144):
 //    letrero de estado (toca = escuchar / pausa)        [consola]  [ajustes]   (PLAY = boton redondo)
 //    WaveView   la voz como onda de calor; aqui se dibujan, mueven y cortan las zonas
 //    StripView  la cancion entera y la caja de compases elegidos (o la zona elegida), con sus asas
-//    FxTile     todos los efectos a la vista: los 7 de la maqueta primero, luego el resto (clic derecho = ajustes)
+//    FxTile     todos los efectos a la vista: primero los de la maqueta, luego el resto (clic derecho = ajustes)
 //    Macro x3   INTENSITY MIX SPEED: escriben en los mismos valores de la zona que las perillas de la consola
 //    RibbonView lo que suena ahora mismo
 //    SELECT BARS · (deshacer) · estrella = todos los finales de frase · (rehacer) · APPLY FX
@@ -35,6 +35,7 @@ namespace insane
         juce::Font getPopupMenuFont() override;
         void drawPopupMenuBackground (juce::Graphics&, int w, int h) override;
         void drawTooltip (juce::Graphics&, const juce::String&, int w, int h) override;
+        void drawCornerResizer (juce::Graphics&, int w, int h, bool over, bool dragging) override;
         juce::Rectangle<int> getTooltipBounds (const juce::String&, juce::Point<int>, juce::Rectangle<int>) override;
     };
 
@@ -121,7 +122,7 @@ namespace insane
         void tick (double t);
         double total() const;
     private:
-        static constexpr float x0 = 28.0f, x1 = 940.0f, yTop = 57.0f, yBot = 127.0f;    // relativas al componente
+        static constexpr float x0 = 42.0f, x1 = 1192.0f, yTop = 50.0f, yBot = 99.0f;    // relativas al componente
         float sToX (double s) const { return x0 + (float) (s / total()) * (x1 - x0); }
         double xToS (float x) const { return juce::jlimit (0.0, total(), (double) (x - x0) / (x1 - x0) * total()); }
         bool box (double& a, double& b) const;
@@ -151,14 +152,14 @@ namespace insane
     class FxTile : public juce::Button
     {
     public:
-        FxTile (const juce::String& fx, const juce::String& n, bool isGreen) : juce::Button (n), id (fx), name (n), greenish (isGreen) { setWantsKeyboardFocus (false); }
+        FxTile (const juce::String& fx, const juce::String& n) : juce::Button (n), id (fx), name (n) { setWantsKeyboardFocus (false); }
         void paintButton (juce::Graphics&, bool over, bool down) override;
         void mouseDown (const juce::MouseEvent& e) override { if (e.mods.isPopupMenu()) { if (onMenu) onMenu(); return; } juce::Button::mouseDown (e); }
         bool tick (float dt);
         static constexpr int margin = 22;                 // aire para el resplandor
         bool hitTest (int x, int y) override { return getLocalBounds().reduced (margin - 2).contains (x, y); }
         std::function<void()> onMenu;
-        const juce::String id, name; const bool greenish; bool on = false; int zones = 0; float pop = 0;
+        const juce::String id, name; bool on = false; int zones = 0; float pop = 0;
     private:
         float on01 = 0, over01 = 0, down01 = 0;
     };
@@ -287,6 +288,7 @@ namespace insane
         void timerCallback() override;
         void frame (float dt);
         void paintConsole (juce::Graphics&);
+        void paintPanel (juce::Graphics&);
         void selectFx (const juce::String& id);
         void loadPanel();
         void knobChanged (int k);
@@ -323,7 +325,7 @@ namespace insane
         juce::Image plate;                                // carcasa al tamano exacto de la pantalla
         float plateScale = 0;
 
-        Painted content, edges[2], livePanel;
+        Painted content, edges[2], livePanel, panel;
         float edgeAlpha[2] { -1, -1 };
         WaveView wave;
         StripView strip;

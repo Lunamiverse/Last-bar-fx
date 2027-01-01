@@ -18,52 +18,56 @@ namespace
         }
         return o;
     }
-    // graves y vocales: filo azul -> violeta -> rosa -> rojo -> naranja -> nucleo verde oscuro cuando grita
-    const std::vector<RGB>& warm()
+    // Los globos de la maqueta: cada tono trae su halo, su filo encendido, su cuerpo y su nucleo. Se recorre en circulo.
+    struct Blob { float p; RGB halo, rim, mid, core; };
+    constexpr int HN = 192, DN = 256;                       // tonos x profundidad
+    // profundidad 0 = lejos, kEdge = el filo, 1 = el eje de la onda
+    constexpr float kEdge = 0.34f;
+    const std::vector<RGB>& blobs()
     {
-        static const auto r = ramp ({ { 0, { 0, 0, 0 } }, { .07f, { .03f, .02f, .28f } }, { .17f, { .16f, .14f, 1.0f } }, { .28f, { .46f, .14f, 1.0f } }, { .39f, { .96f, .13f, .96f } },
-                                      { .52f, { 1.0f, .06f, .58f } }, { .66f, { 1.0f, .12f, .24f } }, { .79f, { .96f, .33f, .10f } }, { .90f, { .50f, .30f, .09f } }, { 1.0f, { .06f, .26f, .17f } } });
-        return r;
+        static const auto lut = []
+        {
+            const Blob b[] = {
+                { 0.00f, { .0f, .30f, .34f }, { .22f, 1.0f, .72f }, { .55f, .95f, .42f }, { .70f, .90f, .32f } },
+                { 0.08f, { .50f, .12f, .40f }, { 1.0f, .72f, .30f }, { 1.0f, .50f, .10f }, { 1.0f, .36f, .10f } },
+                { 0.16f, { .30f, .06f, .95f }, { .92f, .24f, 1.0f }, { 1.0f, .12f, .50f }, { .86f, .10f, .30f } },
+                { 0.26f, { .26f, .05f, .90f }, { 1.0f, .18f, .92f }, { .96f, .07f, .36f }, { .40f, .04f, .14f } },
+                { 0.35f, { .55f, .08f, .55f }, { 1.0f, .46f, .30f }, { 1.0f, .40f, .06f }, { .98f, .30f, .05f } },
+                { 0.44f, { .30f, .06f, .95f }, { .86f, .28f, 1.0f }, { 1.0f, .12f, .78f }, { .80f, .05f, .36f } },
+                { 0.54f, { .34f, .04f, .90f }, { .98f, .24f, 1.0f }, { .98f, .08f, .66f }, { .46f, .03f, .26f } },
+                { 0.63f, { .22f, .36f, .04f }, { .88f, 1.0f, .42f }, { .64f, .96f, .12f }, { .34f, .74f, .06f } },
+                { 0.71f, { .0f, .38f, .26f }, { .50f, 1.0f, .52f }, { .14f, .96f, .28f }, { .05f, .58f, .14f } },
+                { 0.78f, { .0f, .16f, .90f }, { .14f, .78f, 1.0f }, { .05f, .55f, 1.0f }, { .04f, .32f, .84f } },
+                { 0.85f, { .10f, .06f, .90f }, { .56f, .44f, 1.0f }, { .36f, .20f, 1.0f }, { .20f, .09f, .74f } },
+                { 0.91f, { .36f, .02f, .84f }, { 1.0f, .30f, 1.0f }, { 1.0f, .10f, .86f }, { .70f, .03f, .58f } },
+                { 0.96f, { .48f, .02f, .46f }, { 1.0f, .36f, .56f }, { 1.0f, .16f, .32f }, { .86f, .08f, .18f } },
+                { 1.00f, { .0f, .30f, .34f }, { .22f, 1.0f, .72f }, { .55f, .95f, .42f }, { .70f, .90f, .32f } } };
+            std::vector<RGB> o ((size_t) (HN * DN)); auto lerp = [] (RGB a, RGB c, float t) { return RGB { a.r + (c.r - a.r) * t, a.g + (c.g - a.g) * t, a.b + (c.b - a.b) * t }; };
+            auto ss = [] (float t) { t = juce::jlimit (0.0f, 1.0f, t); return t * t * (3 - 2 * t); };
+            for (int h = 0; h < HN; ++h)
+            {
+                const float p = (float) h / HN; size_t k = 0; while (k + 2 < std::size (b) && p > b[k + 1].p) ++k; const float t = ss ((p - b[k].p) / (b[k + 1].p - b[k].p));
+                const RGB H = lerp (b[k].halo, b[k + 1].halo, t), R = lerp (b[k].rim, b[k + 1].rim, t), M = lerp (b[k].mid, b[k + 1].mid, t), C = lerp (b[k].core, b[k + 1].core, t);
+                for (int d = 0; d < DN; ++d)
+                {
+                    const float q = (float) d / (DN - 1); RGB c;
+                    if (q < kEdge) { const float u = q / kEdge, g = u * u * u; const RGB x = lerp (H, R, ss ((u - 0.55f) / 0.45f)); c = { x.r * g, x.g * g, x.b * g }; }
+                    else { const float u = (q - kEdge) / (1 - kEdge); c = lerp (lerp (R, M, ss (u / 0.34f)), C, ss ((u - 0.30f) / 0.62f)); }
+                    o[(size_t) (h * DN + d)] = c;
+                }
+            }
+            return o;
+        }();
+        return lut;
     }
-    // agudos, eses y golpes de aire: filo verde-azul -> acido -> amarillo -> naranja
-    const std::vector<RGB>& acid()
-    {
-        static const auto r = ramp ({ { 0, { 0, 0, 0 } }, { .08f, { .0f, .08f, .22f } }, { .18f, { .05f, .40f, .95f } }, { .30f, { .05f, .85f, .72f } }, { .44f, { .25f, 1.0f, .32f } },
-                                      { .60f, { .80f, .98f, .16f } }, { .76f, { 1.0f, .66f, .10f } }, { .90f, { 1.0f, .38f, .14f } }, { 1.0f, { 1.0f, .24f, .30f } } });
-        return r;
-    }
-    // todavia mas aire (eses, susurros, coros abiertos): hielo, del azul al cian
-    const std::vector<RGB>& ice()
-    {
-        static const auto r = ramp ({ { 0, { 0, 0, 0 } }, { .08f, { .04f, .02f, .30f } }, { .18f, { .12f, .10f, 1.0f } }, { .32f, { .05f, .42f, 1.0f } }, { .48f, { .0f, .78f, .98f } },
-                                      { .64f, { .05f, .95f, .80f } }, { .82f, { .45f, 1.0f, .55f } }, { 1.0f, { .95f, .95f, .30f } } });
-        return r;
-    }
-    const std::vector<RGB>& violetR()
-    {
-        static const auto r = ramp ({ { 0, { 0, 0, 0 } }, { .08f, { .05f, .02f, .32f } }, { .20f, { .22f, .10f, 1.0f } }, { .36f, { .62f, .12f, 1.0f } }, { .54f, { 1.0f, .18f, .92f } },
-                                      { .72f, { 1.0f, .16f, .48f } }, { .88f, { 1.0f, .30f, .16f } }, { 1.0f, { 1.0f, .62f, .18f } } });
-        return r;
-    }
-    inline float pick (const std::vector<RGB>& l, float v, int ch)
-    {
-        const int i = juce::jlimit (0, N - 1, (int) (v * (N - 1)));
-        return (&l[(size_t) i].r)[ch];
-    }
-    inline float mix4 (float v, int ch, float b)
-    {
-        const std::vector<RGB>* const L[] = { &warm(), &violetR(), &acid(), &ice() };
-        const float q = juce::jlimit (0.0f, 2.999f, b * 3.0f); const int i = (int) q; const float t = q - (float) i;
-        return pick (*L[i], v, ch) * (1 - t) + pick (*L[i + 1], v, ch) * t;
-    }
+    inline const RGB* hueRow (float b) { const int h = (int) std::floor (b * HN); return &blobs()[(size_t) ((((h % HN) + HN) % HN) * DN)]; }
     inline juce::uint8 u8 (float v) { return (juce::uint8) (v <= 0 ? 0 : v >= 1 ? 255 : (int) (v * 255.0f + 0.5f)); }
 }
 
 juce::Colour HeatWave::colour (float d, float b)
 {
-    b = juce::jlimit (0.0f, 1.0f, b);
-    float c[3]; for (int k = 0; k < 3; ++k) c[k] = mix4 (d, k, b);
-    return juce::Colour::fromFloatRGBA (c[0], c[1], c[2], 1.0f);
+    const auto& c = hueRow (b)[juce::jlimit (0, DN - 1, (int) ((kEdge + d * (1 - kEdge)) * (DN - 1)))];
+    return juce::Colour::fromFloatRGBA (c.r, c.g, c.b, 1.0f);
 }
 
 void HeatWave::setSize (int w, int h)
@@ -109,6 +113,14 @@ const juce::Image& HeatWave::render (double t, float dt, float head, float live,
                 for (int k = -soft; k <= soft; ++k) s += at (k);
                 for (int x = 0; x < W; ++x) { tmp[(size_t) x] = s * inv; s += at (x + soft + 1) - at (x - soft); }
             }
+        if (soft > 0)
+        {   // contraste local: cada frase se separa de la siguiente, como globos; no mueve ni inventa picos
+            const int L = juce::jmax (8, W / 20); std::vector<float> c (tmp); float s = 0; auto at = [&] (int i) { return c[(size_t) juce::jlimit (0, W - 1, i)]; };
+            for (int k = -L; k <= L; ++k) s += at (k);
+            for (int x = 0; x < W; ++x) { const float m = s / (float) (2 * L + 1), v = c[(size_t) x]; tmp[(size_t) x] = juce::jmax (v * 0.16f, v * 0.92f + 1.9f * (v - m)); s += at (x + L + 1) - at (x - L); }
+            for (int x = 0; x < W; ++x) c[(size_t) x] = tmp[(size_t) x];
+            for (int pass = 0; pass < 2; ++pass) { for (int x = 0; x < W; ++x) { float a = 0; for (int k = -soft - 1; k <= soft + 1; ++k) a += at (x + k); tmp[(size_t) x] = a / (float) (2 * soft + 3); } c = tmp; }
+        }
         for (int x = 0; x < W; ++x)
         {
             float a = 0, w = 0, b = 0, wb = 0;
@@ -117,7 +129,7 @@ const juce::Image& HeatWave::render (double t, float dt, float head, float live,
                 const int i = juce::jlimit (0, W - 1, x + k); const float g = 4.0f - std::abs ((float) k);
                 a += tmp[(size_t) i] * g; w += g;
             }
-            const int R = 3 + soft * 3;                          // el color cambia mas despacio que la forma
+            const int R = 9 + soft * 3;                          // el color cambia mas despacio que la forma
             for (int k = -R; k <= R; ++k)
             {
                 const int i = juce::jlimit (0, W - 1, x + k); const float hb = (0.004f + cols[(size_t) i].h * cols[(size_t) i].h) * ((float) R + 1.0f - std::abs ((float) k));
@@ -143,20 +155,15 @@ const juce::Image& HeatWave::render (double t, float dt, float head, float live,
             const int xs = juce::jlimit (0, W - 1, x + juce::roundToInt (ch == 0 ? -ab : ch == 2 ? ab : 0.0f));
             const float h = hs[(size_t) xs];
             if (h < 0.004f) continue;
-            const float hp = h * mid * (ch == 2 ? 1.07f : ch == 0 ? 0.985f : 1.0f);
-            const float soft = 2.5f + hp * 0.16f, amp = 0.40f + 0.62f * h, b = br[(size_t) xs];
-            const float gate = juce::jmin (1.0f, h * 14.0f);
-            const int y0 = juce::jmax (0, (int) (yc - hp - soft)), y1 = juce::jmin (H - 1, (int) (yc + hp + soft) + 1);
+            const float hp = h * mid * 0.90f * (ch == 2 ? 1.03f : 1.0f), glowR = 9.0f + hp * 0.30f, b = br[(size_t) xs] + 0.012f * std::sin (tt * 0.6f + (float) x * 0.02f);
+            const float gate = juce::jmin (1.0f, h * 14.0f), deep = juce::jlimit (0.0f, 1.0f, 0.32f + 1.15f * h); const RGB* row = hueRow (b);      // cuanto mas fuerte la voz, mas hondo el nucleo
+            const int y0 = juce::jmax (0, (int) (yc - hp - glowR)), y1 = juce::jmin (H - 1, (int) (yc + hp + glowR) + 1);
             for (int y = y0; y <= y1; ++y)
             {
-                const float a = std::abs ((float) y - yc);
-                float s = (hp + soft - a) / (hp * 0.92f + soft);          // 0 en el filo .. 1 en el nucleo
-                if (s <= 0) continue;
-                if (s > 1) s = 1;
-                const float e = (hp + soft - a) / (soft * 2.0f);          // el filo se deshace en luz
-                float v = std::pow (s, 0.62f) * amp; if (e < 1) v *= e * e * (3 - 2 * e) * 0.5f + 0.5f * e;
-                v = juce::jmin (v, 1.0f);
-                rgb[(size_t) ((y * W + x) * 3 + ch)] = mix4 (v, ch, b) * gate;
+                const float in = hp - std::abs ((float) y - yc);           // > 0 dentro
+                float q = in < 0 ? kEdge * (1.0f + in / glowR) : kEdge + (1 - kEdge) * deep * (1.0f - std::exp (-in / (3.0f + hp * 0.36f))) * 1.10f;
+                if (q <= 0) continue;
+                rgb[(size_t) ((y * W + x) * 3 + ch)] = (&row[(int) (juce::jmin (1.0f, q) * (DN - 1))].r)[ch] * gate;
             }
         }
     }
@@ -226,6 +233,7 @@ const juce::Image& HeatWave::render (double t, float dt, float head, float live,
                 const float v = rgb[(size_t) ((y * W + x) * 3 + k)];
                 c[k] = juce::jmin (1.0f, (v + glow * 0.42f * (1.0f - 0.65f * juce::jmin (1.0f, v)))) * edge;
             }
+            { const juce::uint32 q = (juce::uint32) (x * 374761393 + y * 668265263) * 1274126177u; const float n = 1.0f + 0.16f * ((float) (q >> 24) / 255.0f - 0.5f); for (auto& k : c) k = juce::jmin (1.0f, k * n); }
             const float a = juce::jmax (c[0], c[1], c[2]);
             d[x].setARGB (u8 (juce::jmin (1.0f, a * 1.25f)), u8 (c[0]), u8 (c[1]), u8 (c[2]));      // premultiplicado: rgb <= alfa
         }

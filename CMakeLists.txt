@@ -46,6 +46,7 @@ file(GLOB INSANE_ART CONFIGURE_DEPENDS Resources/insane/*.png Resources/insane/*
 juce_add_binary_data(LastBarFXFonts SOURCES
     Resources/fonts/BarlowSemiCondensed-Medium.ttf
     Resources/fonts/BarlowSemiCondensed-SemiBold.ttf
+    Resources/fonts/ProtestRevolution-Caps.ttf
     ${INSANE_ART})
 
 set(INSANE_SOURCES
