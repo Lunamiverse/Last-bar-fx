@@ -71,7 +71,7 @@ set(INSANE_SOURCES
     Source/Timeline.cpp
     Source/FxRender.cpp Source/FxEngines.cpp Source/PitchTime.cpp
     Source/TempoTools.cpp Source/Recorder.cpp Source/Exporter.cpp Source/ChainPresets.cpp
-    Source/InsaneArt.cpp
+    Source/InsaneArt.cpp Source/Panels.cpp
     Source/HeatWave.cpp
     Source/StudioViews.cpp
     Source/Library.cpp

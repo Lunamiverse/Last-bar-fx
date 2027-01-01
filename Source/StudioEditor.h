@@ -5,6 +5,7 @@
 #include "InsaneArt.h"
 #include "HeatWave.h"
 #include "Library.h"
+#include "Panels.h"
 
 class LastBarFXEditor;
 
@@ -16,8 +17,8 @@ class LastBarFXEditor;
 //    WaveView   la voz como onda de calor; aqui se dibujan, mueven y cortan las zonas
 //    StripView  la cancion entera y la caja de compases elegidos (o la zona elegida), con sus asas
 //    FxTile     todos los efectos a la vista: primero los de la maqueta, luego el resto (clic derecho = ajustes)
-//    Macro x3   INTENSITY MIX SPEED: escriben en los mismos valores de la zona que las perillas de la consola
-//    RibbonView lo que suena ahora mismo
+//    FxPanel    FX CURVE, KNOBS, STEPS y la grabadora · SmartBpm · FxChain (Panels.h)
+//    Macro      INTENSITY al lado de la biblioteca
 //    SELECT BARS · (deshacer) · estrella = todos los finales de frase · (rehacer) · APPLY FX
 //    Library    la biblioteca de presets (icono de barras, o la casilla PRESET)
 //    Console    ajustes completos del efecto: modos, sus 3 perillas, pasos, herramientas, BPM... (engranaje)
@@ -199,14 +200,6 @@ namespace insane
         float shown = 0.5f, hot = 0, lv = 0;
     };
 
-    class RibbonView : public juce::Component
-    {
-    public:
-        RibbonView() { setInterceptsMouseClicks (false, false); ribbon.setSize (128, 72); }
-        void paint (juce::Graphics&) override;
-        HeatRibbon ribbon; juce::Image image;
-    };
-
     class DragButton : public juce::TextButton
     {
     public:
@@ -251,7 +244,7 @@ namespace insane
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { if (wheel) wheel (e, w); }
     };
 
-    class Editor : public juce::AudioProcessorEditor, public juce::DragAndDropContainer, private juce::Timer
+    class Editor : public juce::AudioProcessorEditor, public juce::DragAndDropContainer, public PanelHost, private juce::Timer
     {
     public:
         explicit Editor (LastBarFXProcessor&);
@@ -304,8 +297,7 @@ namespace insane
         void setFxForTests (const juce::String& id) { selectFx (id); }
         void setLiveForTests (bool on) { setLive (on); }
         void openConsoleForTests (bool on) { setConsole (on); consoleT = on ? 1.0f : 0.0f; placePanels(); }
-        void setMacroForTests (int k, double v) { macros[(size_t) k].setValue (v, juce::sendNotificationSync); }
-        double getMacroForTests (int k) const { return macros[(size_t) k].getValue(); }
+        FxPanel& getPanelForTests() { return fxPanel; } SmartBpm& getBpmForTests() { return smartBpm; } FxChain& getChainForTests() { return fxChain; }
         double viewSpanForTests() const { return wave.v1 - wave.v0; }
         double viewStartForTests() const { return wave.v0; }
         void wheelForTests (float dx, float dy);
@@ -316,18 +308,36 @@ namespace insane
         void showIntroAtForTests (double t) { intro.setTimeForTests (t); }
         void setBpmManual (bool on);
 
+        //==== PanelHost ====
+        LastBarFXProcessor& processor() override { return proc; }
+        int hostZone() const override { return selected; }
+        int hostLayer() const override;
+        FxLayer hostShown() const override { return shownNew(); }
+        void hostBegin() override { if (editTarget() != 0) proc.timeline.pushUndo(); }
+        void hostChange (const std::function<void (FxLayer&)>& f) override { applyToTargets (f); loadPanel(); }
+        void hostSelectLayer (int index) override;
+        juce::Range<double> hostRange() const override;
+        juce::Range<double> hostBars() const override { return hasBars() ? juce::Range<double> ((double) selA, (double) selB) : juce::Range<double>(); }
+        double hostSnap (double s) const override { const double q = gridSamples(), o = gridOffset(); return q > 1 ? std::round ((s - o) / q) * q + o : s; }
+        double hostBar() const override { return barSamples(); }
+        juce::int64 hostCursor() const override { return wave.cursor; }
+        void hostSay (const juce::String& m) override { say (m); }
+        juce::String hostName (const juce::String& key) const override { return fxName (key); }
+        void hostChainMenu (juce::Component&) override;
+
     private:
         friend class WaveView; friend class StripView;
         void timerCallback() override;
         void frame (float dt);
         void paintConsole (juce::Graphics&);
-        void paintPanel (juce::Graphics&);
-        void paintSide (juce::Graphics&);
         void selectFx (const juce::String& id);
         void loadPanel();
         void knobChanged (int k);
-        void macroChanged (int k);
-        bool macroInfo (int k, juce::String& id, float& v, juce::String& txt, juce::String& label) const;     // false = este efecto no lo usa
+        void intensityChanged();
+        juce::String intensityId() const;                  // la perilla de fuerza del efecto (la que se ve junto a la biblioteca)
+        void saveChain();
+        void loadChain (const juce::String& key);
+        void exportFiles (int what);
         FxLayer shownNew() const;
         void modeClicked (int m);
         void stepClicked (int k);
@@ -359,7 +369,7 @@ namespace insane
         juce::Image plate;                                // carcasa al tamano exacto de la pantalla
         float plateScale = 0;
 
-        Painted content, edges[2], livePanel, panel, side;
+        Painted content, edges[2], livePanel;
         float edgeAlpha[2] { -1, -1 };
         WaveView wave;
         StripView strip;
@@ -376,9 +386,10 @@ namespace insane
                    playL { LampButton::Kind::play }, zoomInL { LampButton::Kind::zoomIn }, zoomOutL { LampButton::Kind::zoomOut };
         std::vector<LampButton*> lamps;
         Shelf shelf;
-        std::array<Macro, 3> macros;
-        std::array<juce::TextButton, 4> chips; std::array<bool, 4> hasChip {}; juce::TextButton moreKnobs; int macroPage = 0, macroPages = 1;
-        RibbonView ribbon;
+        Macro intensity;
+        FxPanel fxPanel { *this }; SmartBpm smartBpm { *this }; FxChain fxChain { *this };
+        int layerSel = 0;                                 // que efecto de la cadena se esta editando
+        std::unique_ptr<juce::AlertWindow> askName;
         float logoGlow = 0;
 
         Library library; bool libraryOpen = false; float libraryT = 0;
@@ -402,7 +413,6 @@ namespace insane
         bool loading = false, draggingBpm = false;
         double bpmDragStart = 0, clock = 0, lastFrameMs = 0;
         int frameCount = 0;
-        std::vector<float> outHist;
 
         Intro intro;
         std::unique_ptr<juce::PropertiesFile> settings;   // ajustes en esta computadora (intro)

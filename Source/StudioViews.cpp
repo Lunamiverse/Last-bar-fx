@@ -976,12 +976,6 @@ void Macro::paint (juce::Graphics& g)
     if (hot > 0.02f) { g.setFont (lab (20.0f, true, 0.01f)); art::neonText (g, valueText, juce::Rectangle<float> (85 - 30, 85 - 12, 60, 24), core.withAlpha (hot), juce::Justification::centred, 0.5f * hot); }
 }
 
-void RibbonView::paint (juce::Graphics& g)
-{
-    juce::Path c; c.addRoundedRectangle (getLocalBounds().toFloat(), 10); g.reduceClipRegion (c); g.fillAll (juce::Colour (0xff030208));
-    g.setImageResamplingQuality (juce::Graphics::highResamplingQuality); if (image.isValid()) g.drawImage (image, getLocalBounds().toFloat()); art::scanlines (g, getLocalBounds().toFloat(), 0.35f);
-}
-
 //==============================================================================
 //  ENCENDIDO
 //==============================================================================
