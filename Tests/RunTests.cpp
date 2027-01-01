@@ -254,6 +254,7 @@ FxLayer card (const char* id, float a, float mix) { FxLayer l; l.presetKey = juc
 
 #include "EngineTests.h"
 #include "GridTests.h"
+#include "ToolTests.h"
 
 int main (int argc, char** argv)
 {
@@ -270,6 +271,12 @@ int main (int argc, char** argv)
     {
         enginetests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, argc >= 5 && argv[4][0] != '-' ? juce::File::getCurrentWorkingDirectory().getChildFile (argv[4]) : juce::File(),
                           argc >= 7 ? juce::String (argv[5]).getIntValue() : 0, argc >= 7 ? juce::String (argv[6]).getIntValue() : 1);      // parte i de n, para correr en paralelo
+        out.replaceWithText (report); return failures > 0 ? 1 : 0;
+    }
+    // Smart BPM, grabadora, sacar audio y cadenas: --tools [parte] [partes]
+    if (argc >= 4 && juce::String (argv[3]) == "--tools")
+    {
+        tooltests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, voices, argc >= 6 ? juce::String (argv[4]).getIntValue() : 0, argc >= 6 ? juce::String (argv[5]).getIntValue() : 1);
         out.replaceWithText (report); return failures > 0 ? 1 : 0;
     }
     if (argc >= 4 && juce::String (argv[3]) == "--fxdebug")
