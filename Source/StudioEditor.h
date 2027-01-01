@@ -185,6 +185,7 @@ namespace insane
         void reveal (const juce::String& id);
         void setBackdrop (const juce::Image& plate) { for (auto& e : edges) { e.back = &plate; e.cover = {}; } }   // las casillas se desvanecen sobre la propia carcasa
         void slide (int dir) { target = juce::jlimit (0.0f, maxScroll(), snapped (target) + (float) dir * pitch * 8.0f); }
+        int hiddenForTests (int side) const { return edges[side].isVisible() ? edges[side].more : 0; }
         void jumpForTests (float x) { target = pos = juce::jlimit (0.0f, maxScroll(), x); layout(); }
         float maxScroll() const { return juce::jmax (0.0f, span - (float) getWidth() + 2 * pad); }
         std::vector<std::unique_ptr<FxTile>> tiles;
@@ -192,9 +193,9 @@ namespace insane
         static constexpr float pad = 28.0f, tileW = 68.0f, tileH = 82.0f, pitch = 77.27f, rowPitch = 95.0f;     // las medidas de la maqueta
         static float snapped (float x) { return std::round (x / pitch) * pitch; }
         float wheel = 0; double wheelT = 0;
-        struct Edge : public juce::Component { const juce::Image* back = nullptr; juce::Image cover; void paint (juce::Graphics&) override; void mouseDown (const juce::MouseEvent&) override { if (click) click(); } void mouseEnter (const juce::MouseEvent&) override { repaint(); } void mouseExit (const juce::MouseEvent&) override { repaint(); } bool right = false; std::function<void()> click; };
+        struct Edge : public juce::Component { const juce::Image* back = nullptr; juce::Image cover; void paint (juce::Graphics&) override; void mouseDown (const juce::MouseEvent&) override { if (click) click(); } void mouseEnter (const juce::MouseEvent&) override { repaint(); } void mouseExit (const juce::MouseEvent&) override { repaint(); } bool right = false; int more = 0; float glow = 1; std::function<void()> click; };
         void layout();
-        juce::Component row; Edge edges[2]; float pos = 0, target = 0, span = 0;
+        juce::Component row; Edge edges[2]; double blink = 0; void countHidden(); float pos = 0, target = 0, span = 0;
     };
 
     // El letrero INSANE falla de vez en cuando, como un neon con mal contacto: uno o dos bajones suaves y otra vez quieto un buen rato

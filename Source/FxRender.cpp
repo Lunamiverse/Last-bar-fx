@@ -53,7 +53,7 @@ const std::vector<CardInfo>& cards()
         { "phone",   "PHONE",      "El sonido de llamada, justo en esa palabra.",                       { "SUCIO", "BRILLO", "LLAMADA" },     { 0.5f, 0.5f, 1.0f },    { "TELEFONO", "RADIO", "MEGAFONO" }, 0xffff3ea5, false },
         { "delay",   "DELAY",      "Delay estereo clasico sincronizado al BPM.",                        { "FEEDBACK", "BRILLO", "MIX" },      { 0.45f, 0.5f, 0.45f },  { "1/8", "1/4", "1/2" },            0xff1fb8a8, false },
         { "reverb",  "REVERB",     "Espacio alrededor de la palabra: de cuarto a catedral.",            { "ESPACIO", "BRILLO", "MIX" },       { 0.55f, 0.5f, 0.5f },   { "CUARTO", "SALA", "CATEDRAL" },   0xffb04dff, false },
-        { "revverb", "REV REVERB", "La cola al reves crece DESPUES de la parte y se corta en tiempo.",  { "ESPACIO", "BRILLO", "MIX" },       { 0.6f, 0.55f, 0.65f },  { "CORTO", "MEDIO", "LARGO" },      0xffe070ff, false },
+        { "revverb", "REVERSE REVERB", "La cola al reves crece DESPUES de la parte y se corta en tiempo.",  { "ESPACIO", "BRILLO", "MIX" },       { 0.6f, 0.55f, 0.65f },  { "CORTO", "MEDIO", "LARGO" },      0xffe070ff, false },
         { "chorus",  "CHORUS",     "Coro suave que ensancha la voz.",                                   { "DEPTH", "VELOCIDAD", "MIX" },      { 0.5f, 0.4f, 0.55f },   { "", "", "" },                     0xff9fb4ff, false },
         { "harmony", "HARMONY",    "Una armonia afinada al lado de tu voz.",                            { "INTERVALO", "ANCHO", "MIX" },      { 0.75f, 0.6f, 0.6f },   { "", "", "" },                     0xffffb547, false },
         // los tres que faltaban en la maqueta INSANE (se suman; los demas efectos no cambian)

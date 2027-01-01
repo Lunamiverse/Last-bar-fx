@@ -14,8 +14,8 @@ namespace
     const juce::Rectangle<int> consoleArea { 262, 548, 982, 248 }, panelArea { 118, 550, 776, 250 }, bpmArea { 918, 554, 272, 236 }, chainArea { 1205, 554, 190, 232 }, tilesArea { 106, 350, 1283, 192 };
     // los de la maqueta, en su orden; los demas detras
     const juce::StringArray order { "seq", "stretch", "rec", "stutter", "rhythm", "pitch", "funky", "riser", "freeze", "angel", "slice", "abyss", "twin", "trail", "tremolo", "revtrem",
-                                    "deepvox", "chop", "highvox", "hall", "gate", "pan", "warp", "demon", "aura", "shift", "bend", "lift", "halo", "space", "reverb", "delay",
-                                    "eq", "filter", "distort", "glitch" };
+                                    "deepvox", "chop", "highvox", "hall", "gate", "pan", "warp", "demon", "aura", "shift", "bend", "lift", "space", "reverb", "revverb", "delay",      // la primera pantalla
+                                    "halo", "eq", "filter", "distort", "glitch" };
     juce::String num (double v) { return std::abs (v - std::round (v)) < 0.01 ? juce::String ((int) std::round (v)) : juce::String (v, 1); }
 }
 
@@ -951,7 +951,7 @@ void Editor::previewCatalogueForTests()
     static const char* all[][2] = { { "seq", "EFFECTRIX" }, { "stretch", "TIME STRETCH" }, { "rec", "INSTANT REC" }, { "rhythm", "RHYTHM FX" }, { "funky", "FUNKY FILTER" }, { "riser", "RISER" }, { "freeze", "FREEZE" }, { "angel", "ANGEL" }, { "slice", "SLICE" },
         { "abyss", "ABYSS" }, { "twin", "TWIN" }, { "trail", "TRAIL" }, { "tremolo", "TREMOLO" }, { "revtrem", "REVERB +TREMOLO" }, { "deepvox", "DEEP VOX" }, { "chop", "CHOP" }, { "highvox", "HIGH VOX" }, { "hall", "HALL" }, { "gate", "GATE" }, { "pan", "PAN" },
         { "warp", "WARP" }, { "aura", "AURA" }, { "shift", "SHIFT" }, { "bend", "BEND" }, { "lift", "LIFT" }, { "halo", "HALO" }, { "space", "SPACE" } };
-    for (auto& a : all) if (fx::findCard (a[0]) == nullptr) shelf.add (std::make_unique<FxTile> (a[0], a[1]));
+    for (auto& a : all) if (fx::findCard (a[0]) == nullptr && juce::String (a[0]) != "rec") shelf.add (std::make_unique<FxTile> (a[0], a[1]));
     std::stable_sort (shelf.tiles.begin(), shelf.tiles.end(), [] (auto& a, auto& b) { auto k = [] (const juce::String& id) { const int i = order.indexOf (id); return i < 0 ? 999 : i; }; return k (a->id) < k (b->id); });
     shelf.resized();
 }
@@ -993,8 +993,8 @@ void Editor::paint (juce::Graphics& g)
     if (plateBase.getWidth() != w || plateBase.getHeight() != h)
     {
         plateBase = art::plate (w, h); plate = {}; juce::Graphics pg (plateBase);
-        pg.addTransform (juce::AffineTransform::scale ((float) w / (float) baseW)); pg.setColour (art::dim.withAlpha (0.8f)); pg.setFont (lab (13.0f, false, 0.03f));
-        pg.drawText (juce::String ("v") + INSANE_VERSION, 1100, 905, 200, 14, juce::Justification::centred);
+        pg.addTransform (juce::AffineTransform::scale ((float) w / (float) baseW)); pg.setColour (art::text.withAlpha (0.8f)); pg.setFont (lab (15.0f, false, 0.03f));
+        pg.drawText (juce::String ("v") + INSANE_VERSION, 1100, 903, 200, 17, juce::Justification::centred);
     }
     if (! plate.isValid())
     {

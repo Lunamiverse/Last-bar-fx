@@ -988,6 +988,12 @@ void Shelf::layout()
         tiles[(size_t) i]->setBounds (juce::Rectangle<float> ((float) c * pitch + (float) M, 8.0f + (float) r * rowPitch, tileW, tileH).toNearestInt().expanded (M));
     }
     for (int i = 0; i < 2; ++i) { edges[i].setVisible (i ? pos < maxScroll() - 2 : pos > 2); edges[i].setBounds (i ? getWidth() - 34 : 0, 0, 34, getHeight()); }
+    countHidden();
+}
+void Shelf::countHidden()
+{
+    int n[2] = { 0, 0 }; for (auto& t : tiles) { const float c = (float) (row.getX() + t->getBounds().getCentreX()); if (c < pad) ++n[0]; if (c > (float) getWidth() - pad) ++n[1]; }
+    for (int i = 0; i < 2; ++i) if (edges[i].more != n[i]) { edges[i].more = n[i]; edges[i].repaint(); }
 }
 void Shelf::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
 {   // siempre para en una columna entera: ninguna casilla se queda a medias
@@ -1005,6 +1011,7 @@ void Shelf::reveal (const juce::String& id)
 bool Shelf::tick (float dt)
 {
     for (auto& t : tiles) t->tick (dt);
+    blink += dt; for (auto& e : edges) if (e.isVisible()) if (const float v = std::round ((0.5f + 0.5f * (float) std::sin (blink * 2.4)) * 8) / 8; ! juce::exactlyEqual (v, e.glow)) { e.glow = v; e.repaint(); }      // late despacio, para que se note que hay mas
     if (std::abs (target - pos) < 0.4f) { if (juce::exactlyEqual (pos, target)) return false; pos = target; } else pos += (target - pos) * juce::jmin (1.0f, dt * 12.0f);
     layout(); return true;
 }
@@ -1029,8 +1036,12 @@ void Shelf::Edge::paint (juce::Graphics& g)
         }
         g.drawImage (cover, r);
     }
-    const auto c = isMouseOver() ? juce::Colours::white : art::lime; const float x = right ? r.getRight() - 6 : 8, d = right ? -1.0f : 1.0f; juce::Path p; p.startNewSubPath (x + d * 7, r.getCentreY() - 13); p.lineTo (x, r.getCentreY()); p.lineTo (x + d * 7, r.getCentreY() + 13);
-    art::neonPath (g, p, c, art::green, 2.6f, 1.2f);
+    // boton encendido: flecha grande y cuantos efectos faltan por ese lado
+    const bool over = isMouseOver(); const float h = juce::jmin (150.0f, r.getHeight() - 14); const auto b = juce::Rectangle<float> (right ? r.getRight() - 31 : 2.0f, r.getCentreY() - h * 0.5f, 29, h);
+    g.setColour (juce::Colour (0xff0a1305)); g.fillRoundedRectangle (b, 9); g.setColour (art::green.withAlpha (over ? 0.42f : 0.12f + 0.16f * glow)); g.fillRoundedRectangle (b, 9); art::neonRect (g, b.reduced (1), 8, art::lime, art::green, 1.7f, over ? 1.3f : 0.4f + 0.6f * glow);
+    const float d = right ? 1.0f : -1.0f, x = b.getCentreX(), y = b.getCentreY() - 9; juce::Path p; p.startNewSubPath (x - d * 5, y - 15); p.lineTo (x + d * 6, y); p.lineTo (x - d * 5, y + 15);
+    art::neonPath (g, p, juce::Colours::white, art::lime, 3.6f, 1.0f);
+    g.setColour (juce::Colours::white); g.setFont (lab (15.5f, true, 0)); g.drawText ("+" + juce::String (more), juce::Rectangle<float> (b.getX(), y + 21, b.getWidth(), 18), juce::Justification::centred);
 }
 
 Macro::Macro()
