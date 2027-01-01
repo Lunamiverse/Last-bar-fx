@@ -29,6 +29,15 @@ else()
         if(NOT _p STREQUAL _s)
             file(WRITE "${_w}" "${_p}")
         endif()
+        # El programa de prueba (HostCheck) tambien pintaba negro detras del plugin y tapaba lo que se quiere ver en la foto.
+        # Esto es solo del lado del host: INSANE no abre otros plugins.
+        set(_w "${juce_SOURCE_DIR}/modules/juce_audio_processors/format_types/juce_VST3PluginFormat.cpp")
+        file(READ "${_w}" _s)
+        string(REPLACE "setOpaque (true);" "setOpaque (false);" _p "${_s}")
+        string(REPLACE "g.fillAll (Colours::black);" "juce::ignoreUnused (g);" _p "${_p}")
+        if(NOT _p STREQUAL _s)
+            file(WRITE "${_w}" "${_p}")
+        endif()
     endif()
 endif()
 
