@@ -194,7 +194,7 @@ namespace insane
         Macro();
         void paint (juce::Graphics&) override;
         bool tick (float dt, float live);
-        juce::Colour core { art::lime }, halo { art::green }; juce::String valueText;
+        juce::Colour core { art::lime }, halo { art::green }; juce::String valueText, label;
     private:
         float shown = 0.5f, hot = 0, lv = 0;
     };
@@ -327,7 +327,8 @@ namespace insane
         void loadPanel();
         void knobChanged (int k);
         void macroChanged (int k);
-        bool macroInfo (int k, juce::String& id, float& v, juce::String& txt, int& stepsN) const;     // false = este efecto no lo usa
+        bool macroInfo (int k, juce::String& id, float& v, juce::String& txt, juce::String& label) const;     // false = este efecto no lo usa
+        FxLayer shownNew() const;
         void modeClicked (int m);
         void stepClicked (int k);
         void applyToTargets (const std::function<void (FxLayer&)>& change);
@@ -376,6 +377,7 @@ namespace insane
         std::vector<LampButton*> lamps;
         Shelf shelf;
         std::array<Macro, 3> macros;
+        std::array<juce::TextButton, 4> chips; std::array<bool, 4> hasChip {}; juce::TextButton moreKnobs; int macroPage = 0, macroPages = 1;
         RibbonView ribbon;
         float logoGlow = 0;
 

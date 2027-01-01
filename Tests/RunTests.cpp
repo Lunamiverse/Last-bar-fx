@@ -318,6 +318,7 @@ int main (int argc, char** argv)
             }
         }
         if (mode == "live") le->setLiveForTests (true);
+        if (mode.startsWith ("fx-")) { p.timeline.clearRegions(); le->selectZone (0); le->setFxForTests (mode.substring (3)); }
         if (mode.startsWith ("catalogo")) { le->previewCatalogueForTests(); le->getShelfForTests().jumpForTests (mode == "catalogo2" ? 9999.0f : 0.0f); }
         if (mode == "consola") { le->setFxForTests ("stutter"); le->openConsoleForTests (true); }
         if (mode == "biblioteca") { le->openLibraryForTests (true); le->getLibraryForTests().open ("f:Dark Trap Vibes"); }

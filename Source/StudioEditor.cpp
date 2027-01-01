@@ -1,4 +1,5 @@
 #include "StudioEditor.h"
+#include "FxEngines.h"
 #include "PluginEditor.h"
 #ifndef INSANE_VERSION
  #define INSANE_VERSION "0.2"
@@ -89,6 +90,10 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
     content.addAndMakeVisible (ribbon);
     side.setInterceptsMouseClicks (false, false); side.painter = [this] (juce::Graphics& g) { paintSide (g); }; content.addAndMakeVisible (side, 2);
     panel.setInterceptsMouseClicks (false, false); panel.painter = [this] (juce::Graphics& g) { paintPanel (g); }; content.addAndMakeVisible (panel, 2);
+
+    auto soft = [this] (juce::TextButton& b, const char* style) { b.getProperties().set ("style", style); b.setWantsKeyboardFocus (false); b.setMouseCursor (juce::MouseCursor::PointingHandCursor); content.addChildComponent (b); };
+    for (int i = 0; i < (int) chips.size(); ++i) { soft (chips[(size_t) i], "mode"); chips[(size_t) i].onClick = [this, i] { modeClicked (i); }; }
+    soft (moreKnobs, "mode"); moreKnobs.setTooltip ("Mas perillas de este efecto"); moreKnobs.onClick = [this] { macroPage = (macroPage + 1) % macroPages; loadPanel(); };
 
     //==== consola ====
     content.addChildComponent (console);
@@ -325,46 +330,30 @@ void Editor::selectZone (int id)
     }
     loadPanel(); strip.repaint();
 }
-void Editor::selectFx (const juce::String& id) { currentFx = id; loadPanel(); }
+void Editor::selectFx (const juce::String& id) { if (currentFx != id) macroPage = 0; currentFx = id; loadPanel(); }
 
-// INTENSITY / MIX / SPEED -> el valor real del efecto al que corresponden
-bool Editor::macroInfo (int k, juce::String& id, float& v, juce::String& txt, int& n) const
+// Las tres perillas grandes son las del propio efecto (fx::spec), de tres en tres; los modos van en fichas
+FxLayer Editor::shownNew() const { auto l = *shownLayer(); if (currentFx != "preset") fx::upgradeLayer (l); return l; }
+bool Editor::macroInfo (int k, juce::String& id, float& v, juce::String& txt, juce::String& label) const
 {
-    const auto& vals = shownLayer()->values; n = 0;
-    auto get = [&vals] (const char* i, float d) { auto it = vals.find (i); return it != vals.end() ? it->second : d; };
-    auto pct = [] (float x) { return juce::String (juce::roundToInt (x * 100)) + "%"; };
+    const auto l = shownNew(); auto get = [&l] (const juce::String& i, float d) { auto it = l.values.find (i); return it != l.values.end() ? it->second : d; };
     if (currentFx == "preset")
     {
-        if (k == 2) return false;
-        id = k == 0 ? "amount" : "mix"; v = get (k == 0 ? "amount" : "mix", 0.7f); txt = pct (v); return true;
+        label = k == 0 ? "INTENSITY" : k == 1 ? "MIX" : ""; if (k == 2) return false;
+        id = k == 0 ? "amount" : "mix"; v = get (id, 0.7f); txt = juce::String (juce::roundToInt (v * 100)) + "%"; return true;
     }
-    auto* c = fx::findCard (currentFx); if (c == nullptr) return false;
-    if (k == 0)
-    {
-        if (currentFx == "stutter") { id = "b"; v = 1.0f - get ("b", c->def[1]); txt = pct (v); return true; }       // su entrada suave, al reves: mas = mas duro
-        id = "a"; v = get ("a", c->def[0]); txt = fx::knobText (currentFx, 0, v, proc.effectiveBpm()); return true;
-    }
-    if (k == 1) { id = "c"; v = get ("c", c->def[2]); txt = pct (v); return true; }
-    if (currentFx == "chorus") { id = "b"; v = get ("b", c->def[1]); txt = pct (v); return true; }
-    if (juce::String (c->mode[0]).isEmpty() || currentFx == "phone") return false;
-    const bool rising = juce::StringArray { "eq", "filter", "distort" }.contains (currentFx);        // en los demas, el modo 0 es el mas rapido
-    const int sz = juce::jlimit (0, 2, juce::roundToInt (get ("size", 1)));
-    id = "size"; n = 3; v = (float) (rising ? sz : 2 - sz) * 0.5f; txt = c->mode[sz]; return true;
+    const auto sp = fx::spec (l); const int i = macroPage * 3 + k; if (i >= (int) sp.knobs.size()) { label = {}; return false; }
+    const auto& q = sp.knobs[(size_t) i]; id = q.id; v = get (id, q.def); label = q.label.toUpperCase();
+    auto* c = fx::findCard (currentFx); const bool old = c != nullptr && i < 3 && juce::String (c->knob[i]).isNotEmpty();
+    txt = old ? fx::knobText (currentFx, i, v, proc.effectiveBpm()) : q.text (v); return true;
 }
 void Editor::macroChanged (int k)
 {
     if (loading) return;
-    juce::String id, t; float old = 0; int n = 0; if (! macroInfo (k, id, old, t, n)) return;
-    float v = (float) macros[(size_t) k].getValue();
-    if (n == 3)
-    {
-        const int idx = juce::roundToInt (v * 2.0f); const bool rising = juce::StringArray { "eq", "filter", "distort" }.contains (currentFx);
-        if (idx == juce::roundToInt (old * 2.0f)) return;
-        v = (float) (rising ? idx : 2 - idx);
-    }
-    else if (currentFx == "stutter" && id == "b") v = 1.0f - v;
+    juce::String id, t, lb; float old = 0; if (! macroInfo (k, id, old, t, lb)) return;
+    const float v = (float) macros[(size_t) k].getValue();
     applyToTargets ([&] (FxLayer& l) { l.values[id] = v; });
-    macroInfo (k, id, old, t, n); macros[(size_t) k].valueText = t; macros[(size_t) k].repaint(); panel.repaint();
+    macroInfo (k, id, old, t, lb); macros[(size_t) k].valueText = t; macros[(size_t) k].repaint(); panel.repaint();
     if (consoleOpen) loadPanel();
 }
 
@@ -379,17 +368,28 @@ void Editor::loadPanel()
     { const auto fc = art::fxColours (currentFx); for (int k = 0; k < 3; ++k) { macros[(size_t) k].core = (k == 2 ? fc.b : fc.a).brighter (0.25f); macros[(size_t) k].halo = k == 2 ? fc.b : fc.a; } panel.repaint(); }
     for (int k = 0; k < 3; ++k)
     {
-        juce::String id, txt; float v = 0.5f; int n = 0; const bool has = macroInfo (k, id, v, txt, n); auto& m = macros[(size_t) k];
-        m.setEnabled (has); m.valueText = has ? txt : juce::String ("--"); m.setTooltip (has ? juce::String() : "Este efecto no usa esta perilla");
+        juce::String id, txt, lb; float v = 0.5f; const bool has = macroInfo (k, id, v, txt, lb); auto& m = macros[(size_t) k]; m.label = lb;
+        m.setEnabled (has); m.valueText = has ? txt : juce::String ("--");
         if (! m.isMouseButtonDown()) m.setValue (has ? v : 0.0f, juce::dontSendNotification);
         m.repaint();
+    }
+    {   // fichas de modo y paginas de perillas
+        const auto l = shownNew(); const auto sp = isPreset ? fx::Spec() : fx::spec (l); auto it = l.values.find ("size"); const int md = it != l.values.end() ? juce::roundToInt (it->second) : 0;
+        float x = 124; const auto f = lab (15.0f, true, 0.03f);
+        for (int i = 0; i < (int) chips.size(); ++i)
+        {
+            auto& b = chips[(size_t) i]; const bool on = i < sp.modes.size(); b.setVisible (on && panel.isVisible()); hasChip[(size_t) i] = on; if (! on) continue;
+            b.setButtonText (sp.modes[i]); b.getProperties().set ("colour", (juce::int64) col.getARGB()); b.setToggleState (i == md, juce::dontSendNotification);
+            const int w = juce::GlyphArrangement::getStringWidthInt (f, sp.modes[i]) + 30; b.setBounds ((int) x, 675, w, 27); x += (float) w + 7; b.setTooltip (c != nullptr ? juce::String::fromUTF8 (c->desc) : juce::String());
+        }
+        macroPages = juce::jmax (1, ((int) sp.knobs.size() + 2) / 3); moreKnobs.setVisible (macroPages > 1 && panel.isVisible()); moreKnobs.setButtonText (juce::String (macroPage + 1) + "/" + juce::String (macroPages));
     }
     static const char* ids[] = { "a", "b", "c" }; static const char* pids[] = { "amount", "mix", "" };
     auto get = [src] (const char* i, float d) { auto it = src->values.find (i); return it != src->values.end() ? it->second : d; };
     for (int i = 0; i < 3; ++i)
     {
         auto& k = knobs[(size_t) i]; k.setColour (juce::Slider::rotarySliderFillColourId, col);
-        k.setVisible (! isPreset || i < 2); k.setDoubleClickReturnValue (true, isPreset ? 0.7 : (double) c->def[i]);
+        k.setVisible (isPreset ? i < 2 : juce::String (c->knob[i]).isNotEmpty()); k.setDoubleClickReturnValue (true, isPreset ? 0.7 : (double) c->def[i]);
         k.setValue (isPreset ? (i < 2 ? get (pids[i], 0.7f) : 0.0f) : get (ids[i], c->def[i]), juce::dontSendNotification);
         const bool hm = ! isPreset && juce::String (c->mode[i]).isNotEmpty(); auto& m = modes[(size_t) i];
         m.setVisible (hm); m.getProperties().set ("colour", (juce::int64) col.getARGB());
@@ -407,10 +407,10 @@ void Editor::applyToTargets (const std::function<void (FxLayer&)>& change)
 {
     auto& tl = proc.timeline;
     if (const int target = editTarget(); target != 0)
-        if (auto* r = tl.findRegion (target)) { auto l = r->layers; if (! l.empty()) change (l[0]); tl.setLayers (target, l); return; }
-    auto& d = defaults (currentFx); change (d); const auto key = d.presetKey;
+        if (auto* r = tl.findRegion (target)) { auto l = r->layers; if (! l.empty()) { fx::upgradeLayer (l[0]); change (l[0]); } tl.setLayers (target, l); return; }
+    auto& d = defaults (currentFx); fx::upgradeLayer (d); change (d); const auto key = d.presetKey;
     std::vector<std::pair<int, std::vector<FxLayer>>> todo;
-    for (auto& r : tl.getRegions()) if (! r.layers.empty() && r.layers[0].presetKey == key) { auto l = r.layers; change (l[0]); todo.push_back ({ r.id, l }); }
+    for (auto& r : tl.getRegions()) if (! r.layers.empty() && r.layers[0].presetKey == key) { auto l = r.layers; fx::upgradeLayer (l[0]); change (l[0]); todo.push_back ({ r.id, l }); }
     for (auto& [id, l] : todo) tl.setLayers (id, l);
 }
 void Editor::knobChanged (int k)
@@ -419,7 +419,17 @@ void Editor::knobChanged (int k)
     const float v = (float) knobs[(size_t) k].getValue(); static const char* ids[] = { "a", "b", "c" }; static const char* pids[] = { "amount", "mix", "" };
     applyToTargets ([&] (FxLayer& l) { l.values[currentFx == "preset" ? pids[k] : ids[k]] = v; }); loadPanel();
 }
-void Editor::modeClicked (int m) { applyToTargets ([&] (FxLayer& l) { l.values["size"] = (float) m; }); loadPanel(); }
+void Editor::modeClicked (int m)
+{
+    if (editTarget() != 0) proc.timeline.pushUndo();
+    applyToTargets ([&] (FxLayer& l)
+    {
+        l.values["size"] = (float) m; const auto sp = fx::spec (l);                   // el modo puede traer perillas propias
+        for (auto& k : sp.knobs) if (l.values.count (k.id) == 0) l.values[k.id] = k.def;
+        if (sp.gridCols > 0 && l.grid.empty()) fx::loadPattern (l, 0);
+    });
+    macroPage = 0; loadPanel();
+}
 void Editor::stepClicked (int k)
 {
     applyToTargets ([&] (FxLayer& l) { int m = l.values.count ("steps") ? (int) l.values["steps"] : 255; if (k < 0) m = 255; else { m ^= (1 << k); if (m == 0) m = 1 << k; } l.values["steps"] = (float) m; });
@@ -544,6 +554,7 @@ void Editor::placePanels()
     shelf.setVisible (l < 0.99f);
     for (int i = 1; i < 3; ++i) macros[(size_t) i].setVisible (l < 0.99f && c < 0.99f);
     m.setVisible (small || c < 0.99f); ribbon.setVisible (l < 0.99f && c < 0.99f); panel.setVisible (l < 0.99f && c < 0.99f); side.setVisible (panel.isVisible());
+    for (size_t i = 0; i < chips.size(); ++i) chips[i].setVisible (hasChip[i] && panel.isVisible()); moreKnobs.setVisible (macroPages > 1 && panel.isVisible());
 }
 
 void Editor::showMenu()
@@ -732,7 +743,7 @@ void Editor::resized()
     zoomInL.setBounds (48, 112, 44, 110); zoomOutL.setBounds (36, 246, 38, 106);
     shelf.setBounds (tilesArea); side.setBounds (bpmArea.getUnion (chainArea));
     for (int i = 0; i < 3; ++i) macros[(size_t) i].setBounds (juce::Rectangle<int> (120, 120).withCentre (knobAt[i]));
-    panel.setBounds (panelArea); ribbon.setBounds (560, 634, 312, 196);
+    panel.setBounds (panelArea); moreKnobs.setBounds (516, 763, 42, 27); ribbon.setBounds (560, 634, 312, 196);
 
     // consola (coordenadas propias)
     int x = 16; auto put = [&x] (juce::Component& c, int w, int gap = 4) { c.setBounds (x, 12, w, 38); x += w + gap; };
@@ -770,13 +781,15 @@ void Editor::paintPanel (juce::Graphics& g)
     const auto fc = art::fxColours (currentFx); const bool pr = currentFx == "preset"; auto* c = fx::findCard (currentFx);
     const auto name = pr ? fxName (libraryKey) : c != nullptr ? juce::String (c->name) : juce::String();
     art::drawTitle (g, name, { 46, 22, 380, 46 }, fc.a);
+    if (! hasChip[0])
+    {
     g.setColour (art::text.withAlpha (0.66f)); g.setFont (lab (15.5f, false, 0.01f)); auto* p = proc.presets.find (libraryKey);
     g.drawFittedText (pr ? (p != nullptr ? p->autoDescription() : juce::String()) : c != nullptr ? juce::String::fromUTF8 (c->desc) : juce::String(), 46, 74, 400, 38, juce::Justification::topLeft, 2, 0.95f);
-    static const char* n[] = { "INTENSITY", "MIX", "SPEED" };
+    }
     for (int i = 0; i < 3; ++i)
     {
-        const int x = knobAt[i].x - panelArea.getX(), y = knobAt[i].y - panelArea.getY(); const auto& m = macros[(size_t) i];
-        g.setColour (art::text.withAlpha (m.isEnabled() ? 0.95f : 0.35f)); g.setFont (lab (16.5f)); g.drawText (n[i], x - 60, y - 66, 120, 18, juce::Justification::centred);
+        const int x = knobAt[i].x - panelArea.getX(), y = knobAt[i].y - panelArea.getY(); const auto& m = macros[(size_t) i]; if (m.label.isEmpty()) continue;
+        g.setColour (art::text.withAlpha (m.isEnabled() ? 0.95f : 0.35f)); g.setFont (lab (16.5f)); g.drawText (m.label, x - 60, y - 66, 120, 18, juce::Justification::centred);
         g.setFont (lab (17.0f, false, 0.02f)); g.drawText (m.valueText, x - 60, y + 46, 120, 20, juce::Justification::centred);
     }
 }
