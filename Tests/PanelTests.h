@@ -1,5 +1,6 @@
 #pragma once
 // Raton de verdad sobre los paneles de abajo: cada gesto tiene que cambiar los datos que usa el motor.
+#include "../Source/Randomizer.h"
 namespace paneltests
 {
     template <typename Line, typename Check> void run (Line line, Check check, const juce::AudioBuffer<float>& voice)
@@ -33,6 +34,24 @@ namespace paneltests
         pump(); auto o1 = wet(); gesture (ch, { { 20, 54 + 17 }, { 20, 54 + 17 + 56 }, { 20, 54 + 17 + 72 } }); ok (L()[2].presetKey == "fx:tremolo" && L()[0].presetKey == "fx:hall", "cadena: arrastrar la fila cambia el orden"); pump(); auto o2 = wet(); ok (dif (o1, o2) > 0.01f, "y el orden nuevo suena distinto");
         gesture (ch, { { 131, 213 } }); ok (L()[1].presetKey == "fx:tremolo", "flecha arriba"); gesture (ch, { { 165, 213 } }); ok (L()[2].presetKey == "fx:tremolo", "flecha abajo"); pump(); ok (dif (wet(), o2) < 1e-6f, "volver al mismo orden suena identico");
         gesture (ch, { { 46, 54 + 17 } }); ok (L()[0].values.count ("off") == 1, "punto: apagar un efecto"); pump(); ok (dif (wet(), o2) > 0.005f, "apagado, ya no suena"); gesture (ch, { { 46, 54 + 17 } }); pump(); ok (dif (wet(), o2) < 1e-6f, "encendido otra vez, identico"); gesture (ch, { { 166, 54 + 17 } }); ok (L().size() == 3 && L()[0].presetKey == "fx:delay", "X quita el efecto"); tl.undo(); ok (L().size() == 4 && L()[0].presetKey == "fx:hall", "deshacer lo devuelve");
+
+        // dry/wet, rama y duplicar en la fila; candado y valor escrito en las perillas
+        {
+            const int right = juce::ModifierKeys::rightButtonModifier; pump(); const auto base = wet(); const size_t steps = L().size();
+            gesture (ch, { { 135, 79 }, { 122, 79 }, { 83, 79 } }); ok (std::abs (L()[0].values.at ("wet") - 0.6f) < 0.011f, "fila: arrastrar WET baja a 60%"); pump(); ok (dif (wet(), base) > 0.005f, "y cambia el audio");
+            tl.undo(); ok (L()[0].values.count ("wet") == 0, "un solo paso de deshacer"); pump(); ok (dif (wet(), base) < 1e-6f, "y el audio vuelve identico");
+            gesture (ch, { { 135, 79 } }); ok (ch.isTyping(), "clic en WET abre la casilla"); ch.typeForTests ("33,5 %"); ok (std::abs (L()[0].values.at ("wet") - 0.335f) < 1e-4f, "escribir 33,5 % deja 33.5%"); gesture (ch, { { 135, 79 } }); ch.typeForTests ("abc"); ok (std::abs (L()[0].values.at ("wet") - 0.335f) < 1e-4f, "escribir letras no cambia nada"); gesture (ch, { { 135, 79 } }); ch.typeForTests ("100"); pump(); ok (dif (wet(), base) < 1e-6f, "100 vuelve al sonido de antes");
+            gesture (ch, { { 73, 79 } }); gesture (ch, { { 73, 79 + 35 } }); gesture (ch, { { 73, 79 + 35 } }); ok ((int) L()[0].values.at ("lane") == 1 && (int) L()[1].values.at ("lane") == 2, "letra: HALL en la rama A y DELAY en la B"); pump(); const auto par = wet(); ok (dif (par, base) > 0.005f, "en paralelo suena distinto que en serie");
+            gesture (ch, { { 73, 79 }, { 79, 79 }, { 73 + 65, 79 } }); ok (std::abs (L()[0].values.at ("lanegain") - 1.5f) < 0.011f && (int) L()[0].values.at ("lane") == 1, "arrastrar la letra: nivel de la rama 150%"); pump(); ok (dif (wet(), par) > 0.002f, "y cambia la mezcla");
+            for (int i = 0; i < 4; ++i) gesture (ch, { { 73, 79 } }); for (int i = 0; i < 3; ++i) gesture (ch, { { 73, 79 + 35 } }); ok (L()[0].values.count ("lane") == 0 && L()[1].values.count ("lane") == 0, "seguir tocando vuelve a la serie"); pump(); ok (dif (wet(), base) < 1e-6f, "y suena identico al principio");
+            gesture (ch, { { 125, 54 + 8 } }); gesture (ch, { { 98, 213 } }); ok (L().size() == steps + 1 && L()[0].presetKey == L()[1].presetKey && L()[0].values.at ("uid") != L()[1].values.at ("uid") && e.hostLayer() == 1, "duplicar: copia exacta al lado, independiente"); tl.undo(); ok (L().size() == steps, "deshacer quita la copia");
+
+            gesture (ch, { { 125, 54 + 2 * 35 + 8 } }); fx.setView (V::knobs); pump(); const juce::Point<float> depth { 84 + 108, 142 }, val { 84 + 108, 207 };
+            gesture (fx, { depth }, 1, right); ok (meta::locked (L()[2], "depth"), "clic derecho: candado en DEPTH"); { auto l = L()[2]; const float d = l.values.at ("depth"); rnd::layer (l, 7, 1.0f, 12); ok (l.values.at ("depth") == d && l.values != L()[2].values, "el azar al 100% respeta el candado y mueve lo demas"); } gesture (fx, { depth }, 1, right); ok (! meta::locked (L()[2], "depth"), "otra vez: sin candado");
+            gesture (fx, { val }); ok (fx.isTyping(), "clic en el numero abre la casilla"); fx.typeForTests ("42%"); ok (std::abs (L()[2].values.at ("depth") - 0.42f) < 0.002f, "escribir 42% deja DEPTH en 42%"); gesture (fx, { val }); fx.typeForTests ("hola"); ok (std::abs (L()[2].values.at ("depth") - 0.42f) < 0.002f, "un texto sin sentido no cambia nada"); gesture (fx, { depth }, 2); ok (std::abs (L()[2].values.at ("depth") - 0.8f) < 1e-5f, "doble clic en la perilla sigue siendo el valor de fabrica");
+            gesture (ch, { { 73, 79 } }); gesture (ch, { { 73, 79 + 35 } }); gesture (ch, { { 73, 79 + 35 } }); gesture (ch, { { 135, 79 + 35 }, { 122, 114 }, { 96, 114 } }); gesture (fx, { depth }, 1, right);
+            juce::File ("/tmp/fila.png").deleteFile(); { juce::FileOutputStream o (juce::File ("/tmp/fila.png")); juce::PNGImageFormat().writeImageToStream (e.createComponentSnapshot (e.getLocalBounds().withTop (e.getHeight() * 58 / 100).withHeight (e.getHeight() * 28 / 100), true, 2.0f), o); } pump();
+        }
 
         gesture (bp, { { 110, 70 }, { 110, 60 } }, 1, juce::ModifierKeys::leftButtonModifier | juce::ModifierKeys::shiftModifier); ok (std::abs (p.effectiveBpm() - 140.10) < 0.001 && p.ignoresHost(), "BPM fino: 10 pixeles con Shift = 0.10, y avisa que FL va a 140"); juce::Colour c; line ("  \"" + bp.statusText (c) + "\""); gesture (bp, { { 221, 32 } }); ok (! p.bpmManual.load() && std::abs (p.effectiveBpm() - 140) < 1e-9, "SYNC ON vuelve a FL");
         gesture (bp, { { 32, 127 } }); ok (p.effectiveBpm() == 70, "1/2"); gesture (bp, { { 77, 127 } }); gesture (bp, { { 180, 127 }, { 200, 127 } }); ok (p.effectiveBpm() == 140 && std::abs (p.beatOffsetMs.load() - 20) < 0.01, "desfase +20 ms"); pump(); ok (tl.gridOffset == 960, "la rejilla y los efectos usan ese desfase");

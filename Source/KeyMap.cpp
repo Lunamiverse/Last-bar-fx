@@ -4,13 +4,15 @@
 const std::vector<KeyMap::Command>& KeyMap::commands()
 {
     static const std::vector<Command> c {
-        { "play", "Play / stop", "spacebar" },            { "undo", "Undo", "command + Z" },                     { "redo", "Redo", "shift + command + Z" },
+        { "play", "Play / stop", "P" },            { "undo", "Undo", "command + Z" },                     { "redo", "Redo", "shift + command + Z" },
         { "copy", "Copy FX", "command + C" },             { "paste", "Paste FX", "command + V" },               { "duplicate", "Duplicate", "command + D" },
         { "delete", "Delete zone", "delete" },            { "all", "Select all", "command + A" },               { "invert", "Invert selection", "command + I" },
-        { "none", "Clear selection", "escape" },          { "apply", "Apply FX", "return" },                    { "dry", "Dry / processed", "B" },
+        { "none", "Clear selection", "escape" },          { "apply", "Apply FX", "return" },                    { "dry", "Dry / processed", "D" },
         { "bypass", "Bypass effect", "0" },               { "random", "Randomize", "R" },                       { "variations", "Variations", "V" },
         { "grid", "Free / grid", "G" },                   { "zoomin", "Zoom in", "=" },                         { "zoomout", "Zoom out", "-" },
-        { "fit", "Show everything", "F" },                { "marker", "Save selection", "M" } };
+        { "fit", "Show everything", "F" },                { "marker", "Save selection", "M" },
+        { "pencil", "Pencil", "B" },                      { "eraser", "Eraser", "E" },                          { "scissors", "Scissors", "C" },
+        { "hand", "Hand", "H" } };
     return c;
 }
 void KeyMap::reset() { keys.clear(); for (auto& c : commands()) keys[c.id] = juce::KeyPress::createFromDescription (c.key); }

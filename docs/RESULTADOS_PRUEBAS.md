@@ -1,6 +1,6 @@
 # INSANE - Reporte de pruebas automaticas
 
-Fecha: 1 Jan 2027 8:47:49pm  ·  143 presets  ·  10 voces de prueba
+Fecha: 1 Jan 2027 9:13:56pm  ·  143 presets  ·  10 voces de prueba
 
 Voces: sinteticas generadas sin internet con espeak-ng (no son grabaciones reales): bajo_volumen, casera, fem_melodica, fem_rapida, masc_agudo_rapido, masc_grave_lento, masc_ruido, reverb_sala, ruido_fuerte, susurro_suave
 
@@ -26,153 +26,153 @@ Total: 40 aciertos, 0 falsos positivos, 0 perdidas. (El retraso incluye la ESPER
 | # | Preset | Disparos | Pico salida | Clicks | Nivel cola vs voz (Smart OFF -> ON) | CPU |
 |---|---|---|---|---|---|---|
 | 1 | Space Out | 4 | -3.0 dBFS | 0 | -6.2 → -7.5 dB | 0.78% |
-| 2 | Travis Bounce | 4 | -3.0 dBFS | 0 | -4.1 → -9.2 dB | 0.84% |
-| 3 | Alien Ending | 4 | -3.0 dBFS | 0 | -6.1 → -6.9 dB | 0.68% |
+| 2 | Travis Bounce | 4 | -3.0 dBFS | 0 | -4.1 → -9.2 dB | 1.29% |
+| 3 | Alien Ending | 4 | -3.0 dBFS | 0 | -6.1 → -6.9 dB | 0.69% |
 | 4 | Dark Echo | 4 | -3.0 dBFS | 0 | -1.7 → -6.6 dB | 0.86% |
 | 5 | Demon Voice | 4 | -3.0 dBFS | 0 | 0.6 → -10.1 dB | 0.90% |
-| 6 | Angelic Tail | 4 | -3.0 dBFS | 0 | -3.1 → -6.7 dB | 0.86% |
-| 7 | Reverse Suck | 4 | -3.0 dBFS | 0 | -10.5 → -7.4 dB | 0.48% |
-| 8 | Stereo Explosion | 4 | -3.0 dBFS | 0 | -6.5 → -8.3 dB | 0.90% |
+| 6 | Angelic Tail | 4 | -3.0 dBFS | 0 | -3.1 → -6.7 dB | 0.89% |
+| 7 | Reverse Suck | 4 | -3.0 dBFS | 0 | -10.5 → -7.4 dB | 0.47% |
+| 8 | Stereo Explosion | 4 | -3.0 dBFS | 0 | -6.5 → -8.3 dB | 0.89% |
 | 9 | Delay Throw | 4 | -3.0 dBFS | 0 | -5.2 → -8.2 dB | 0.82% |
-| 10 | Pitch Drop | 4 | -3.0 dBFS | 0 | -7.0 → -9.6 dB | 0.69% |
-| 11 | Shimmer Tail | 4 | -3.0 dBFS | 0 | -6.8 → -6.0 dB | 0.81% |
-| 12 | Harmonizer | 4 | -3.0 dBFS | 0 | -1.4 → -6.6 dB | 0.81% |
-| 13 | Emotional Bloom | 4 | -3.0 dBFS | 0 | -7.6 → -8.3 dB | 0.74% |
+| 10 | Pitch Drop | 4 | -3.0 dBFS | 0 | -7.0 → -9.6 dB | 0.67% |
+| 11 | Shimmer Tail | 4 | -3.0 dBFS | 0 | -6.8 → -6.0 dB | 0.80% |
+| 12 | Harmonizer | 4 | -3.0 dBFS | 0 | -1.4 → -6.6 dB | 0.83% |
+| 13 | Emotional Bloom | 4 | -3.0 dBFS | 0 | -7.6 → -8.3 dB | 0.72% |
 | 14 | Drill Stutter | 4 | -3.0 dBFS | 0 | -5.6 → -2.5 dB | 0.34% |
 | 15 | Grime Punch | 4 | -3.0 dBFS | 0 | -1.6 → -10.1 dB | 0.58% |
 | 16 | Low-End Voice | 4 | -3.0 dBFS | 0 | -3.0 → -10.2 dB | 0.50% |
-| 17 | Metallic Throw | 4 | -1.9 dBFS | 2 | -10.3 → -4.6 dB | 0.58% |
-| 18 | Frozen Ending | 4 | -3.0 dBFS | 0 | -14.0 → -7.2 dB | 0.51% |
-| 19 | Distorted Throw | 4 | -3.0 dBFS | 0 | -1.8 → -6.4 dB | 0.71% |
-| 20 | UK Slide | 4 | -3.0 dBFS | 0 | -3.8 → -8.9 dB | 0.46% |
-| 21 | NY Bounce | 4 | -3.0 dBFS | 0 | -8.9 → -7.6 dB | 0.39% |
-| 22 | Classic Tape Throw | 4 | -3.0 dBFS | 0 | -0.9 → -8.7 dB | 0.74% |
-| 23 | Radio Punch | 4 | -3.0 dBFS | 2 | 1.1 → -10.1 dB | 0.63% |
+| 17 | Metallic Throw | 4 | -1.9 dBFS | 2 | -10.3 → -4.6 dB | 0.57% |
+| 18 | Frozen Ending | 4 | -3.0 dBFS | 0 | -14.0 → -7.2 dB | 0.52% |
+| 19 | Distorted Throw | 4 | -3.0 dBFS | 0 | -1.8 → -6.4 dB | 0.70% |
+| 20 | UK Slide | 4 | -3.0 dBFS | 0 | -3.8 → -8.9 dB | 0.45% |
+| 21 | NY Bounce | 4 | -3.0 dBFS | 0 | -8.9 → -7.6 dB | 0.38% |
+| 22 | Classic Tape Throw | 4 | -3.0 dBFS | 0 | -0.9 → -8.7 dB | 0.73% |
+| 23 | Radio Punch | 4 | -3.0 dBFS | 2 | 1.1 → -10.1 dB | 0.62% |
 | 24 | Vocal Double Impact | 4 | -3.0 dBFS | 0 | 2.1 → -7.5 dB | 0.52% |
-| 25 | Reverse Word | 4 | -3.0 dBFS | 0 | -7.2 → -10.2 dB | 0.71% |
-| 26 | Distorted Punchline | 4 | -3.0 dBFS | 2 | 0.6 → -10.4 dB | 0.71% |
+| 25 | Reverse Word | 4 | -3.0 dBFS | 0 | -7.2 → -10.2 dB | 0.49% |
+| 26 | Distorted Punchline | 4 | -3.0 dBFS | 2 | 0.6 → -10.4 dB | 0.69% |
 | 27 | Classic Echo | 4 | -3.0 dBFS | 0 | -4.4 → -7.9 dB | 0.78% |
-| 28 | Velvet Harmony | 4 | -3.0 dBFS | 0 | -3.4 → -6.9 dB | 0.81% |
-| 29 | Soulful Pitch Fall | 4 | -3.0 dBFS | 0 | -6.3 → -8.3 dB | 0.77% |
-| 30 | Dreamy Delay | 4 | -3.0 dBFS | 0 | -6.7 → -8.3 dB | 0.91% |
-| 31 | Heavenly Stack | 4 | -3.0 dBFS | 0 | -2.4 → -6.6 dB | 0.81% |
+| 28 | Velvet Harmony | 4 | -3.0 dBFS | 0 | -3.4 → -6.9 dB | 0.80% |
+| 29 | Soulful Pitch Fall | 4 | -3.0 dBFS | 0 | -6.3 → -8.3 dB | 0.76% |
+| 30 | Dreamy Delay | 4 | -3.0 dBFS | 0 | -6.7 → -8.3 dB | 0.88% |
+| 31 | Heavenly Stack | 4 | -3.0 dBFS | 0 | -2.4 → -6.6 dB | 0.78% |
 | 32 | Velvet Tail | 4 | -3.0 dBFS | 0 | -7.5 → -8.2 dB | 0.67% |
-| 33 | Shimmer Reverb | 4 | -3.0 dBFS | 0 | -6.0 → -4.6 dB | 0.84% |
-| 34 | Soul Plate | 4 | -3.0 dBFS | 0 | -7.1 → -8.5 dB | 0.59% |
-| 35 | Gospel Stack | 4 | -3.0 dBFS | 0 | -2.4 → -6.5 dB | 0.80% |
-| 36 | Perreo Bounce | 4 | -3.0 dBFS | 0 | -4.9 → -8.2 dB | 0.85% |
-| 37 | Pitch Up Ending | 4 | -3.0 dBFS | 0 | -9.4 → -7.6 dB | 0.46% |
+| 33 | Shimmer Reverb | 4 | -3.0 dBFS | 0 | -6.0 → -4.6 dB | 0.83% |
+| 34 | Soul Plate | 4 | -3.0 dBFS | 0 | -7.1 → -8.5 dB | 0.57% |
+| 35 | Gospel Stack | 4 | -3.0 dBFS | 0 | -2.4 → -6.5 dB | 0.81% |
+| 36 | Perreo Bounce | 4 | -3.0 dBFS | 0 | -4.9 → -8.2 dB | 0.82% |
+| 37 | Pitch Up Ending | 4 | -3.0 dBFS | 0 | -9.4 → -7.6 dB | 0.45% |
 | 38 | Vocal Chop Latin | 4 | -3.0 dBFS | 0 | -11.3 → -4.5 dB | 0.45% |
 | 39 | Wide Reggaeton Tail | 4 | -3.0 dBFS | 0 | -4.3 → -6.9 dB | 0.78% |
 | 40 | Ping Pong Echo | 4 | -3.0 dBFS | 0 | -3.8 → -8.2 dB | 0.48% |
-| 41 | Pitch Fall | 4 | -3.0 dBFS | 0 | -5.3 → -9.6 dB | 0.45% |
+| 41 | Pitch Fall | 4 | -3.0 dBFS | 0 | -5.3 → -9.6 dB | 0.44% |
 | 42 | Impact Tail | 4 | -3.0 dBFS | 0 | -4.0 → -10.8 dB | 0.60% |
-| 43 | Glitch Explosion | 4 | -3.0 dBFS | 0 | -5.1 → -4.0 dB | 0.60% |
-| 44 | Shimmer Rise | 4 | -3.0 dBFS | 0 | -3.9 → -7.0 dB | 0.94% |
-| 45 | Vocal Morph | 4 | -0.9 dBFS | 79 | -14.1 → -3.8 dB | 0.73% |
-| 46 | Detroit Bounce | 4 | -3.0 dBFS | 0 | -5.5 → -9.3 dB | 0.42% |
-| 47 | Stereo Throw | 4 | -3.0 dBFS | 0 | -4.9 → -8.2 dB | 0.73% |
-| 48 | Slap Back | 4 | -3.0 dBFS | 0 | -4.1 → -8.8 dB | 0.33% |
-| 49 | Pitch Accent | 4 | -3.0 dBFS | 0 | -11.9 → -6.5 dB | 0.38% |
-| 50 | Rhythm Chop | 4 | -3.0 dBFS | 0 | -5.1 → -8.4 dB | 0.28% |
-| 51 | Detroit Signature | 4 | -3.0 dBFS | 0 | -1.1 → -7.9 dB | 1.02% |
-| 52 | Wide Last Word | 4 | -3.0 dBFS | 0 | -4.8 → -7.8 dB | 0.88% |
-| 53 | Deep 808 Tail | 4 | -3.0 dBFS | 0 | -3.3 → -11.1 dB | 0.37% |
-| 54 | Vocal Explosion | 4 | -3.0 dBFS | 0 | -6.3 → -8.1 dB | 0.79% |
-| 55 | Grand Finale | 4 | -3.0 dBFS | 0 | -1.6 → -7.2 dB | 1.08% |
-| 56 | Smooth Tape Stop | 4 | -3.0 dBFS | 0 | -3.4 → -9.9 dB | 0.44% |
+| 43 | Glitch Explosion | 4 | -3.0 dBFS | 0 | -5.1 → -4.0 dB | 0.61% |
+| 44 | Shimmer Rise | 4 | -3.0 dBFS | 0 | -3.9 → -7.0 dB | 0.93% |
+| 45 | Vocal Morph | 4 | -0.9 dBFS | 79 | -14.1 → -3.8 dB | 0.72% |
+| 46 | Detroit Bounce | 4 | -3.0 dBFS | 0 | -5.5 → -9.3 dB | 0.41% |
+| 47 | Stereo Throw | 4 | -3.0 dBFS | 0 | -4.9 → -8.2 dB | 0.72% |
+| 48 | Slap Back | 4 | -3.0 dBFS | 0 | -4.1 → -8.8 dB | 0.32% |
+| 49 | Pitch Accent | 4 | -3.0 dBFS | 0 | -11.9 → -6.5 dB | 0.37% |
+| 50 | Rhythm Chop | 4 | -3.0 dBFS | 0 | -5.1 → -8.4 dB | 0.27% |
+| 51 | Detroit Signature | 4 | -3.0 dBFS | 0 | -1.1 → -7.9 dB | 1.00% |
+| 52 | Wide Last Word | 4 | -3.0 dBFS | 0 | -4.8 → -7.8 dB | 0.84% |
+| 53 | Deep 808 Tail | 4 | -3.0 dBFS | 0 | -3.3 → -11.1 dB | 0.36% |
+| 54 | Vocal Explosion | 4 | -3.0 dBFS | 0 | -6.3 → -8.1 dB | 0.78% |
+| 55 | Grand Finale | 4 | -3.0 dBFS | 0 | -1.6 → -7.2 dB | 1.09% |
+| 56 | Smooth Tape Stop | 4 | -3.0 dBFS | 0 | -3.4 → -9.9 dB | 0.43% |
 | 57 | Detroit Echo | 4 | -3.0 dBFS | 0 | -11.4 → -7.3 dB | 0.53% |
-| 58 | Golden Hour Tail | 4 | -3.0 dBFS | 0 | -6.5 → -8.4 dB | 0.90% |
-| 59 | Afro Bounce Delay | 4 | -3.0 dBFS | 0 | -3.2 → -8.1 dB | 0.49% |
+| 58 | Golden Hour Tail | 4 | -3.0 dBFS | 0 | -6.5 → -8.4 dB | 0.88% |
+| 59 | Afro Bounce Delay | 4 | -3.0 dBFS | 0 | -3.2 → -8.1 dB | 0.48% |
 | 60 | Lagos Tape Echo | 4 | -3.0 dBFS | 0 | -2.4 → -8.6 dB | 0.97% |
 | 61 | Highlife Slap | 4 | -3.0 dBFS | 0 | -4.8 → -9.6 dB | 0.51% |
 | 62 | Sound System Echo | 4 | -3.0 dBFS | 0 | -5.5 → -8.1 dB | 0.82% |
-| 63 | Dub Siren Throw | 4 | -3.0 dBFS | 0 | -5.1 → -8.0 dB | 0.58% |
-| 64 | Throw 1/4 | 4 | -3.0 dBFS | 0 | -4.9 → -8.2 dB | 0.78% |
-| 65 | Throw 1/8 Dotted | 4 | -3.0 dBFS | 0 | -4.9 → -8.2 dB | 0.83% |
-| 66 | Ping Pong Oro | 4 | -3.0 dBFS | 0 | -3.2 → -7.9 dB | 0.54% |
-| 67 | Eco Telefono | 4 | -3.0 dBFS | 0 | -1.4 → -6.4 dB | 0.70% |
-| 68 | Slapback 80s | 4 | -3.0 dBFS | 0 | -4.0 → -9.8 dB | 0.49% |
-| 69 | Eco Infinito | 4 | -3.0 dBFS | 0 | -5.5 → -8.1 dB | 0.83% |
-| 70 | Triplet Bounce | 4 | -3.0 dBFS | 0 | -2.8 → -8.2 dB | 0.47% |
+| 63 | Dub Siren Throw | 4 | -3.0 dBFS | 0 | -5.1 → -8.0 dB | 0.57% |
+| 64 | Throw 1/4 | 4 | -3.0 dBFS | 0 | -4.9 → -8.2 dB | 0.76% |
+| 65 | Throw 1/8 Dotted | 4 | -3.0 dBFS | 0 | -4.9 → -8.2 dB | 0.82% |
+| 66 | Ping Pong Oro | 4 | -3.0 dBFS | 0 | -3.2 → -7.9 dB | 0.53% |
+| 67 | Eco Telefono | 4 | -3.0 dBFS | 0 | -1.4 → -6.4 dB | 0.69% |
+| 68 | Slapback 80s | 4 | -3.0 dBFS | 0 | -4.0 → -9.8 dB | 0.48% |
+| 69 | Eco Infinito | 4 | -3.0 dBFS | 0 | -5.5 → -8.1 dB | 0.82% |
+| 70 | Triplet Bounce | 4 | -3.0 dBFS | 0 | -2.8 → -8.2 dB | 0.46% |
 | 71 | Media Nota Oscura | 4 | -3.0 dBFS | 0 | -5.3 → -8.3 dB | 0.82% |
-| 72 | Catedral | 4 | -3.0 dBFS | 0 | -7.4 → -8.2 dB | 0.57% |
-| 73 | Plate Brillante | 4 | -3.0 dBFS | 0 | -7.7 → -8.0 dB | 0.61% |
-| 74 | Sala Pequena | 4 | -3.0 dBFS | 0 | -8.4 → -9.7 dB | 0.50% |
+| 72 | Catedral | 4 | -3.0 dBFS | 0 | -7.4 → -8.2 dB | 0.56% |
+| 73 | Plate Brillante | 4 | -3.0 dBFS | 0 | -7.7 → -8.0 dB | 0.60% |
+| 74 | Sala Pequena | 4 | -3.0 dBFS | 0 | -8.4 → -9.7 dB | 0.48% |
 | 75 | Freeze Angel | 4 | -3.0 dBFS | 0 | -9.3 → -10.1 dB | 0.56% |
-| 76 | Nube Oscura | 4 | -3.0 dBFS | 0 | -7.9 → -8.2 dB | 0.62% |
+| 76 | Nube Oscura | 4 | -3.0 dBFS | 0 | -7.9 → -8.2 dB | 0.61% |
 | 77 | Halo Agudo | 4 | -3.0 dBFS | 0 | -18.1 → -8.6 dB | 0.69% |
-| 78 | Reverb + Eco | 4 | -3.0 dBFS | 0 | -7.0 → -8.1 dB | 0.78% |
+| 78 | Reverb + Eco | 4 | -3.0 dBFS | 0 | -7.0 → -8.1 dB | 0.77% |
 | 79 | Lavado Total | 4 | -3.0 dBFS | 0 | -8.1 → -10.7 dB | 0.56% |
-| 80 | Reverse Simple | 4 | -3.0 dBFS | 0 | -7.4 → -10.1 dB | 0.49% |
-| 81 | Reverse Reverb | 4 | -3.0 dBFS | 0 | -9.3 → -9.8 dB | 0.57% |
+| 80 | Reverse Simple | 4 | -3.0 dBFS | 0 | -7.4 → -10.1 dB | 0.48% |
+| 81 | Reverse Reverb | 4 | -3.0 dBFS | 0 | -9.3 → -9.8 dB | 0.56% |
 | 82 | Reverse Eco | 4 | -3.0 dBFS | 0 | -5.9 → -10.0 dB | 0.48% |
-| 83 | Reverse Grave | 4 | -3.0 dBFS | 0 | -6.2 → -9.9 dB | 0.59% |
-| 84 | Reverse Agudo | 4 | -3.0 dBFS | 0 | -11.1 → -10.9 dB | 0.68% |
-| 85 | Fantasma | 4 | -3.0 dBFS | 0 | -10.3 → -4.6 dB | 0.62% |
-| 86 | Rebobinar | 4 | -3.0 dBFS | 0 | -4.6 → -9.9 dB | 0.51% |
+| 83 | Reverse Grave | 4 | -3.0 dBFS | 0 | -6.2 → -9.9 dB | 0.58% |
+| 84 | Reverse Agudo | 4 | -3.0 dBFS | 0 | -11.1 → -10.9 dB | 0.67% |
+| 85 | Fantasma | 4 | -3.0 dBFS | 0 | -10.3 → -4.6 dB | 0.61% |
+| 86 | Rebobinar | 4 | -3.0 dBFS | 0 | -4.6 → -9.9 dB | 0.50% |
 | 87 | Reverse Freeze | 4 | -3.0 dBFS | 0 | -11.9 → -11.9 dB | 0.56% |
-| 88 | Stutter 1/16 | 4 | -3.0 dBFS | 0 | -7.5 → -6.5 dB | 0.43% |
+| 88 | Stutter 1/16 | 4 | -3.0 dBFS | 0 | -7.5 → -6.5 dB | 0.42% |
 | 89 | Stutter Rapido | 4 | -3.0 dBFS | 0 | -8.7 → -4.6 dB | 0.23% |
-| 90 | Tartamudo | 4 | -3.0 dBFS | 0 | -6.3 → -8.9 dB | 0.42% |
-| 91 | Glitch Bajando | 4 | -3.0 dBFS | 0 | -6.3 → -5.0 dB | 0.27% |
-| 92 | Glitch Subiendo | 4 | -3.0 dBFS | 0 | -6.2 → -4.8 dB | 0.32% |
-| 93 | Machine Gun | 4 | -3.0 dBFS | 0 | -4.1 → -4.9 dB | 0.45% |
-| 94 | Stutter Espacial | 4 | -3.0 dBFS | 0 | -8.7 → -7.1 dB | 0.57% |
-| 95 | Roll Filtrado | 4 | -3.0 dBFS | 0 | -6.2 → -4.2 dB | 0.28% |
-| 96 | Tape Stop | 4 | -3.0 dBFS | 0 | -3.4 → -7.1 dB | 0.31% |
-| 97 | Tape Stop Lento | 4 | -3.0 dBFS | 0 | -4.5 → -7.6 dB | 0.58% |
-| 98 | Octava Abajo | 4 | -3.0 dBFS | 0 | -3.8 → -7.5 dB | 0.80% |
-| 99 | Octava Arriba | 4 | -3.0 dBFS | 0 | -8.9 → -11.3 dB | 0.88% |
-| 100 | Chipmunk Eco | 4 | -3.0 dBFS | 0 | -6.9 → -11.2 dB | 0.55% |
-| 101 | Demonio | 4 | -3.0 dBFS | 0 | -1.3 → -8.7 dB | 0.86% |
-| 102 | Sirena | 4 | -3.0 dBFS | 0 | -4.0 → -8.3 dB | 0.47% |
-| 103 | Quinta Celestial | 4 | -3.0 dBFS | 0 | -9.3 → -10.2 dB | 0.62% |
-| 104 | Radio Vieja | 4 | -3.0 dBFS | 0 | -0.7 → -7.3 dB | 0.73% |
-| 105 | Cassette | 4 | -3.0 dBFS | 0 | -1.6 → -8.8 dB | 0.82% |
-| 106 | 8-Bit | 4 | -3.0 dBFS | 2 | -6.2 → -6.8 dB | 0.51% |
-| 107 | Walkie Talkie | 4 | -3.0 dBFS | 6 | -1.3 → -5.7 dB | 0.41% |
+| 90 | Tartamudo | 4 | -3.0 dBFS | 0 | -6.3 → -8.9 dB | 0.41% |
+| 91 | Glitch Bajando | 4 | -3.0 dBFS | 0 | -6.3 → -5.0 dB | 0.26% |
+| 92 | Glitch Subiendo | 4 | -3.0 dBFS | 0 | -6.2 → -4.8 dB | 0.30% |
+| 93 | Machine Gun | 4 | -3.0 dBFS | 0 | -4.1 → -4.9 dB | 0.44% |
+| 94 | Stutter Espacial | 4 | -3.0 dBFS | 0 | -8.7 → -7.1 dB | 0.55% |
+| 95 | Roll Filtrado | 4 | -3.0 dBFS | 0 | -6.2 → -4.2 dB | 0.27% |
+| 96 | Tape Stop | 4 | -3.0 dBFS | 0 | -3.4 → -7.1 dB | 0.30% |
+| 97 | Tape Stop Lento | 4 | -3.0 dBFS | 0 | -4.5 → -7.6 dB | 0.57% |
+| 98 | Octava Abajo | 4 | -3.0 dBFS | 0 | -3.8 → -7.5 dB | 0.79% |
+| 99 | Octava Arriba | 4 | -3.0 dBFS | 0 | -8.9 → -11.3 dB | 0.85% |
+| 100 | Chipmunk Eco | 4 | -3.0 dBFS | 0 | -6.9 → -11.2 dB | 0.54% |
+| 101 | Demonio | 4 | -3.0 dBFS | 0 | -1.3 → -8.7 dB | 0.84% |
+| 102 | Sirena | 4 | -3.0 dBFS | 0 | -4.0 → -8.3 dB | 0.45% |
+| 103 | Quinta Celestial | 4 | -3.0 dBFS | 0 | -9.3 → -10.2 dB | 0.61% |
+| 104 | Radio Vieja | 4 | -3.0 dBFS | 0 | -0.7 → -7.3 dB | 0.72% |
+| 105 | Cassette | 4 | -3.0 dBFS | 0 | -1.6 → -8.8 dB | 0.80% |
+| 106 | 8-Bit | 4 | -3.0 dBFS | 2 | -6.2 → -6.8 dB | 0.50% |
+| 107 | Walkie Talkie | 4 | -3.0 dBFS | 6 | -1.3 → -5.7 dB | 0.40% |
 | 108 | Vinilo Lejano | 4 | -3.0 dBFS | 4 | -3.9 → -8.8 dB | 0.84% |
 | 109 | Crusher Eco | 4 | -3.0 dBFS | 5 | -1.1 → -9.0 dB | 0.70% |
-| 110 | Distorsion Cola | 4 | -3.0 dBFS | 0 | -2.7 → -13.9 dB | 0.79% |
-| 111 | Bajo el Agua | 4 | -3.0 dBFS | 0 | -3.9 → -8.1 dB | 0.61% |
-| 112 | Galaxia | 4 | -3.0 dBFS | 0 | -4.3 → -7.1 dB | 0.86% |
-| 113 | Flotando | 4 | -3.0 dBFS | 0 | -9.9 → -10.9 dB | 0.61% |
-| 114 | Estadio | 4 | -3.0 dBFS | 0 | -6.4 → -7.8 dB | 0.78% |
+| 110 | Distorsion Cola | 4 | -3.0 dBFS | 0 | -2.7 → -13.9 dB | 0.78% |
+| 111 | Bajo el Agua | 4 | -3.0 dBFS | 0 | -3.9 → -8.1 dB | 0.60% |
+| 112 | Galaxia | 4 | -3.0 dBFS | 0 | -4.3 → -7.1 dB | 0.85% |
+| 113 | Flotando | 4 | -3.0 dBFS | 0 | -9.9 → -10.9 dB | 0.59% |
+| 114 | Estadio | 4 | -3.0 dBFS | 0 | -6.4 → -7.8 dB | 0.77% |
 | 115 | Ola | 4 | -3.0 dBFS | 0 | -6.7 → -8.1 dB | 0.83% |
 | 116 | Despegue | 4 | -3.0 dBFS | 0 | -5.0 → -10.3 dB | 0.58% |
-| 117 | Aterrizaje | 4 | -3.0 dBFS | 0 | -6.7 → -8.2 dB | 0.65% |
-| 118 | Coro Infinito | 4 | -3.0 dBFS | 0 | -8.4 → -10.8 dB | 0.57% |
+| 117 | Aterrizaje | 4 | -3.0 dBFS | 0 | -6.7 → -8.2 dB | 0.66% |
+| 118 | Coro Infinito | 4 | -3.0 dBFS | 0 | -8.4 → -10.8 dB | 0.56% |
 | 119 | Eco Montana | 4 | -3.0 dBFS | 0 | -6.3 → -8.2 dB | 0.82% |
 | 120 | Robot | 4 | -3.0 dBFS | 0 | -19.5 → -14.5 dB | 0.34% |
 | 121 | Alien | 4 | -3.0 dBFS | 0 | 3.1 → -6.3 dB | 0.56% |
-| 122 | Sueno Febril | 4 | -3.0 dBFS | 0 | -9.3 → -9.7 dB | 0.79% |
-| 123 | Wah Final | 4 | -3.0 dBFS | 0 | 0.5 → -8.9 dB | 0.50% |
+| 122 | Sueno Febril | 4 | -3.0 dBFS | 0 | -9.3 → -9.7 dB | 0.78% |
+| 123 | Wah Final | 4 | -3.0 dBFS | 0 | 0.5 → -8.9 dB | 0.49% |
 | 124 | Caida Libre | 4 | -3.0 dBFS | 0 | -8.6 → -5.3 dB | 0.50% |
-| 125 | Espejo | 4 | -3.0 dBFS | 0 | -6.0 → -8.3 dB | 0.44% |
-| 126 | Fantasma Robot | 4 | -3.0 dBFS | 2 | -16.6 → -6.9 dB | 0.57% |
-| 127 | Tormenta | 4 | -3.0 dBFS | 0 | -6.2 → -15.0 dB | 1.02% |
+| 125 | Espejo | 4 | -3.0 dBFS | 0 | -6.0 → -8.3 dB | 0.43% |
+| 126 | Fantasma Robot | 4 | -3.0 dBFS | 2 | -16.6 → -6.9 dB | 0.56% |
+| 127 | Tormenta | 4 | -3.0 dBFS | 0 | -6.2 → -15.0 dB | 1.00% |
 | 128 | Dark Trap Vibes | 4 | -3.0 dBFS | 0 | -7.0 → -8.1 dB | 0.84% |
-| 129 | RNB Nights | 4 | -3.0 dBFS | 0 | -5.5 → -7.8 dB | 0.96% |
+| 129 | RNB Nights | 4 | -3.0 dBFS | 0 | -5.5 → -7.8 dB | 0.94% |
 | 130 | Reggaeton Heat | 4 | -3.0 dBFS | 0 | -1.4 → -8.4 dB | 0.95% |
-| 131 | Urban Flow | 4 | -3.0 dBFS | 0 | -0.4 → -9.6 dB | 0.77% |
-| 132 | Pop Dream | 4 | -3.0 dBFS | 0 | -7.9 → -9.4 dB | 0.86% |
+| 131 | Urban Flow | 4 | -3.0 dBFS | 0 | -0.4 → -9.6 dB | 0.75% |
+| 132 | Pop Dream | 4 | -3.0 dBFS | 0 | -7.9 → -9.4 dB | 0.85% |
 | 133 | House Pulse | 4 | -3.0 dBFS | 0 | -3.4 → -8.1 dB | 0.82% |
-| 134 | Dancefloor Energy | 4 | -3.0 dBFS | 0 | -6.4 → -8.6 dB | 0.63% |
-| 135 | Melodic Trap | 4 | -3.0 dBFS | 0 | -4.6 → -7.1 dB | 0.84% |
-| 136 | Deep House Dub | 4 | -3.0 dBFS | 0 | -6.9 → -8.3 dB | 0.81% |
-| 137 | Piano House Lift | 4 | -3.0 dBFS | 0 | -4.1 → -6.8 dB | 0.86% |
-| 138 | Festival Drop | 4 | -3.0 dBFS | 0 | -11.3 → -12.2 dB | 0.62% |
+| 134 | Dancefloor Energy | 4 | -3.0 dBFS | 0 | -6.4 → -8.6 dB | 0.60% |
+| 135 | Melodic Trap | 4 | -3.0 dBFS | 0 | -4.6 → -7.1 dB | 0.83% |
+| 136 | Deep House Dub | 4 | -3.0 dBFS | 0 | -6.9 → -8.3 dB | 0.79% |
+| 137 | Piano House Lift | 4 | -3.0 dBFS | 0 | -4.1 → -6.8 dB | 0.85% |
+| 138 | Festival Drop | 4 | -3.0 dBFS | 0 | -11.3 → -12.2 dB | 0.61% |
 | 139 | Chopped Dancer | 4 | -3.0 dBFS | 0 | -2.9 → -9.3 dB | 0.63% |
-| 140 | Neon Circuit | 4 | -3.0 dBFS | 23 | -4.3 → -8.7 dB | 1.00% |
-| 141 | Supersaw Choir | 4 | -3.0 dBFS | 0 | -5.5 → -8.9 dB | 0.88% |
-| 142 | Acid Sweep | 4 | -3.0 dBFS | 0 | 0.5 → -7.5 dB | 1.04% |
+| 140 | Neon Circuit | 4 | -3.0 dBFS | 23 | -4.3 → -8.7 dB | 0.98% |
+| 141 | Supersaw Choir | 4 | -3.0 dBFS | 0 | -5.5 → -8.9 dB | 0.87% |
+| 142 | Acid Sweep | 4 | -3.0 dBFS | 0 | 0.5 → -7.5 dB | 1.03% |
 | 143 | Zero Gravity | 4 | -3.0 dBFS | 0 | -8.4 → -9.9 dB | 0.60% |
 
 Igualacion de volumen entre presets (nivel de la cola, max − min / desviacion):
 - Smart Mix OFF: 22.6 dB / 3.6 dB
 - Smart Mix ON:  12.4 dB / 2.0 dB
-- CPU peor preset: 1.08% de un nucleo de este servidor
+- CPU peor preset: 1.29% de un nucleo de este servidor
 
 ## 3. ¿Cada preset suena distinto? (similitud de huella espectral + temporal + estereo)
 
@@ -276,6 +276,18 @@ Distancia media al preset mas parecido: 0.275  ·  pares por debajo de 0.12: 5
 | FILTER | -2.8 dB | -3.0 dBFS | 0 | empieza en la parte (+0.5 ms) ✅ |
 | DISTORT | -2.8 dB | -3.0 dBFS | 0 | empieza en la parte (+0.1 ms) ✅ |
 | GLITCH | -6.8 dB | -3.0 dBFS | 0 | empieza en la parte (+0.3 ms) ✅ |
+
+Efectos mas parecidos entre si:
+- SHIFT ~ BEND (0.008)
+- PITCH ~ SHIFT (0.010)
+- PITCH ~ BEND (0.014)
+- WARP ~ BEND (0.022)
+- WARP ~ SHIFT (0.022)
+- PITCH ~ WARP (0.026)
+- BEND ~ EQ (0.038)
+- SHIFT ~ EQ (0.039)
+- DOUBLER ~ CHORUS (0.039)
+- PITCH ~ EQ (0.040)
 
 - 7 capas en una zona (stutter + phone + reverse + throw + reverb + harmony + otro throw distinto) y un preset de la libreria en otra zona: sin NaN, pico -1.5 dBFS, clicks 0 ✅
 - Mismo resultado con bloques de tamano variable (diferencia maxima 0.000000): ✅
@@ -384,7 +396,7 @@ Distancia media al preset mas parecido: 0.275  ·  pares por debajo de 0.12: 5
 - Guardar y abrir el proyecto: ramas, dry/wet, candados y macros iguales ✅
 - Selecciones guardadas iguales ✅
 - Variaciones favoritas iguales ✅
-- El historial no repite el audio en cada paso (guardar un paso: 0.18 ms) ✅
+- El historial no repite el audio en cada paso (guardar un paso: 0.50 ms) ✅
 
 ## Flexibilidad: valores exactos y atajos
 - "-7 st" ✅
@@ -415,6 +427,55 @@ Distancia media al preset mas parecido: 0.275  ·  pares por debajo de 0.12: 5
 - Recuperar el marcador ✅
 - Duplicar justo despues ✅
 - Borrar los efectos elegidos ✅
+
+## Pantalla flexible: varios tramos, atajos, panel y diseno
+- Cmd + arrastrar tres veces (dos en la onda, una en la franja): tres tramos sueltos, sin rejilla ✅
+- APPLY FX pone el efecto en los tres, cada uno con su zona ✅
+- suena en los tres y lo de en medio queda identico ✅
+- una perilla ajusta los tres a la vez y no toca otra zona igual ✅
+- un solo deshacer para los tres ✅
+- Cmd + clic dentro de un tramo lo quita ✅
+- otra seleccion, otra cadena: PITCH solo en dos de los tres ✅
+- invertir la seleccion ✅
+- invertir otra vez vuelve a la misma ✅
+- arrastrar el borde cambia solo ese tramo ✅
+- M guarda la seleccion ✅
+- Esc suelta todo ✅
+- el marcador la recupera ✅
+- copiar efectos ✅
+- pegar en otro sitio crea los dos, con su distancia ✅
+- deshacer los quita ✅
+- duplicar deja la copia justo despues ✅
+- borrar quita la zona elegida ✅
+- 0 apaga el efecto ✅
+- 0 otra vez, identico ✅
+- R cambia la zona al azar ✅
+- y se deshace identico ✅
+- D: voz limpia ✅
+- D otra vez: con efectos ✅
+- con rejilla 1/1, Cmd + clic elige compases no seguidos ✅
+- V abre VARIATIONS donde estaba la curva ✅
+- y V la devuelve ✅
+- KEYS: pulsar una tecla nueva ✅
+- G ahora es DRY ✅
+- GRID se quedo sin tecla y Esc no le pone ninguna ✅
+- RESET: G vuelve a ser la rejilla ✅
+- una cadena guardada trae sus macros, y mueven las perillas de la zona nueva ✅
+- el diseno normal es el de siempre, al pixel ✅
+- la onda sigue encendida con el tamano nuevo ✅
+- arrastrar el borde de la onda: una fila de efectos y la onda crece ✅
+- en una fila siguen estando todos los efectos ✅
+- otra vez: solo onda ✅
+- arrastrar el borde de la curva: llega a todo el ancho ✅
+- nada se encima ✅
+- FLEX tambien crece ✅
+- la biblioteca abre sobre el diseno normal ✅
+- y al cerrarla vuelve el tuyo ✅
+- pedir las dos filas: la curva cede lo justo ✅
+- volver al normal deja todo como estaba ✅
+- un diseno guardado se recupera ✅
+- y se puede borrar ✅
+- un ajuste danado no rompe la pantalla ✅
 
 ---
 **Resultado: todas las comprobaciones pasaron.**

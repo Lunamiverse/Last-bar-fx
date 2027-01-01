@@ -30,6 +30,7 @@ namespace insane::art
     juce::Font font (float height, bool bold = true, float kern = 0.04f);
     void drawLamp (juce::Graphics&, Lamp, float alpha);
     void drawScratches (juce::Graphics&, juce::Rectangle<float> area, float alpha);      // rayones del cristal, encima de lo vivo; area en el lienzo base
+    void drawLogoTips (juce::Graphics&);
 
     // texto / trazo con halo de neon (el halo es una capa difusa, no una sombra dura)
     void neonText (juce::Graphics&, const juce::String&, juce::Rectangle<float>, juce::Colour, juce::Justification, float glow = 0.35f);

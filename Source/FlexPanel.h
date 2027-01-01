@@ -2,6 +2,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "PluginProcessor.h"
 #include "Randomizer.h"
+#include "KeyMap.h"
 
 //==============================================================================
 // Panel de flexibilidad: VARIATIONS, MACROS, HISTORY y SELECTION. Se abre sobre el panel de la curva (820 x 256)
@@ -12,7 +13,7 @@ namespace insane
     class FlexPanel : public juce::Component, public juce::TooltipClient
     {
     public:
-        enum Tab { variations, macroTab, historyTab, selectionTab, numTabs };
+        enum Tab { variations, macroTab, historyTab, selectionTab, keysTab, numTabs };
         static constexpr int baseW = 820, baseH = 256;
         explicit FlexPanel (LastBarFXProcessor&);
         ~FlexPanel() override;
@@ -26,6 +27,8 @@ namespace insane
 
         std::function<void()> onZones, onSelection, onClose;     // cambiaron las zonas / la seleccion / X
         std::function<juce::int64()> pasteAt;                    // donde pegar (el cursor)
+        KeyMap* keys = nullptr; std::function<void()> onKeys;     // atajos: se cambian en la pestana KEYS
+        bool keyPressed (const juce::KeyPress&) override;
         std::function<std::vector<int>()> targets;               // zonas elegidas; si falta, las que toca la seleccion
 
         // para las pruebas: lo mismo que tocar un control con el raton
@@ -55,7 +58,7 @@ namespace insane
             std::function<juce::String()> text; std::function<void (const juce::String&)> typed;                     // doble clic = escribir
         };
         void build();
-        void buildVariations(); void buildMacros(); void buildHistory(); void buildSelection();
+        void buildVariations(); void buildMacros(); void buildHistory(); void buildSelection(); void buildKeys();
         Hit& add (const juce::String& id, juce::Rectangle<float>, const juce::String& tip = {});
         Hit* at (juce::Point<float>);
         Hit* named (const juce::String& id);
@@ -83,7 +86,7 @@ namespace insane
         int macro = 0, scroll = 0; ZoneClip clip;
         juce::String dragId; float dragFrom = 0; juce::Point<float> dragStart; bool pushed = false, moved = false;
         juce::uint32 lastSig = 0;
-        juce::TextEditor editor; juce::String editing;
+        juce::TextEditor editor; juce::String editing, capturing, note;
         JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FlexPanel)
     };
 }

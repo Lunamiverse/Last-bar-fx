@@ -702,14 +702,14 @@ juce::File LastBarFXProcessor::exportTo (const exporter::Options& o, const juce:
 ChainPreset LastBarFXProcessor::chainFromZone (int region, const juce::String& name, const juce::String& genre, const juce::String& description) const
 {
     ChainPreset p; p.name = name; p.genre = genre; p.description = description; p.tempoMult = tempoMult.load(); p.bpm = effectiveBpm();
-    if (auto* r = timeline.findRegion (region)) p.layers = r->layers;
+    if (auto* r = timeline.findRegion (region)) { p.layers = r->layers; if (! r->macros.empty()) p.macros = macros::toValueTree (r->macros); }
     return p;
 }
 
 bool LastBarFXProcessor::loadChain (const juce::String& key, int region)
 {
     auto* p = chains.find (key); if (p == nullptr || timeline.findRegion (region) == nullptr) return false;
-    timeline.pushUndo(); timeline.setLayers (region, p->layers);
+    timeline.pushUndo(); timeline.setLayers (region, p->layers); timeline.setMacros (region, macros::fromValueTree (p->macros));
     if (std::abs (p->tempoMult - tempoMult.load()) > 0.01) { tempoMult.store (p->tempoMult); if (onTempo) onTempo(); }
     return true;
 }

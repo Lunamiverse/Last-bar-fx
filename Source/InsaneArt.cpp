@@ -199,6 +199,8 @@ void drawLamp (juce::Graphics& g, Lamp l, float alpha)
     g.setOpacity (1.0f);
 }
 
+// las puntas de las letras cuelgan por delante del cristal
+void drawLogoTips (juce::Graphics& g) { static const auto t = load (BinaryData::letras_punta_png, BinaryData::letras_punta_pngSize); g.setOpacity (1.0f); g.drawImage (t, { 150, 114, 340, 44 }); }
 void drawScratches (juce::Graphics& g, juce::Rectangle<float> area, float alpha)
 {
     static const auto im = []
@@ -208,8 +210,6 @@ void drawScratches (juce::Graphics& g, juce::Rectangle<float> area, float alpha)
         for (int y = 0; y < m.getHeight(); ++y) for (int x = 0; x < m.getWidth(); ++x) { const auto v = ((const juce::PixelRGB*) s.getPixelPointer (x, y))->getGreen(); ((juce::PixelARGB*) d.getPixelPointer (x, y))->setARGB (v, v, v, v); }
         return o;
     }();
-    const juce::Rectangle<float> tip (150, 114, 340, 44);
-    if (area.intersects (tip)) { static const auto t = load (BinaryData::letras_punta_png, BinaryData::letras_punta_pngSize); g.setOpacity (1.0f); g.drawImage (t, tip); }      // las letras cuelgan por delante del cristal
     const auto q = (area * 2.0f).toNearestInt(); g.setOpacity (alpha); g.drawImage (im, juce::roundToInt (area.getX()), juce::roundToInt (area.getY()), juce::roundToInt (area.getWidth()), juce::roundToInt (area.getHeight()), q.getX(), q.getY(), q.getWidth(), q.getHeight()); g.setOpacity (1.0f);
 }
 

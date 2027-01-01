@@ -33,7 +33,7 @@ FlexPanel::FlexPanel (LastBarFXProcessor& p) : proc (p)
 }
 FlexPanel::~FlexPanel() { proc.timeline.listenDry.store (false); if (playing >= 0) proc.timeline.clearPreview(); }
 
-void FlexPanel::open (Tab t) { if (t != variations) { if (playing >= 0) { playing = -1; proc.timeline.clearPreview(); } } tab = t; scroll = 0; repaint(); }
+void FlexPanel::open (Tab t) { if (t != variations) { if (playing >= 0) { playing = -1; proc.timeline.clearPreview(); } } tab = t; scroll = 0; capturing.clear(); note.clear(); repaint(); }
 void FlexPanel::stopListening() { proc.timeline.listenDry.store (false); if (playing >= 0) { playing = -1; proc.timeline.clearPreview(); } repaint(); }
 void FlexPanel::setZone (int id)
 {
@@ -105,7 +105,7 @@ void FlexPanel::button (juce::Graphics& g, const Hit& h, const juce::String& t, 
 void FlexPanel::build()
 {
     hits.clear(); draws.clear(); hits.reserve (96);
-    static const char* names[] = { "VARIATIONS", "MACROS", "HISTORY", "SELECTION" };
+    static const char* names[] = { "VARIATIONS", "MACROS", "HISTORY", "SELECTION", "KEYS" };
     float x = 18;
     for (int i = 0; i < numTabs; ++i)
     {
@@ -132,7 +132,7 @@ void FlexPanel::build()
         draws.push_back ([] (juce::Graphics& g) { g.setFont (lab (20)); g.setColour (art::dim); g.drawText ("TAP A ZONE ON THE WAVE FIRST", R (0, 60, baseW, 170), juce::Justification::centred); });
         return;
     }
-    if (tab == variations) buildVariations(); else if (tab == macroTab) buildMacros(); else if (tab == historyTab) buildHistory(); else buildSelection();
+    if (tab == variations) buildVariations(); else if (tab == macroTab) buildMacros(); else if (tab == historyTab) buildHistory(); else if (tab == keysTab) buildKeys(); else buildSelection();
 }
 
 void FlexPanel::buildVariations()
@@ -295,16 +295,17 @@ void FlexPanel::buildSelection()
     auto& tl = proc.timeline; auto& sel = tl.selection; const auto ids = chosen(); const double sr = juce::jmax (1.0, tl.getSampleRate()); double secs = 0; for (auto& r : sel.ranges()) secs += (double) r.length() / sr;
     const auto info = sel.empty() ? juce::String ("NOTHING SELECTED") : juce::String (sel.ranges().size()) + (sel.ranges().size() == 1 ? " PART  " : " PARTS  ") + juce::String (secs, 2) + " s";
     draws.push_back ([info, z = (int) ids.size()] (juce::Graphics& g) { g.setFont (lab (20, true)); art::neonText (g, info, { 20, 50, 360, 26 }, art::lime, juce::Justification::centredLeft, 0.5f); g.setFont (lab (16)); g.setColour (art::dim); g.drawText (z == 1 ? juce::String ("1 ZONE WITH FX") : juce::String (z) + " ZONES WITH FX", R (400, 50, 400, 26), juce::Justification::centredRight); });
-    const bool any = ! sel.empty(), zs = ! ids.empty(); const auto len = sel.end() - sel.start(); auto refresh = [this] { if (onSelection) onSelection(); changed(); };
+    const bool any = ! sel.empty(), zs = ! ids.empty(); auto from = sel.ranges(); if (from.empty()) if (auto* z = tl.findRegion (zone)) from.push_back ({ z->start, z->end });      // sin tramos: la zona elegida
+    const auto len = from.empty() ? 0 : from.back().b - from.front().a; auto refresh = [this] { if (onSelection) onSelection(); changed(); };
     struct B { const char* id; const char* name; const char* tip; bool on; juce::Colour c; std::function<void()> f; };
     const B bs[] = {
         { "all", "ALL", "Elige todo lo que INSANE ya escucho", tl.getMaxPos() > 0, art::cyan, [&tl, refresh] { tl.selection.set (0, tl.getMaxPos()); refresh(); } },
         { "invert", "INVERT", "Elige justo lo que no estaba elegido", tl.getMaxPos() > 0, art::cyan, [&tl, refresh] { tl.selection.invert (0, tl.getMaxPos()); refresh(); } },
         { "none", "CLEAR", "No elegir nada", any, art::cyan, [&tl, refresh] { tl.selection.clear(); refresh(); } },
         { "repeat", "REPEAT", "Repite la misma seleccion justo despues, con sus huecos", any, art::cyan, [&tl, refresh, len] { tl.selection.duplicate (len); refresh(); } },
-        { "copy", "COPY FX", "Copia los efectos de lo elegido (no el audio)", any && zs, art::lime, [this, &tl] { clip = tl.copyZones (tl.selection.ranges()); repaint(); } },
+        { "copy", "COPY FX", "Copia los efectos de lo elegido (no el audio)", zs && ! from.empty(), art::lime, [this, &tl, from] { clip = tl.copyZones (from); repaint(); } },
         { "paste", "PASTE FX", "Pega esos efectos donde esta el cursor: procesan la voz que haya ahi", ! clip.empty(), art::lime, [this, &tl, refresh] { tl.pushUndo(); tl.pasteZones (clip, pasteAt ? pasteAt() : tl.selection.start()); refresh(); } },
-        { "dup", "DUPLICATE FX", "Repite los efectos justo despues", any && zs, art::lime, [&tl, refresh, ids, len] { tl.pushUndo(); tl.duplicateZones (ids, len); tl.selection.move (len, 0, tl.getMaxPos()); refresh(); } },
+        { "dup", "DUPLICATE FX", "Repite los efectos justo despues", zs && len > 0, art::lime, [&tl, refresh, ids, len] { tl.pushUndo(); tl.duplicateZones (ids, len); tl.selection.move (len, 0, tl.getMaxPos()); refresh(); } },
         { "delete", "DELETE FX", "Quita los efectos de lo elegido. La voz no se toca", zs, art::pink, [&tl, refresh, ids] { tl.pushUndo(); tl.removeZones (ids); refresh(); } } };
     for (int i = 0; i < 8; ++i) { const auto& b = bs[i]; auto& h = add (b.id, { 18.0f + 197.0f * (float) (i % 4), 86.0f + 38.0f * (float) (i / 4), 191, 31 }, b.tip); if (b.on) h.click = b.f; draws.push_back ([this, h, n = b.name, c = b.c, on = b.on] (juce::Graphics& g) { button (g, h, n, c, false, on); }); }
     auto& sv = add ("marker", { 18, 176, 130, 30 }, "Guarda esta seleccion con nombre"); if (any) { sv.text = [&tl] { return "SELECTION " + juce::String (tl.markers.size() + 1); }; sv.typed = [this, &tl] (const juce::String& t) { tl.saveMarker (t.trim().substring (0, 24)); repaint(); }; sv.click = [this] { if (auto* h = named ("marker")) beginEdit (*h); }; } draws.push_back ([this, sv, any] (juce::Graphics& g) { button (g, sv, "+ SAVE", art::violet, false, any); });
@@ -316,6 +317,41 @@ void FlexPanel::buildSelection()
         auto& d = add ("unmark" + juce::String (i), { x + w - 24, y + 5, 20, 20 }, "Borrar este marcador"); d.click = [this, &tl, i] { tl.markers.erase (tl.markers.begin() + i); repaint(); }; draws.push_back ([this, r = d.r.reduced (6), id = d.id] (juce::Graphics& g) { g.setColour (hover == id ? art::pink : art::dim); g.drawLine ({ r.getTopLeft(), r.getBottomRight() }, 1.5f); g.drawLine ({ r.getTopRight(), r.getBottomLeft() }, 1.5f); });
         x += w + 6;
     }
+}
+
+static juce::String keyText (const juce::KeyPress& k)
+{
+    if (! k.isValid()) return "-";
+   #if JUCE_MAC
+    const char* cmd = "CMD ";
+   #else
+    const char* cmd = "CTRL ";
+   #endif
+    auto t = k.getTextDescription(); juce::String s; const auto m = k.getModifiers(); if (m.isCommandDown()) s << cmd; if (m.isShiftDown()) s << "SHIFT "; if (m.isAltDown()) s << "ALT ";
+    return s + (t.contains (" + ") ? t.fromLastOccurrenceOf (" + ", false, false) : t).toUpperCase();
+}
+void FlexPanel::buildKeys()
+{
+    if (keys == nullptr) return; const auto& cs = KeyMap::commands();
+    for (int i = 0; i < (int) cs.size(); ++i)
+    {
+        const juce::String id = cs[(size_t) i].id; auto& h = add ("key-" + id, { 18.0f + 264.0f * (float) (i / 8), 46.0f + 21.5f * (float) (i % 8), 256, 20 }, "Clic y pulsa la tecla nueva. Clic derecho: dejarlo sin tecla"); h.click = [this, id] { capturing = id; note.clear(); setWantsKeyboardFocus (true); grabKeyboardFocus(); repaint(); };
+        draws.push_back ([this, h, id, name = juce::String (cs[(size_t) i].name).toUpperCase(), key = keyText (keys->get (id))] (juce::Graphics& g)
+        {
+            const bool on = capturing == id; if (on || hover == h.id) { g.setColour ((on ? art::pink : art::text).withAlpha (on ? 0.22f : 0.08f)); g.fillRoundedRectangle (h.r, 6); }
+            g.setFont (lab (14.5f)); g.setColour (art::text.withAlpha (0.85f)); g.drawText (name, h.r.reduced (8, 0), juce::Justification::centredLeft); g.setColour (on ? art::pink : art::lime); g.drawText (on ? juce::String ("PRESS A KEY") : key, h.r.reduced (8, 0), juce::Justification::centredRight);
+        });
+    }
+    auto& rs = add ("keysReset", { 690, 222, 112, 24 }, "Vuelve a los atajos de fabrica"); rs.click = [this] { keys->reset(); capturing.clear(); note.clear(); if (onKeys) onKeys(); repaint(); }; draws.push_back ([this, rs] (juce::Graphics& g) { button (g, rs, "RESET", art::violet); });
+    draws.push_back ([this] (juce::Graphics& g) { g.setFont (lab (14)); g.setColour (note.isNotEmpty() ? art::pink : art::dim); g.drawText (note.isNotEmpty() ? note : juce::String ("IF FL KEEPS A KEY FOR ITSELF, PICK ANOTHER ONE HERE"), R (64, 224, 620, 20), juce::Justification::centredLeft); });
+}
+bool FlexPanel::keyPressed (const juce::KeyPress& k)
+{
+    if (capturing.isEmpty() || keys == nullptr) return false;
+    const auto id = capturing; capturing.clear(); setWantsKeyboardFocus (false);
+    if (k.isKeyCode (juce::KeyPress::escapeKey) && id != "none") { repaint(); return true; }                    // Esc: dejarlo como estaba
+    const auto lost = keys->set (id, k); note.clear(); for (auto& c : KeyMap::commands()) if (lost == c.id) note = juce::String (c.name).toUpperCase() + " HAD THAT KEY AND IS NOW EMPTY";
+    if (onKeys) onKeys(); if (auto* p = getParentComponent()) if (auto* top = p->findParentComponentOfClass<juce::AudioProcessorEditor>()) top->grabKeyboardFocus(); repaint(); return true;
 }
 
 //==============================================================================
@@ -350,6 +386,7 @@ bool FlexPanel::type (const juce::String& id, const juce::String& text)
 void FlexPanel::mouseDown (const juce::MouseEvent& e)
 {
     dragId.clear(); moved = pushed = false;
+    if (e.mods.isPopupMenu()) { if (auto* h = at (e.position)) if (h->id.startsWith ("key-") && keys != nullptr) { keys->set (h->id.substring (4), {}); capturing.clear(); if (onKeys) onKeys(); repaint(); } return; }
     if (auto* h = at (e.position)) { dragId = h->id; dragStart = e.position; if (h->get) dragFrom = h->get(); if (h->set && h->horizontal) mouseDrag (e); }
 }
 void FlexPanel::mouseDrag (const juce::MouseEvent& e)
