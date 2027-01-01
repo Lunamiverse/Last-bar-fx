@@ -1,4 +1,4 @@
-// Pruebas automaticas de LAST BAR FX.
+// Pruebas automaticas de INSANE.
 // Uso: LastBarFXTests <carpeta_de_voces> <reporte.md>
 // Procesa audio real (voces generadas) con el procesador completo, igual que lo haria FL Studio.
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -351,7 +351,7 @@ int main (int argc, char** argv)
     }
     const auto& factory = getFactoryPresets();
 
-    line ("# LAST BAR FX - Reporte de pruebas automaticas");
+    line ("# INSANE - Reporte de pruebas automaticas");
     line ("");
     line ("Fecha: " + juce::Time::getCurrentTime().toString (true, true) + "  ·  " + juce::String ((int) factory.size()) + " presets  ·  " + juce::String ((int) voices.size()) + " voces de prueba");
     line ("");
