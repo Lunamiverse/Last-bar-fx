@@ -38,7 +38,7 @@ Botón redondo = PLAY / STOP. Ranuras de la izquierda = zoom (también dos dedos
 | **GLITCH** | rompe la palabra en pedazos en tiempo: repite, da la vuelta, salta de octava |
 | **DELAY** | delay estéreo clásico sincronizado |
 | **REVERB** | de cuarto a catedral |
-| **REVERSE REVERB** | la cola al revés crece después de la zona y se corta en tiempo |
+| **REVERSE REVERB** | BEFORE: la cola al revés crece antes de la palabra y entra en ella. AFTER: crece después de la zona y se corta en tiempo |
 | **CHORUS**, **PITCH** (con formante), **HARMONY** | |
 | **PRESET** | cualquiera de los 143 presets de la librería (Genre DNA) como zona |
 

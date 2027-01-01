@@ -41,6 +41,7 @@ namespace fx
     };
 
     // Lo que entra: la voz (canal 0 = centro; canal 1, si hay = lados) y el reloj comun
+    constexpr float swellMin = 0.08f;          // segundos: con menos sitio antes de la zona no hay subida
     struct Source
     {
         const juce::AudioBuffer<float>& audio;

@@ -67,6 +67,7 @@ Spec spec (const FxLayer& l)
     Spec s;
     auto& k = s.knobs;
     if (auto* c = findCard (id)) for (auto* m : c->mode) if (*m != 0) s.modes.add (m);
+    if (id == "revverb") { s.modes = { "AFTER SHORT", "AFTER MEDIUM", "AFTER LONG", "BEFORE SHORT", "BEFORE MEDIUM", "BEFORE LONG" }; s.placed = true; }
 
     if (id == "stutter")
     {
@@ -264,6 +265,13 @@ bool needsChain (const std::vector<FxLayer>& layers)
     return false;
 }
 
+int swellFit (const FxLayer& l, double zoneStart, double sr, double bpm)
+{
+    const int md = sizeOf (l); if (idOf (l) != "revverb" || md < 3 || sr <= 0) return 0;
+    const double room = zoneStart / sr, want = (md == 3 ? 0.5 : md == 4 ? 1.0 : 2.0) * 60.0 / (bpm > 20 ? bpm : 120.0);
+    return room < swellMin ? 2 : room < want - 0.001 ? 1 : 0;
+}
+
 bool zoneOnly (const juce::String& id)
 {
     static const juce::StringArray z { "seq", "stutter", "rhythm", "freeze", "stretch", "riser", "chop", "lift", "bend", "glitch", "tape", "reverse", "revverb" };
@@ -290,7 +298,7 @@ namespace
         double sr, bpm, beat, b0;         // b0 = negras desde el tiempo 1 hasta el inicio de la zona
         int z0, n, N;                     // la zona es [z0, z0+n) dentro de las N muestras que entran
         const Stereo& x; const Vec& amt;  // entrada y curva
-        float rms; int maxTail, edge;
+        float rms; int maxTail, edge; double room;      // room = segundos de cancion antes de la zona
 
         const KnobSpec* find (const char* k) const { for (auto& q : sp.knobs) if (q.id == k) return &q; return nullptr; }
         float k (const char* key) const
@@ -1241,7 +1249,7 @@ namespace
             auto* d = m.getWritePointer (0); const int f = c.ms (4);
             for (int i = len - pad; i < len; ++i) d[i] = 0.0f;
             for (int i = 0; i < len - pad; ++i) { const size_t q = (size_t) (a + i); d[i] = st ? (ch ? c.x.R[q] : c.x.L[q]) : 0.5f * (c.x.L[q] + c.x.R[q]); if (! ins) d[i] *= c.amt[q] * rc ((float) juce::jmin (i, len - pad - 1 - i) / (float) f); }
-            FxLayer one (c.l); one.curve = {}; renderClassic (m, { one }, c.sr, c.bpm, r[ch], ins && moves ? c.amt.data() + a : nullptr);
+            FxLayer one (c.l); one.curve = {}; if (c.id == "revverb") one.values["room"] = (float) c.room; renderClassic (m, { one }, c.sr, c.bpm, r[ch], ins && moves ? c.amt.data() + a : nullptr);
         }
         if (! ins)
         {
@@ -1338,7 +1346,7 @@ void renderChain (const Source& src, const std::vector<FxLayer>& layers, Result&
         }
         const auto sp = spec (l); const auto id = idOf (l);
         const float rms = juce::jmax (1e-4f, activeRms (x, z0, z0 + n));
-        Ctx c { l, sp, id, sr, bpm, beat, b0, z0, n, N, x, amt, rms, juce::jmax (0, juce::jmin (maxTail, total - u1)), edge };
+        Ctx c { l, sp, id, sr, bpm, beat, b0, z0, n, N, x, amt, rms, juce::jmax (0, juce::jmin (maxTail, total - u1)), edge, (double) src.start / sr };
         auto o = run (c);
 
         float og = 1.0f, mix = 1.0f, keepDry = 1.0f;

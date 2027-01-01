@@ -354,6 +354,7 @@ int main (int argc, char** argv)
             for (int i = 0; i < ids.size(); ++i) p.timeline.addRegion ((juce::int64) (b * (10 + i * 2)), (juce::int64) (b * (11 + i * 2)), fx::makeCard (ids[i]));
             waitRendered (p); le->selectZone (p.timeline.getRegions()[0].id); le->selectZone (0); le->setBars ((juce::int64) (b * 9.9), (juce::int64) (b * (10 + ids.size() * 2))); for (int q = 0; q < 2; ++q) le->zoomStepForTests (1); le->clearBarsForTests();
         }
+        if (mode.startsWith ("subida")) { p.timeline.clearRegions(); const double at = mode == "subida1" ? 0.0 : 8.0 * le->barSamples(); const int z = p.timeline.addRegion ((juce::int64) at, (juce::int64) (at + le->barSamples()), fx::makeCard ("revverb")); waitRendered (p); le->selectZone (z); le->getPanelForTests().setView (mode == "subida2" ? insane::FxPanel::View::curve : insane::FxPanel::View::knobs); }
         if (mode.startsWith ("fx-")) { p.timeline.clearRegions(); le->selectZone (0); le->setFxForTests (mode.substring (3)); }
         if (mode.startsWith ("catalogo")) { le->previewCatalogueForTests(); le->getShelfForTests().jumpForTests (mode == "catalogo2" ? 9999.0f : 0.0f); }
         // paneles de abajo con datos reales: curva | perillas | pasos | grabar
@@ -757,8 +758,7 @@ int main (int argc, char** argv)
                 const double fd = (firstDiff - e0.start) / sr * 1000.0;
                 juce::String where; bool posOk = true;
                 const auto ms = [&] (double samples) { return juce::String (samples / sr * 1000.0, 1) + " ms"; };
-                if (id == "reverse") { posOk = firstDiff < e0.start - (juce::int64) (beat * 0.5); where = "crece desde " + ms ((double) (e0.start - firstDiff)) + " antes de la palabra"; }
-                else if (id == "revverb") { posOk = firstDiff >= e0.end - 1 && firstDiff < e0.end + (juce::int64) (0.02 * sr); where = "empieza al final de la parte (+" + ms ((double) (firstDiff - e0.end)) + ")"; }
+                if (id == "reverse" || id == "revverb") { posOk = firstDiff < e0.start - (juce::int64) (beat * 0.5); where = "crece desde " + ms ((double) (e0.start - firstDiff)) + " antes de la palabra"; }
                 else if (const auto at = [&] () -> std::pair<double, const char*>
                          {   // cuando debe empezar cada uno segun sus ajustes de fabrica (ms desde el inicio de la zona)
                              const double st16 = beat / 4 / sr * 1000, len = (double) (e0.end - e0.start) / sr * 1000;

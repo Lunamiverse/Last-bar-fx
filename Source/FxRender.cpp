@@ -53,7 +53,7 @@ const std::vector<CardInfo>& cards()
         { "phone",   "PHONE",      "El sonido de llamada, justo en esa palabra.",                       { "SUCIO", "BRILLO", "LLAMADA" },     { 0.5f, 0.5f, 1.0f },    { "TELEFONO", "RADIO", "MEGAFONO" }, 0xffff3ea5, false },
         { "delay",   "DELAY",      "Delay estereo clasico sincronizado al BPM.",                        { "FEEDBACK", "BRILLO", "MIX" },      { 0.45f, 0.5f, 0.45f },  { "1/8", "1/4", "1/2" },            0xff1fb8a8, false },
         { "reverb",  "REVERB",     "Espacio alrededor de la palabra: de cuarto a catedral.",            { "ESPACIO", "BRILLO", "MIX" },       { 0.55f, 0.5f, 0.5f },   { "CUARTO", "SALA", "CATEDRAL" },   0xffb04dff, false },
-        { "revverb", "REVERSE REVERB", "La cola al reves crece DESPUES de la parte y se corta en tiempo.",  { "ESPACIO", "BRILLO", "MIX" },       { 0.6f, 0.55f, 0.65f },  { "CORTO", "MEDIO", "LARGO" },      0xffe070ff, false },
+        { "revverb", "REVERSE REVERB", "BEFORE: la cola al reves crece hasta entrar en la palabra. AFTER: crece despues de la parte y se corta en tiempo.",  { "ESPACIO", "BRILLO", "MIX" },       { 0.6f, 0.55f, 0.65f },  { "CORTO", "MEDIO", "LARGO" },      0xffe070ff, false },
         { "chorus",  "CHORUS",     "Coro suave que ensancha la voz.",                                   { "DEPTH", "VELOCIDAD", "MIX" },      { 0.5f, 0.4f, 0.55f },   { "", "", "" },                     0xff9fb4ff, false },
         { "harmony", "HARMONY",    "Una armonia afinada al lado de tu voz.",                            { "INTERVALO", "ANCHO", "MIX" },      { 0.75f, 0.6f, 0.6f },   { "", "", "" },                     0xffffb547, false },
         // los tres que faltaban en la maqueta INSANE (se suman; los demas efectos no cambian)
@@ -80,7 +80,7 @@ FxLayer makeCard (const juce::String& id)
     {
         l.name = c->name;
         const bool noModes = juce::String (c->mode[0]).isEmpty(), firstMode = juce::String (c->knob[0]).isEmpty() || juce::StringArray { "eq", "distort" }.contains (id);
-        l.values["size"] = noModes || firstMode ? 0.0f : id == "reverse" ? 2.0f : 1.0f;
+        l.values["size"] = noModes || firstMode ? 0.0f : id == "reverse" ? 2.0f : id == "revverb" ? 5.0f : 1.0f;      // REVERSE REVERB: 0..2 = AFTER (como siempre), 3..5 = BEFORE
         for (auto& k : spec (l).knobs) l.values[k.id] = k.def;
         if (id == "stutter" || id == "slice" || id == "funky") l.grid.assign (16, 1);
         if (id == "pitch") l.grid = { 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1 };
@@ -568,11 +568,12 @@ void renderClassic (const juce::AudioBuffer<float>& mono, const std::vector<FxLa
             normaliseTo (t, wordRms * 0.95f * mix);
             addAt (t, 0);
         }
-        else if (id == "reverse")
+        else if (id == "reverse" || (id == "revverb" && layerValue (l, "size", 1.0f) > 2.5f))
         {
             // reverb de la palabra al reves, invertida: crece ANTES de la palabra y entra justo en ella
             static const double beatsFor[] = { 0.5, 1.0, 2.0 };
-            const int T = (int) std::llround (beatsFor[Size (l)] * beat);
+            int T = (int) std::llround (beatsFor[id == "reverse" ? Size (l) : juce::jlimit (0, 2, juce::roundToInt (layerValue (l, "size", 5.0f)) - 3)] * beat);
+            if (id == "revverb") { const float room = layerValue (l, "room", 1.0e6f); if (room < swellMin) continue; T = juce::jmin (T, (int) (room * sr)); }      // cerca del inicio de la cancion la subida se acorta para entrar entera
             Buf rv (1, n); for (int i = 0; i < n; ++i) rv.setSample (0, i, s[(size_t) (n - 1 - i)]);
             auto r = reverbWet (rv, T + (int) (0.2 * sr), sr, juce::jlimit (0.3f, 0.97f, 0.35f + 0.62f * k0), 1.0f - k1, 0.0f);
             const int total = r.getNumSamples();

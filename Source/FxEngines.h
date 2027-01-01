@@ -19,6 +19,9 @@ namespace fx
     bool needsChain (const std::vector<FxLayer>& layers);
     void renderChain (const Source& src, const std::vector<FxLayer>& layers, Result& out);
 
+    // REVERSE REVERB en BEFORE: cuanto cabe de la subida antes de la zona. 0 = entera, 1 = mas corta, 2 = no hay sitio
+    int swellFit (const FxLayer&, double zoneStart, double sr, double bpm);
+
     // efectos que solo actuan dentro de la zona (las colas que les llegan pasan sin tocar)
     bool zoneOnly (const juce::String& id);
 
@@ -38,6 +41,7 @@ namespace fx
         juce::StringArray modes;
         std::vector<KnobSpec> knobs;               // de 3 en 3: paginas del panel
         int gridCols = 0, gridRows = 0;            // patron de pasos (0 = no tiene)
+        bool placed = false;                       // los modos son BEFORE/AFTER x SHORT/MEDIUM/LONG (se muestran como dos grupos)
         bool gridLevels = false;                   // pasos con altura (onda CUSTOM)
         juce::StringArray rowNames;
     };

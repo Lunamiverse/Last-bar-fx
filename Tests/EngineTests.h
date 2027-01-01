@@ -121,6 +121,19 @@ namespace enginetests
         // ---- cada efecto: voz hablada, 2 compases ----
         Buf voice; { juce::AudioFormatManager fm; fm.registerBasicFormats(); Buf word; testsignals::makeSpeechWord (word, sr); voice.setSize (1, at (20)); voice.clear(); juce::Random r (5); for (double b = 0.5; b < 15; b += 1.0 + 0.5 * r.nextInt (2)) { const int n = juce::jmin (word.getNumSamples(), voice.getNumSamples() - at (b)); voice.addFrom (0, at (b), word, 0, 0, n); } }
         Buf sus; { Buf v; testsignals::makeVowelWord (v, sr, 20 * beat / sr, 170, 700, 1200, 2400); sus.setSize (1, v.getNumSamples()); sus.copyFrom (0, 0, v, 0, 0, v.getNumSamples()); juce::IIRFilter f[2]; for (auto& q : f) { q.setCoefficients (juce::IIRCoefficients::makeLowPass (sr, 3500, 0.7)); q.processSamples (sus.getWritePointer (0), sus.getNumSamples()); } }
+        if (shard == 0)
+        {   // REVERSE REVERB: BEFORE entra en la palabra, AFTER queda como siempre
+            auto song = [&] (double b0) { Buf s (1, at (20)); s.clear(); juce::AudioFormatManager fm; Buf word; testsignals::makeSpeechWord (word, sr); s.addFrom (0, at (b0), word, 0, 0, juce::jmin (word.getNumSamples(), at (2))); return s; };
+            auto lay = [] (float md) { auto l = fx::makeCard ("revverb"); l.values["size"] = md; return l; };
+            auto first = [] (const Mixed& m, const Buf& dry) { for (int i = 0; i < m.out.getNumSamples(); ++i) if (std::abs (m.out.getSample (0, i) - (i < dry.getNumSamples() ? dry.getSample (0, i) : 0.0f)) > 1e-5f) return i; return -1; };
+            const auto s8 = song (8); const auto before = hear (s8, at (8), at (10), { fx::makeCard ("revverb") }, sr, bpm), after = hear (s8, at (8), at (10), { lay (1) }, sr, bpm); const int f0 = first (before, s8), f1 = first (after, s8);
+            const double a = rms (before.out, 0, at (6), at (6.5)), b = rms (before.out, 0, at (7), at (7.5)), c = rms (before.out, 0, at (7.5), at (8));
+            const bool ok1 = f0 >= at (5.95) && f0 < at (7) && b > a * 1.5 && c > b * 1.5; line ("- REVERSE REVERB BEFORE: crece de " + R (db (a / c)) + " a 0 dB en los 2 tiempos anteriores a la palabra" + (ok1 ? " ✅" : " ❌")); check (ok1, "revverb before");
+            const bool ok2 = f1 >= at (10) - 2 && f1 < at (10.1); line (juce::String ("- REVERSE REVERB AFTER: empieza al terminar la parte") + (ok2 ? " ✅" : " ❌")); check (ok2, "revverb after");
+            FxLayer old; old.presetKey = "fx:revverb"; old.name = "REV REVERB"; old.values["size"] = 1; const int f2 = first (hear (s8, at (8), at (10), { old }, sr, bpm), s8); const bool ok3 = f2 >= at (10) - 2; line (juce::String ("- Una zona guardada antes sigue sonando despues de la parte") + (ok3 ? " ✅" : " ❌")); check (ok3, "revverb guardado");
+            const auto s1 = song (1); const auto near = hear (s1, at (1), at (3), { lay (5) }, sr, bpm); const double n0 = rms (near.out, 0, 0, at (0.1)), n1 = rms (near.out, 0, at (0.8), at (1)); const auto sz = song (0); const auto none = hear (sz, 0, at (2), { lay (5) }, sr, bpm);
+            const bool ok4 = n1 > n0 * 4 && first (none, sz) < 0 && fx::swellFit (lay (5), at (1), sr, bpm) == 1 && fx::swellFit (lay (5), 0, sr, bpm) == 2 && fx::swellFit (lay (5), at (8), sr, bpm) == 0 && fx::swellFit (lay (2), 0, sr, bpm) == 0; line (juce::String ("- Cerca del inicio la subida se acorta y entra entera; en el segundo 0 no hay subida y se avisa") + (ok4 ? " ✅" : " ❌")); check (ok4, "revverb inicio");
+        }
         line (""); line ("| Efecto (modo) | cambia la voz | nivel vs voz | pico | golpe agudo* | cola | render de 2 compases |"); line ("|---|---|---|---|---|---|---|");
         const double vr = rms (voice, 0, at (4), at (12)), base = clickDb (hear (sus, at (4), at (12), {}, sr, bpm).out, sr); double slow = 0; juce::String bad; int cardNo = 0;
         for (auto& card : fx::cards())

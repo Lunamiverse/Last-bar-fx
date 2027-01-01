@@ -50,9 +50,25 @@ R FxPanel::sideRect (int i) const { return { 691, 73.0f + (float) i * 46.0f, 71,
 R FxPanel::gridArea() const { return spec.gridRows > 1 ? R (110, 62, 566, 152) : R (86, 72, 590, 128); }
 P FxPanel::knobAt (int s) const { return { 84.0f + (float) s * 108.0f, 142 }; }
 P FxPanel::pt (const Curve::Point& p) const { const auto b = plot(); return { b.getX() + p.x * b.getWidth(), b.getBottom() - p.y * b.getHeight() }; }
+// botones de modo: uno por modo, o dos grupos (donde suena | cuanto dura) cuando el efecto los combina
+static int modeOf (const FxLayer& l) { auto it = l.values.find ("size"); return it != l.values.end() ? juce::roundToInt (it->second) : 0; }
+int FxPanel::pillCount() const { return spec.placed ? 5 : spec.modes.size(); }
+juce::String FxPanel::pillText (int i) const { static const char* t[] = { "BEFORE", "AFTER", "SHORT", "MEDIUM", "LONG" }; return spec.placed ? juce::String (t[i]) : spec.modes[i]; }
+bool FxPanel::pillOn (int i) const { const int m = modeOf (shown); return ! spec.placed ? i == m : i < 2 ? (m >= 3) == (i == 0) : m % 3 == i - 2; }
+int FxPanel::pillMode (int i) const { const int m = modeOf (shown); return ! spec.placed ? i : i == 0 ? 3 + m % 3 : i == 1 ? m % 3 : (m >= 3 ? 3 : 0) + i - 2; }
+juce::String FxPanel::swellNote() const
+{
+    if (! spec.placed) return {}; const auto& p = host.processor(); const int fit = fx::swellFit (shown, host.hostRange().getStart(), p.timeline.getSampleRate(), p.effectiveBpm());
+    return fit == 2 ? "No room before this part: the swell can't play. Use AFTER" : fit == 1 ? "Close to the start of the song: shorter swell" : juce::String();
+}
+void FxPanel::paintNote (juce::Graphics& g)
+{
+    const auto t = swellNote(); if (t.isEmpty()) return; const auto r = view == View::curve ? R (360, 22).withCentre ({ plot().getCentreX(), plot().getY() + 17 }) : R (360, 22).withCentre ({ 388, 234 });
+    const juce::Colour amber (0xffffb52e); g.setColour (juce::Colour (0xf0100b04)); g.fillRoundedRectangle (r, 7); g.setColour (amber.withAlpha (0.7f)); g.drawRoundedRectangle (r, 7, 1); g.setColour (amber); g.setFont (F (14.0f, false)); g.drawText (t, r, centred);
+}
 R FxPanel::modeRect (int i) const
 {
-    float x = 200; const auto f = F (14.5f); for (int k = 0; k <= i; ++k) { const float w = (float) juce::GlyphArrangement::getStringWidthInt (f, spec.modes[k]) + 24.0f; if (k == i) return { x, 18, w, 28 }; x += w + 5; } return {};
+    float x = 200; const auto f = F (14.5f); for (int k = 0; k <= i; ++k) { const float w = (float) juce::GlyphArrangement::getStringWidthInt (f, pillText (k)) + 24.0f; if (spec.placed && k == 2) x += 12; if (k == i) return { x, 18, w, 28 }; x += w + 5; } return {};
 }
 R FxPanel::takeRect (int i) const { return { 468, 64.0f + (float) i * 31.0f, 294, 28 }; }
 
@@ -67,7 +83,7 @@ FxPanel::Hit FxPanel::hitAt (P p) const
         if (plot().expanded (4).contains (p)) return { Hit::plot };
         for (int i = 0; i < 3; ++i) if (sideRect (i).contains (p)) return { i == 0 ? Hit::smooth : i == 1 ? Hit::random : Hit::reset };
     }
-    if (view == View::knobs || view == View::steps) for (int i = 0; i < spec.modes.size(); ++i) if (modeRect (i).contains (p)) return { Hit::mode, i };
+    if (view == View::knobs || view == View::steps) for (int i = 0; i < pillCount(); ++i) if (modeRect (i).contains (p)) return { Hit::mode, i };
     if (view == View::knobs)
     {
         for (int i = 0; i < 6; ++i) if (page * 6 + i < (int) spec.knobs.size()) if (R (88, 24).withCentre (knobAt (i).translated (0, 65)).contains (p)) return { Hit::value, page * 6 + i }; else if (R (106, 150).withCentre (knobAt (i)).contains (p)) return { Hit::knob, page * 6 + i };
@@ -139,7 +155,7 @@ void FxPanel::header (juce::Graphics& g)
 void FxPanel::paint (juce::Graphics& g)
 {
     header (g);
-    if (view == View::curve) paintCurve (g); else if (view == View::knobs) paintKnobs (g); else if (view == View::steps) paintSteps (g); else paintRecorder (g);
+    if (view == View::curve) { paintCurve (g); paintNote (g); } else if (view == View::knobs) { paintKnobs (g); paintNote (g); } else if (view == View::steps) paintSteps (g); else paintRecorder (g);
 }
 
 void FxPanel::paintCurve (juce::Graphics& g)
@@ -189,8 +205,8 @@ void FxPanel::paintCurve (juce::Graphics& g)
 void FxPanel::paintKnobs (juce::Graphics& g)
 {
     art::drawTitle (g, host.hostName (shown.presetKey), { 20, 14, 168, 40 }, col.a);
-    const int md = shown.values.count ("size") ? juce::roundToInt (shown.values.at ("size")) : 0;
-    for (int i = 0; i < spec.modes.size(); ++i) drawPill (g, modeRect (i), spec.modes[i], col.a, i == md, hover == Hit { Hit::mode, i }, 14.5f);
+    const int md = modeOf (shown); juce::ignoreUnused (md);
+    for (int i = 0; i < pillCount(); ++i) drawPill (g, modeRect (i), pillText (i), col.a, pillOn (i), hover == Hit { Hit::mode, i }, 14.5f);
     for (int s = 0; s < 6; ++s)
     {
         const int i = page * 6 + s; if (i >= (int) spec.knobs.size()) break; const auto& k = spec.knobs[(size_t) i]; auto it = shown.values.find (k.id); const float v = it != shown.values.end() ? it->second : k.def; const P c = knobAt (s); const bool hot = hover == Hit { Hit::knob, i } || down == Hit { Hit::knob, i } || down == Hit { Hit::value, i }, lock = meta::locked (shown, k.id);
@@ -209,8 +225,8 @@ void FxPanel::paintKnobs (juce::Graphics& g)
 void FxPanel::paintSteps (juce::Graphics& g)
 {
     art::drawTitle (g, host.hostName (shown.presetKey), { 20, 14, 168, 40 }, col.a);
-    const int md = shown.values.count ("size") ? juce::roundToInt (shown.values.at ("size")) : 0;
-    for (int i = 0; i < spec.modes.size(); ++i) drawPill (g, modeRect (i), spec.modes[i], col.a, i == md, hover == Hit { Hit::mode, i }, 14.5f);
+    const int md = modeOf (shown); juce::ignoreUnused (md);
+    for (int i = 0; i < pillCount(); ++i) drawPill (g, modeRect (i), pillText (i), col.a, pillOn (i), hover == Hit { Hit::mode, i }, 14.5f);
     const auto a = gridArea(); const int C = spec.gridCols, Rr = juce::jmax (1, spec.gridRows); const float cw = a.getWidth() / (float) C, ch = a.getHeight() / (float) Rr;
     // que columna suena ahora (mismo reloj que el motor: semicorcheas desde el compas 1)
     int play = -1; if (const float ph = playhead(); ph >= 0 && (fxId == "seq" || fxId == "stutter")) { const auto r = host.hostRange(); const double b16 = host.hostBar() / 16.0 * (fxId != "seq" ? 1.0 : md == 1 ? 2.0 : md == 2 ? 0.5 : 1.0); play = (int) std::fmod (std::floor ((r.getStart() + ph * r.getLength() - (double) host.processor().tempo().offset) / b16) + 64.0 * C, (double) C); }
@@ -317,7 +333,7 @@ void FxPanel::mouseDown (const juce::MouseEvent& e)
             Curve::Point p { (float) juce::jlimit (0.0, 1.0, (s - r.getStart()) / juce::jmax (1.0, r.getLength())), juce::jlimit (0.0f, 1.0f, (b.getBottom() - e.position.y) / b.getHeight()) };
             size_t at = 0; while (at < edit.pts.size() && edit.pts[at].x <= p.x) ++at; edit.pts.insert (edit.pts.begin() + (long) at, p); edit.shape = -1; dragPoint = (int) at; dirty = true; break;
         }
-        case Hit::mode: host.hostBegin(); host.hostChange ([this] (FxLayer& l) { l.values["size"] = (float) down.i; const auto sp = fx::spec (l); for (auto& k : sp.knobs) if (l.values.count (k.id) == 0) l.values[k.id] = k.def; if (sp.gridCols > 0 && l.grid.empty()) { fx::loadPattern (l, 0); if (l.grid.empty()) l.grid.assign ((size_t) sp.gridCols, 1); } }); refresh(); break;
+        case Hit::mode: host.hostBegin(); host.hostChange ([this] (FxLayer& l) { l.values["size"] = (float) pillMode (down.i); const auto sp = fx::spec (l); for (auto& k : sp.knobs) if (l.values.count (k.id) == 0) l.values[k.id] = k.def; if (sp.gridCols > 0 && l.grid.empty()) { fx::loadPattern (l, 0); if (l.grid.empty()) l.grid.assign ((size_t) sp.gridCols, 1); } }); refresh(); break;
         case Hit::knob: case Hit::value: { const auto& k = spec.knobs[(size_t) down.i]; auto it = shown.values.find (k.id); knobStart = knobLive = it != shown.values.end() ? it->second : k.def; if (down.kind == Hit::knob) host.hostBegin(); break; }
         case Hit::page: page = (page + 1) % (((int) spec.knobs.size() + 5) / 6); break;
         case Hit::cell: host.hostBegin(); paintCell (e, true); break;
@@ -402,6 +418,7 @@ juce::String FxPanel::getTooltip()
         case Hit::reset: return view == View::steps ? "Vuelve al patron de fabrica" : "Vuelve a efecto completo";
         case Hit::knob: return "Arrastra para cambiar. Shift: fino. Doble clic: valor de fabrica. Clic derecho: candado (el azar no la toca)";
         case Hit::value: return "Clic: escribe el valor exacto";
+        case Hit::mode: if (spec.placed && hover.i < 2) return hover.i == 0 ? "BEFORE: la cola crece antes de la palabra y entra en ella" : "AFTER: la cola crece despues de la parte y se corta en tiempo"; return {};
         case Hit::rec: return "Graba lo que entra a esta pista. Si FL esta sonando, la toma queda donde la cantaste";
         case Hit::monitor: return "ON: te oyes mientras grabas. OFF: INSANE calla tu voz en directo mientras grabas (evita el doble si ya te oyes por tu interfaz)";
         case Hit::take: return "Enciende o apaga esta toma en la cancion";

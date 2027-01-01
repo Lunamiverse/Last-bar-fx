@@ -62,10 +62,11 @@ namespace insane
             bool operator== (const Hit& o) const { return kind == o.kind && i == o.i && j == o.j; }
         };
         Hit hitAt (juce::Point<float>) const;
-        juce::Rectangle<float> tabRect (int) const, shapeRect (int) const, sideRect (int) const, modeRect (int) const, takeRect (int) const;
+        juce::Rectangle<float> tabRect (int) const, shapeRect (int) const, sideRect (int) const, modeRect (int) const,  takeRect (int) const;
         juce::Point<float> knobAt (int slot) const;
         juce::Rectangle<float> gridArea() const;
         juce::Point<float> pt (const Curve::Point&) const;
+        int pillCount() const; juce::String pillText (int) const; bool pillOn (int) const; int pillMode (int) const; juce::String swellNote() const; void paintNote (juce::Graphics&);      // botones de modo
         void header (juce::Graphics&), paintCurve (juce::Graphics&), paintKnobs (juce::Graphics&), paintSteps (juce::Graphics&), paintRecorder (juce::Graphics&);
         void bars (juce::Graphics&, juce::Rectangle<float>);
         void pill (juce::Graphics&, juce::Rectangle<float>, const juce::String&, juce::Colour, bool on, bool over) const;

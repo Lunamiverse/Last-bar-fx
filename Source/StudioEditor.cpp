@@ -449,7 +449,7 @@ void Editor::loadPanel()
         k.setValue (isPreset ? (i < 2 ? get (pids[i], 0.7f) : 0.0f) : get (ids[i], c->def[i]), juce::dontSendNotification);
         const bool hm = ! isPreset && juce::String (c->mode[i]).isNotEmpty(); auto& m = modes[(size_t) i];
         m.setVisible (hm); m.getProperties().set ("colour", (juce::int64) col.getARGB());
-        if (hm) { m.setButtonText (c->mode[i]); m.setToggleState (juce::roundToInt (get ("size", 1)) == i, juce::dontSendNotification); }
+        if (hm) { m.setButtonText (c->mode[i]); m.setToggleState ((fx::spec (*src).placed ? juce::roundToInt (get ("size", 1)) % 3 : juce::roundToInt (get ("size", 1))) == i, juce::dontSendNotification); }
     }
     const bool st = ! isPreset && c->usesSteps; const int mask = (int) get ("steps", 255);
     for (int i = 0; i < 8; ++i) { auto& b = steps[(size_t) i]; b.setVisible (st); b.getProperties().set ("colour", (juce::int64) col.getARGB()); b.setToggleState ((mask >> i) & 1, juce::dontSendNotification); b.repaint(); }
@@ -486,7 +486,7 @@ void Editor::modeClicked (int m)
     if (editTarget() != 0) proc.timeline.pushUndo();
     applyToTargets ([&] (FxLayer& l)
     {
-        l.values["size"] = (float) m; const auto sp = fx::spec (l);                   // el modo puede traer perillas propias
+        l.values["size"] = (float) (fx::spec (l).placed && juce::roundToInt (meta::get (l, "size", 0)) >= 3 ? m + 3 : m); const auto sp = fx::spec (l);                   // el modo puede traer perillas propias
         for (auto& k : sp.knobs) if (l.values.count (k.id) == 0) l.values[k.id] = k.def;
         if (sp.gridCols > 0 && l.grid.empty()) fx::loadPattern (l, 0);
     });
@@ -551,7 +551,7 @@ void Editor::applyFx()
         }
         if (! tl.hasAudio (selA, selB)) { say ("NO VOICE THERE YET"); return; }
         tl.pushUndo(); const int id = tl.addRegion (selA, selB, layerForNewZone()); selectZone (id); zonesChanged(); setBarsMode (false);
-        applyB.pulse = 1; say ("FX APPLIED"); return;
+        applyB.pulse = 1; { const auto* r = tl.findRegion (id); say (r != nullptr && ! r->layers.empty() && fx::swellFit (r->layers[0], (double) r->start, tl.getSampleRate(), proc.effectiveBpm()) == 2 ? "NO ROOM BEFORE: USE AFTER" : "FX APPLIED"); } return;
     }
     if (auto* r = tl.findRegion (selected); r != nullptr && ! r->layers.empty())
     {
