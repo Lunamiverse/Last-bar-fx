@@ -10,7 +10,7 @@ namespace insane::art
     constexpr int baseW = 1536, baseH = 1024;              // lienzo = pixeles de la maqueta
 
     const juce::Colour lime (0xffb6ff5c), green (0xff39ff14), pink (0xffff5ae0), magenta (0xffff2bd6), violet (0xffa04dff),
-                       blue (0xff3d5cff), mint (0xff6dffb0), text (0xfff3f0ff), dim (0xff9a94ab), faint (0xff5d5770),
+                       blue (0xff3d5cff), cyan (0xff35e0ff), mint (0xff6dffb0), text (0xfff3f0ff), dim (0xff9a94ab), faint (0xff5d5770),
                        ink (0xff040307), glassC (0xff0a080f), lineC (0xff3a3348), red (0xffff3d55);
 
     const juce::Image& shell();                             // carcasa (2x)

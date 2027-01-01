@@ -1,8 +1,25 @@
 // Carga el VST3 compilado como lo haria un DAW (FL Studio) y comprueba que el audio sale.
-// Uso: LastBarFXHostCheck <ruta a "Last Bar FX.vst3"> <voz.wav>
+// Uso: LastBarFXHostCheck <ruta a "INSANE.vst3"> <voz.wav>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_audio_utils/juce_audio_utils.h>
 #include <iostream>
+
+// Abre el plugin en una ventana de color chillon, como lo haria un DAW, para fotografiar lo que se ve fuera de la silueta
+static int showInWindow (const juce::String& path, double seconds)
+{
+    juce::VST3PluginFormat fmt; juce::OwnedArray<juce::PluginDescription> types; fmt.findAllTypesForFile (types, path);
+    if (types.isEmpty()) { std::cout << "no encontre el plugin\n"; return 1; }
+    juce::String err; auto inst = fmt.createInstanceFromDescription (*types[0], 48000.0, 512, err); if (inst == nullptr) { std::cout << err << "\n"; return 1; }
+    inst->prepareToPlay (48000.0, 512); std::unique_ptr<juce::AudioProcessorEditor> ed (inst->createEditor()); if (ed == nullptr) { std::cout << "sin interfaz\n"; return 1; }
+    {
+        struct Back : juce::Component { void paint (juce::Graphics& g) override { g.fillAll (juce::Colours::yellow); } } back;
+        juce::DocumentWindow w ("host", juce::Colours::yellow, juce::DocumentWindow::closeButton, true); back.setSize (ed->getWidth() + 40, ed->getHeight() + 40); back.addAndMakeVisible (*ed); ed->setTopLeftPosition (20, 20);
+        w.setContentNonOwned (&back, true); w.centreWithSize (w.getWidth(), w.getHeight()); w.setVisible (true); w.toFront (true);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil ((int) (seconds * 1000)); std::cout << "ventana " << ed->getWidth() << " x " << ed->getHeight() << "\n"; back.removeAllChildren();
+    }
+    ed.reset(); inst->releaseResources(); return 0;
+}
 
 struct Head : juce::AudioPlayHead
 {
@@ -32,6 +49,7 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
     if (argc < 2) { std::cout << "uso: HostCheck <plugin.vst3|component> [voz.wav]\n"; return 2; }
+    if (argc >= 3 && juce::String (argv[1]) == "--window") return showInWindow (argv[2], argc >= 4 ? juce::String (argv[3]).getDoubleValue() : 10.0);
     juce::AudioBuffer<float> voice;
     if (argc >= 3)
     {
@@ -111,7 +129,7 @@ int main (int argc, char** argv)
         if (! ok) ++fails;
         inst->releaseResources();
     }
-    // ---- Proyecto con una zona dibujada (como al abrir un proyecto de FL guardado con LUDDY) ----
+    // ---- Proyecto con una zona dibujada (como al abrir un proyecto de FL guardado con una version anterior) ----
     // 1) FL reproduce la voz: el plugin la captura. 2) Se guarda el proyecto y se le anade una zona THROW
     // en la 2a frase. 3) Se abre ese proyecto y se reproduce: el eco tiene que caer 1/4 (0.5 s a 120 BPM)
     // despues del final de la zona, y nada antes.
