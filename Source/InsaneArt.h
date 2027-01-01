@@ -7,7 +7,7 @@
 //==============================================================================
 namespace insane::art
 {
-    constexpr int baseW = 1229, baseH = 1216;              // lienzo = pixeles de la maqueta, sin el suelo
+    constexpr int baseW = 1536, baseH = 1144;              // lienzo = pixeles de la maqueta ancha + 120 de alto para las casillas y la cadena
 
     const juce::Colour lime (0xffb6ff5c), green (0xff39ff14), pink (0xffff5ae0), magenta (0xffff2bd6), violet (0xffa04dff),
                        blue (0xff3d5cff), mint (0xff6dffb0), text (0xfff3f0ff), dim (0xff9a94ab), faint (0xff5d5770),
@@ -18,8 +18,13 @@ namespace insane::art
     enum class Lamp { bars, gear, select, apply, star, logo, edgeGreen, edgePink };
     const juce::Image& lamp (Lamp);                         // pieza de luz suelta (alfa = luz)
     juce::Rectangle<float> lampArea (Lamp);                 // donde va, en el lienzo base
-    // casilla de efecto: el marco (encendido / apagado) es el de la maqueta, estirado por el centro
-    void drawTile (juce::Graphics&, juce::Rectangle<float>, bool lit, float alpha);
+    // Los colores de cada efecto: su casilla, sus zonas, su curva y su cadena usan siempre estos.
+    struct FxColours { juce::Colour a, b; };                // b = a si es de un solo color
+    FxColours fxColours (const juce::String& fxId);
+    // casilla de efecto: el marco (encendido / apagado) es el de la maqueta, estirado por el centro y tenido con su color
+    void drawTile (juce::Graphics&, juce::Rectangle<float>, bool lit, float alpha, juce::Colour = green);
+    void drawKnob (juce::Graphics&, juce::Point<float> centre, float radius);                                    // cuerpo fotografico; radius = canto exterior del aro
+    void drawTitle (juce::Graphics&, const juce::String&, juce::Rectangle<float>, juce::Colour, float glow = 1.0f);  // letrero a brocha, pegado a la izquierda
     void drawFxIcon (juce::Graphics&, const juce::String& fxId, juce::Rectangle<float>, juce::Colour core, juce::Colour halo, float glow);
 
     juce::Font font (float height, bool bold = true, float kern = 0.04f);

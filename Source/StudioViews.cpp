@@ -611,7 +611,7 @@ bool StripView::box (double& a, double& b) const
 }
 bool StripView::hitTest (int x, int y)
 {
-    if (y >= 38) return true;
+    if (y >= 34) return true;
     double a, b; return box (a, b) && std::abs ((float) x - (sToX (a) + sToX (b)) * 0.5f) < 80;       // solo la pastilla sale de la franja
 }
 
@@ -622,9 +622,9 @@ void StripView::rebuild()
     cache = juce::Image (juce::Image::ARGB, w * 2, h * 2, true);
     juce::Graphics g (cache); g.addTransform (juce::AffineTransform::scale (2.0f)); g.addTransform (juce::AffineTransform::translation (2, 2));
     auto& tl = proc.timeline; const double T = total(); const float W = x1 - x0, H = yBot - yTop;
-    static const juce::ColourGradient hue = [] { juce::ColourGradient c (juce::Colour (0xff7a3cff), 0, 0, juce::Colour (0xffff2bb8), 1, 0, false);
-        c.addColour (0.10, juce::Colour (0xff3d4cff)); c.addColour (0.17, juce::Colour (0xffb04dff)); c.addColour (0.24, juce::Colour (0xffff3a6a)); c.addColour (0.34, juce::Colour (0xffff8a2a)); c.addColour (0.44, juce::Colour (0xffc8e83a));
-        c.addColour (0.54, juce::Colour (0xff9be83a)); c.addColour (0.60, juce::Colour (0xffff5a3a)); c.addColour (0.68, juce::Colour (0xffff2f9a)); c.addColour (0.78, juce::Colour (0xff6a48ff)); c.addColour (0.88, juce::Colour (0xffa03cff)); return c; }();
+    static const juce::ColourGradient hue = [] { juce::ColourGradient c (juce::Colour (0xffff2ba8), 0, 0, juce::Colour (0xffff2bb8), 1, 0, false);       // los de la maqueta
+        c.addColour (0.07, juce::Colour (0xffff3cb0)); c.addColour (0.16, juce::Colour (0xff8a4dff)); c.addColour (0.24, juce::Colour (0xff3a6cff)); c.addColour (0.31, juce::Colour (0xff25b4e0)); c.addColour (0.37, juce::Colour (0xff3ad878));
+        c.addColour (0.46, juce::Colour (0xffb4f03a)); c.addColour (0.55, juce::Colour (0xffffb03a)); c.addColour (0.61, juce::Colour (0xffff4a3a)); c.addColour (0.68, juce::Colour (0xffff2f9a)); c.addColour (0.76, juce::Colour (0xff7a48ff)); c.addColour (0.84, juce::Colour (0xff4a50ff)); c.addColour (0.92, juce::Colour (0xffb03cff)); return c; }();
     float mx = 0.02f; const int nb = tl.getNumPeakBlocks(); for (int b = 0; b < nb; ++b) mx = juce::jmax (mx, tl.getPeak (b));
     juce::Random rnd (7);
     const int n = (int) (W / 3.1f);
@@ -645,14 +645,10 @@ void StripView::rebuild()
         if (big) { g.setColour (c.withAlpha (0.25f)); g.fillRect (x - 2, 0.0f, 4.0f, H + 2); }
         g.setColour (c.withAlpha (big ? 0.95f : 0.55f)); g.fillRect (x - (big ? 1.1f : 0.5f), big ? 0.0f : H * 0.16f, big ? 2.2f : 1.0f, big ? H + 1 : H * 0.84f);
     }
-    for (int k = 0; k < 2; ++k)
-    {
-        juce::ColourGradient lg (hue); lg.point1 = { 0, 0 }; lg.point2 = { W, 0 }; lg.multiplyOpacity (k ? 0.95f : 0.35f); g.setGradientFill (lg); g.fillRect (0.0f, k ? H - 1 : 0.0f, W, k ? 1.8f : 1.0f);
-        g.setColour ((k ? juce::Colour (0xffff5ac8) : juce::Colour (0xffb89aff))); g.fillRect (k ? W - 1 : -1.0f, 0.0f, 2.0f, H + 2);
-    }
+    { juce::ColourGradient lg (hue); lg.point1 = { 0, 0 }; lg.point2 = { W, 0 }; g.setGradientFill (lg); g.fillRect (0.0f, H - 1, W, 1.8f); }
     // donde ya hay zonas: una linea con el color del efecto
     for (auto& r : tl.getRegions()) if (! r.layers.empty())
-    { const float a = (float) ((double) r.start / T) * W, b = (float) ((double) r.end / T) * W; g.setColour (ed.fxColour (r.layers[0].presetKey)); g.fillRoundedRectangle (a, H - 6, juce::jmax (3.0f, b - a), 4.0f, 2.0f); }
+    { const float a = (float) ((double) r.start / T) * W, b = (float) ((double) r.end / T) * W; g.setColour (ed.fxColour (r.layers[0].presetKey)); g.fillRoundedRectangle (a, H - 5, juce::jmax (3.0f, b - a), 4.0f, 2.0f); }
 }
 
 void StripView::tick (double t)
@@ -673,9 +669,9 @@ void StripView::paint (juce::Graphics& g)
     if (! cache.isValid()) rebuild();
     g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
     g.drawImage (cache, { x0 - 2, yTop - 2, x1 - x0 + 4, yBot - yTop + 4 });
-    g.setFont (lab (19.0f, true, 0.02f)); g.setColour (art::text);
-    g.drawText ("0:00", juce::Rectangle<float> (x0 + 1, 29, 60, 22), juce::Justification::centredLeft);
-    g.drawText (clockText (tl.getMaxPos() > 0 ? (double) tl.getMaxPos() / sr : 0.0), juce::Rectangle<float> (x1 - 61, 29, 60, 22), juce::Justification::centredRight);
+    g.setFont (lab (18.0f, true, 0.02f)); g.setColour (art::text);
+    g.drawText ("0:00", juce::Rectangle<float> (x0 - 5, 34, 60, 20), juce::Justification::centredLeft);
+    g.drawText (clockText (tl.getMaxPos() > 0 ? (double) tl.getMaxPos() / sr : 0.0), juce::Rectangle<float> (x1 - 45, 34, 60, 20), juce::Justification::centredRight);
 
     // que tramo ves arriba cuando hay zoom
     if (wave.userZoomed && (wave.v0 > 0 || wave.v1 < T))
@@ -686,7 +682,7 @@ void StripView::paint (juce::Graphics& g)
     double a, b;
     if (box (a, b))
     {
-        const float xa = sToX (a), xb = juce::jmax (xa + 6, sToX (b)); const auto r = juce::Rectangle<float>::leftTopRightBottom (xa, yTop - 7, xb, yBot + 3);
+        const float xa = sToX (a), xb = juce::jmax (xa + 6, sToX (b)); const auto r = juce::Rectangle<float>::leftTopRightBottom (xa, yTop - 13, xb, yBot + 4);
         for (int i = 5; i > 0; --i) { g.setColour (art::green.withAlpha (0.045f * pulse)); g.fillRoundedRectangle (r.expanded ((float) i * 4.5f), 5 + i * 4.0f); }
         g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0c2a06).withAlpha (0.55f), 0, r.getY(), art::green.withAlpha (0.55f * pulse), 0, r.getBottom(), false)); g.fillRect (r);
         // las rayitas de dentro se ven encendidas en verde
@@ -800,11 +796,6 @@ void LampButton::paintButton (juce::Graphics& g, bool, bool)
             const bool big = kind == Kind::select || kind == Kind::apply;
             const float a = (big ? 0.10f * breath : 0.05f * breath) + 0.40f * over01 + 0.55f * lit01 + 0.35f * down01 + pulse;
             g.setOrigin (-getX(), -getY()); art::drawLamp (g, lampFor (kind), juce::jmin (1.0f, a));
-            if (kind == Kind::bars && lit01 > 0.01f)
-            {   // biblioteca abierta: las barras se llenan
-                const juce::Rectangle<float> b[] = { { 866, 108, 8, 18 }, { 878, 95, 9, 31 }, { 891, 103, 8, 23 } };
-                for (auto q : b) { g.setColour (art::green.withAlpha (0.16f * lit01)); g.fillRoundedRectangle (q.expanded (5), 5); g.setColour (art::green.brighter (0.25f).withAlpha (lit01)); g.fillRoundedRectangle (q.expanded (1), 2); }
-            }
             if (a > 1.0f) art::drawLamp (g, lampFor (kind), juce::jmin (1.0f, a - 1.0f));
             break;
         }
@@ -813,7 +804,7 @@ void LampButton::paintButton (juce::Graphics& g, bool, bool)
             const auto c = led; const juce::Point<float> p (17, r.getCentreY()); const float k = 0.75f + 0.25f * juce::jmin (1.3f, breath);
             g.setGradientFill (juce::ColourGradient (c.withAlpha (0.55f * k), p, c.withAlpha (0.0f), p.translated (17, 0), true)); g.fillEllipse (p.x - 17, p.y - 17, 34, 34);
             g.setGradientFill (juce::ColourGradient (c.brighter (0.9f), p.translated (-2, -2), c, p.translated (6, 6), true)); g.fillEllipse (p.x - 7.5f, p.y - 7.5f, 15, 15);
-            g.setFont (lab (21.0f, true, 0.055f));
+            g.setFont (lab (19.0f, true, 0.03f));
             art::neonText (g, label, r.withTrimmedLeft (46), c.interpolatedWith (juce::Colours::white, 0.12f + 0.3f * over01), juce::Justification::centredLeft, 0.5f);
             break;
         }
@@ -854,16 +845,30 @@ void FxTile::paintButton (juce::Graphics& g, bool, bool)
 {
     const auto r = getLocalBounds().toFloat().reduced ((float) margin); const float k = 1.0f - 0.04f * down01 + 0.06f * pop;
     if (! juce::approximatelyEqual (k, 1.0f)) g.addTransform (juce::AffineTransform::scale (k, k, r.getCentreX(), r.getCentreY()));
-    const float lit = juce::jmin (1.0f, on01 + 0.38f * over01 * (1 - on01));
-    art::drawTile (g, r, false, 1.0f); art::drawTile (g, r, true, lit); if (pop > 0.01f) art::drawTile (g, r, true, pop * 0.6f);
-    const auto rest = greenish ? juce::Colour (0xff55e63c) : juce::Colour (0xffe24fe6);
-    const auto core = rest.interpolatedWith (art::lime, on01).interpolatedWith (juce::Colours::white, 0.25f * over01), halo = rest.interpolatedWith (art::green, on01);
-    const float ih = juce::jmin (27.0f, r.getHeight() * 0.42f), lh = juce::jmin (17.0f, r.getHeight() * 0.27f);
-    art::drawFxIcon (g, id, { r.getCentreX() - ih * 0.5f, r.getY() + r.getHeight() * 0.13f, ih, ih }, core, halo, 0.8f + 0.9f * lit);
-    g.setFont (lab (lh, true, 0.025f));
-    auto tr = juce::Rectangle<float> (r.getX() + 3, r.getBottom() - lh - r.getHeight() * 0.09f, r.getWidth() - 6, lh);
-    const float need = (float) juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), name); if (need > tr.getWidth() - 4) g.setFont (lab (lh * (tr.getWidth() - 4) / need, true, 0.0f));
-    art::neonText (g, name, tr, greenish || on01 > 0.5f ? core.interpolatedWith (juce::Colours::white, 0.12f) : juce::Colour (0xfff6b4f4), juce::Justification::centred, 0.25f + 0.4f * lit);
+    const float lit = juce::jmin (1.0f, on01 + 0.45f * over01 * (1 - on01)); const auto fc = art::fxColours (id);
+    const auto frame = fc.a.interpolatedWith (art::green, on01);                                                       // elegido = verde INSANE; si no, su color
+    art::drawTile (g, r, false, 1.0f, fc.a); art::drawTile (g, r, true, lit, on01 > 0.5f ? art::green : fc.a); if (pop > 0.01f) art::drawTile (g, r, true, pop * 0.6f, frame);
+    const auto halo = fc.a;
+    const auto lines = juce::StringArray::fromTokens (name, " ", ""); const bool two = name.length() > 7 && lines.size() > 1;
+    const float ih = juce::jmin (46.0f, r.getHeight() * 0.44f, r.getWidth() * 0.56f); float lh = juce::jlimit (11.0f, 18.0f, r.getHeight() * 0.19f); if (two) lh *= 0.92f;
+    const juce::Rectangle<float> ir (r.getCentreX() - ih * 0.5f, r.getY() + r.getHeight() * (two ? 0.10f : 0.15f), ih, ih);
+    const auto up = [over = over01] (juce::Colour c) { return c.interpolatedWith (juce::Colours::white, 0.22f * over); };
+    if (fc.b == fc.a) art::drawFxIcon (g, id, ir, up (fc.a), halo, 0.9f + 0.9f * lit);
+    else
+    {   // dos colores: cada mitad del icono con el suyo
+        const auto L = r.expanded (8);
+        { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (L.withRight (r.getCentreX()).toNearestInt()); art::drawFxIcon (g, id, ir, up (fc.a), fc.a, 0.9f + 0.9f * lit); }
+        { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (L.withLeft (r.getCentreX()).toNearestInt()); art::drawFxIcon (g, id, ir, up (fc.b), fc.b, 0.9f + 0.9f * lit); }
+    }
+    const auto tc = fc.a.interpolatedWith (juce::Colours::white, 0.72f + 0.2f * lit); const float maxW = r.getWidth() - 8;
+    auto line = [&] (const juce::String& t, float y) { g.setFont (lab (lh, true, 0.02f)); const float need = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), t); if (need > maxW) g.setFont (lab (lh * maxW / need, true, 0.0f));
+        art::neonText (g, t, { r.getX() + 2, y, r.getWidth() - 4, lh + 2 }, tc, juce::Justification::centred, 0.15f + 0.3f * lit); };
+    if (two)
+    {
+        const auto last = lines[lines.size() - 1], first = lines.joinIntoString (" ", 0, lines.size() - 1); const float y = r.getBottom() - lh * 2 - r.getHeight() * 0.075f;
+        line (first, y); line (last, y + lh);
+    }
+    else line (name, r.getBottom() - lh - r.getHeight() * 0.13f);
     if (zones > 0) { g.setColour (halo); for (int i = 0; i < juce::jmin (3, zones); ++i) g.fillEllipse (r.getRight() - 11.0f - 6.0f * (float) i, r.getY() + 7, 3.8f, 3.8f); }       // zonas que lo usan
 }
 
@@ -883,19 +888,19 @@ bool Macro::tick (float dt, float live)
 void Macro::paint (juce::Graphics& g)
 {
     const float s = (float) getWidth() / 170.0f; g.addTransform (juce::AffineTransform::scale (s));
-    const juce::Point<float> c (85, 85); const float R = 67.0f, a0 = -2.05f, a1 = 2.05f, ang = a0 + shown * (a1 - a0), en = isEnabled() ? 1.0f : 0.22f;
+    const juce::Point<float> c (85, 85); const float R = 69.0f, a0 = -2.05f, a1 = 2.05f, ang = a0 + shown * (a1 - a0), en = isEnabled() ? 1.0f : 0.22f;
     juce::Path tr; tr.addCentredArc (c.x, c.y, R, R, 0, a0, a1, true);
-    g.setColour (juce::Colour (0xff17131d)); g.strokePath (tr, juce::PathStrokeType (6.0f)); g.setColour (juce::Colour (0xff5a5068).withAlpha (0.75f * en)); g.strokePath (tr, juce::PathStrokeType (2.0f));
+    art::drawKnob (g, c, 62.0f); g.setColour (juce::Colour (0xff5a5068).withAlpha (0.75f * en)); g.strokePath (tr, juce::PathStrokeType (2.0f));
     if (shown > 0.003f && isEnabled())
     {
         juce::Path p; p.addCentredArc (c.x, c.y, R, R, 0, a0, ang, true); const float k = 0.85f + 0.25f * hot + 0.35f * lv;
-        const float ws[] = { 26, 18, 12 }, as[] = { 0.05f, 0.10f, 0.20f };
+        const float ws[] = { 24, 16, 10 }, as[] = { 0.05f, 0.10f, 0.20f };
         for (int i = 0; i < 3; ++i) { g.setColour (halo.withAlpha (as[i] * k)); g.strokePath (p, juce::PathStrokeType (ws[i], juce::PathStrokeType::curved, i == 2 ? juce::PathStrokeType::butt : juce::PathStrokeType::rounded)); }
-        g.setColour (halo.interpolatedWith (core, 0.5f)); g.strokePath (p, juce::PathStrokeType (7.0f)); g.setColour (core.interpolatedWith (juce::Colours::white, 0.15f + 0.2f * hot)); g.strokePath (p, juce::PathStrokeType (4.2f));
+        g.setColour (halo.interpolatedWith (core, 0.5f)); g.strokePath (p, juce::PathStrokeType (6.0f)); g.setColour (core.interpolatedWith (juce::Colours::white, 0.15f + 0.2f * hot)); g.strokePath (p, juce::PathStrokeType (3.2f));
     }
     // marca de la perilla y valor
     auto pt = [&] (float rad) { return juce::Point<float> (c.x + std::sin (ang) * rad, c.y - std::cos (ang) * rad); };
-    juce::Path m; m.startNewSubPath (pt (31)); m.lineTo (pt (41)); art::neonPath (g, m, juce::Colours::white.withAlpha (en), halo.withAlpha (0.6f * en), 2.4f, 0.5f);
+    juce::Path m; m.startNewSubPath (pt (22)); m.lineTo (pt (40)); art::neonPath (g, m, juce::Colours::white.withAlpha (en), halo.withAlpha (0.6f * en), 2.4f, 0.5f);
     if (hot > 0.02f) { g.setFont (lab (20.0f, true, 0.01f)); art::neonText (g, valueText, juce::Rectangle<float> (85 - 30, 85 - 12, 60, 24), core.withAlpha (hot), juce::Justification::centred, 0.5f * hot); }
 }
 
@@ -938,4 +943,12 @@ void Intro::paint (juce::Graphics& g)
     }
     art::drawLamp (g, art::Lamp::select, tube (1.4) * k); art::drawLamp (g, art::Lamp::apply, tube (1.5) * k);
     art::scanlines (g, { 0, 0, (float) art::baseW, (float) art::baseH }, 0.3f * k);
+}
+
+// Tirador para cambiar el tamano: fuera de la silueta no se ve nada hasta que pasas el raton
+void insane::Look::drawCornerResizer (juce::Graphics& g, int w, int h, bool over, bool dragging)
+{
+    if (! over && ! dragging) return;
+    juce::Path p; for (float k : { 0.25f, 0.55f }) { p.startNewSubPath ((float) w * k, (float) h); p.lineTo ((float) w, (float) h * k); }
+    art::neonPath (g, p, art::lime, art::green, 1.4f, 0.8f);
 }

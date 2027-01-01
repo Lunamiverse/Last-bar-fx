@@ -44,8 +44,8 @@ namespace insane
         juce::String selectedKey() const { return current; }
         void loadSelected();
         bool wavesReady() const;
-        static juce::Rectangle<int> area() { return { 92, 600, 984, 444 }; }          // en el lienzo de la maqueta
-        static juce::Rectangle<int> knobArea() { return { 92 + 54 - 62, 600 + 276 - 62, 124, 124 }; }
+        static juce::Rectangle<int> area() { return { 250, 458, 984, 524 }; }          // en el lienzo de la maqueta
+        static juce::Rectangle<int> knobArea() { return { 250 + 54 - 62, 458 + 276 - 62, 124, 124 }; }
         struct Genre { juce::String label, icon; juce::StringArray names; int special = 0; };
         const std::vector<Genre>& getGenres() const { return genres; }
 
