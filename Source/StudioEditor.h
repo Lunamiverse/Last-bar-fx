@@ -11,7 +11,7 @@ class LastBarFXEditor;
 //==============================================================================
 // INSANE: el aparato. La pantalla es la maqueta de chaddy hecha realidad.
 //
-//  carcasa fotografica (art::shell) + partes vivas encima, en coordenadas de la maqueta (1536 x 1144):
+//  carcasa fotografica (art::shell) + partes vivas encima, en coordenadas de la maqueta (1536 x 1024):
 //    letrero de estado (toca = escuchar / pausa)        [consola]  [ajustes]   (PLAY = boton redondo)
 //    WaveView   la voz como onda de calor; aqui se dibujan, mueven y cortan las zonas
 //    StripView  la cancion entera y la caja de compases elegidos (o la zona elegida), con sus asas
@@ -122,7 +122,7 @@ namespace insane
         void tick (double t);
         double total() const;
     private:
-        static constexpr float x0 = 42.0f, x1 = 1192.0f, yTop = 50.0f, yBot = 99.0f;    // relativas al componente
+        static constexpr float x0 = 34.0f, x1 = 1242.0f, yTop = 44.0f, yBot = 87.0f;    // relativas al componente
         float sToX (double s) const { return x0 + (float) (s / total()) * (x1 - x0); }
         double xToS (float x) const { return juce::jlimit (0.0, total(), (double) (x - x0) / (x1 - x0) * total()); }
         bool box (double& a, double& b) const;
@@ -162,6 +162,27 @@ namespace insane
         const juce::String id, name; bool on = false; int zones = 0; float pop = 0;
     private:
         float on01 = 0, over01 = 0, down01 = 0;
+    };
+
+    // Las dos filas de casillas. Se ven 16 por fila; si hay mas efectos, la franja se desliza (rueda, dos dedos o las flechas de los cantos)
+    class Shelf : public juce::Component
+    {
+    public:
+        Shelf();
+        void add (std::unique_ptr<FxTile>);
+        void resized() override { layout(); }
+        void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+        bool tick (float dt);
+        void reveal (const juce::String& id);
+        void slide (int dir) { target = juce::jlimit (0.0f, maxScroll(), target + (float) dir * 640.0f); }
+        void jumpForTests (float x) { target = pos = juce::jlimit (0.0f, maxScroll(), x); layout(); }
+        float maxScroll() const { return juce::jmax (0.0f, span - (float) getWidth() + 2 * pad); }
+        std::vector<std::unique_ptr<FxTile>> tiles;
+    private:
+        static constexpr float pad = 6.0f;
+        struct Edge : public juce::Component { void paint (juce::Graphics&) override; void mouseDown (const juce::MouseEvent&) override { if (click) click(); } void mouseEnter (const juce::MouseEvent&) override { repaint(); } void mouseExit (const juce::MouseEvent&) override { repaint(); } bool right = false; std::function<void()> click; };
+        void layout();
+        juce::Component row; Edge edges[2]; float pos = 0, target = 0, span = 0;
     };
 
     // INTENSITY / MIX / SPEED: el cuerpo es la foto; el arco de neon, la marca y el valor son vivos
@@ -269,6 +290,8 @@ namespace insane
         void openLibraryForTests (bool on) { setLibrary (on); libraryT = on ? 1.0f : 0.0f; placePanels(); }
         Library& getLibraryForTests() { return library; }
         void tickForTests() { frame (1.0f / 30.0f); }
+        void previewCatalogueForTests();
+        Shelf& getShelfForTests() { return shelf; }
         void setFxForTests (const juce::String& id) { selectFx (id); }
         void setLiveForTests (bool on) { setLive (on); }
         void openConsoleForTests (bool on) { setConsole (on); consoleT = on ? 1.0f : 0.0f; placePanels(); }
@@ -289,6 +312,7 @@ namespace insane
         void frame (float dt);
         void paintConsole (juce::Graphics&);
         void paintPanel (juce::Graphics&);
+        void paintSide (juce::Graphics&);
         void selectFx (const juce::String& id);
         void loadPanel();
         void knobChanged (int k);
@@ -299,7 +323,6 @@ namespace insane
         void applyToTargets (const std::function<void (FxLayer&)>& change);
         FxLayer& defaults (const juce::String& id);
         const FxLayer* shownLayer() const;
-        void layoutTiles();                               // reparte las casillas que haya en filas iguales
         void showMenu();
         void setLibrary (bool on);
         void exportDrag();
@@ -325,7 +348,7 @@ namespace insane
         juce::Image plate;                                // carcasa al tamano exacto de la pantalla
         float plateScale = 0;
 
-        Painted content, edges[2], livePanel, panel;
+        Painted content, edges[2], livePanel, panel, side;
         float edgeAlpha[2] { -1, -1 };
         WaveView wave;
         StripView strip;
@@ -333,7 +356,7 @@ namespace insane
                    applyB { LampButton::Kind::apply }, starB { LampButton::Kind::star }, undoL { LampButton::Kind::undo }, redoL { LampButton::Kind::redo },
                    playL { LampButton::Kind::play }, zoomInL { LampButton::Kind::zoomIn }, zoomOutL { LampButton::Kind::zoomOut };
         std::vector<LampButton*> lamps;
-        std::vector<std::unique_ptr<FxTile>> tiles;
+        Shelf shelf;
         std::array<Macro, 3> macros;
         RibbonView ribbon;
         float logoGlow = 0;

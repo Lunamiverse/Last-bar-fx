@@ -37,8 +37,8 @@ const juce::Image& lamp (Lamp l)
 
 juce::Rectangle<float> lampArea (Lamp l)
 {
-    static const juce::Rectangle<float> r[] = { { 1060, 34, 74, 60 }, { 1168, 34, 60, 60 }, { 210, 984, 378, 116 }, { 994, 984, 332, 116 },
-                                                { 752, 1012, 60, 60 }, { 112, 14, 358, 138 }, { 0, 20, 130, 1110 }, { 1350, 0, 186, 1140 } };
+    static const juce::Rectangle<float> r[] = { { 1066, 22, 76, 70 }, { 1168, 24, 64, 68 }, { 196, 874, 404, 118 }, { 962, 874, 384, 118 },
+                                                { 754, 898, 58, 60 }, { 130, 6, 386, 150 }, { 0, 10, 130, 1006 }, { 1366, 0, 170, 1020 } };
     return r[(int) l];
 }
 
@@ -48,6 +48,9 @@ FxColours fxColours (const juce::String& id)
     static const std::map<juce::String, FxColours> m {
         { "seq", { limeN, limeN } },       { "stutter", { pinkN, pinkN } },  { "rhythm", { cyan, cyan } },     { "pitch", { vio, pinkN } },      { "funky", { orange, orange } },   { "riser", { grn, grn } },
         { "freeze", { ice, ice } },        { "angel", { pinkN, lav } },      { "slice", { cyan, cyan } },      { "abyss", { deep, vio } },       { "twin", { limeN, limeN } },      { "trail", { orange, orange } },
+        { "rec", { cyan, cyan } },         { "deepvox", { mintN, cyan } },   { "chop", { pinkN, pinkN } },     { "highvox", { ice, ice } },      { "hall", { pinkN, vio } },        { "gate", { grn, grn } },
+        { "pan", { grn, limeN } },         { "warp", { ice, deep } },        { "aura", { redN, pinkN } },      { "shift", { ice, vio } },        { "bend", { grn, mintN } },        { "lift", { pinkN, lav } },
+        { "halo", { gold, orange } },      { "space", { ice, vio } },
         { "tremolo", { pinkN, cyan } },    { "revtrem", { vio, pinkN } },    { "stretch", { mintN, mintN } },
         { "reverb", { ice, cyan } },       { "delay", { pinkN, pinkN } },    { "eq", { grn, grn } },           { "filter", { orange, gold } },   { "distort", { redN, orange } },   { "glitch", { cyan, mintN } },
         { "throw", { pinkN, pinkN } },     { "reverse", { vio, vio } },      { "tape", { gold, orange } },     { "demon", { redN, redN } },      { "doubler", { limeN, limeN } },   { "phone", { mintN, mintN } },
@@ -153,6 +156,21 @@ void drawFxIcon (juce::Graphics& g, const juce::String& id, juce::Rectangle<floa
     else if (id == "tremolo") { for (int i = 0; i < 9; ++i) { const float u = (float) i / 8, h = 3.0f + 16.0f * std::abs (std::sin (u * 6.2832f + 0.35f)); f.addRoundedRectangle (1.0f + (float) i * 2.58f, 12 - h * 0.5f, 1.5f, h, 0.75f); } }                 // el volumen que late
     else if (id == "revtrem") { for (int i = 0; i < 3; ++i) { const float q = 4.0f + 3.4f * (float) i; s.addCentredArc (12, 12, q, q, 0, 3.5f, 5.93f, true); s.addCentredArc (12, 12, q, q, 0, 0.36f, 2.78f, true); } star4 (12, 12, 5, 1.0f); }                             // espacio que respira
     else if (id == "stretch") { ln (3, 12, 21, 12); ln (3, 12, 7, 8); ln (3, 12, 7, 16); ln (21, 12, 17, 8); ln (21, 12, 17, 16); ln (0.8f, 4, 0.8f, 20); ln (23.2f, 4, 23.2f, 20); }
+    else if (id == "rec")     { s.addRoundedRectangle (8.4f, 1.4f, 7.2f, 12.4f, 3.6f); s.addCentredArc (12, 10.4f, 7.2f, 7.2f, 0, 1.7f, 4.58f, true); ln (12, 17.6f, 12, 21.6f); ln (7.6f, 22, 16.4f, 22); }
+    else if (id == "deepvox") { s.startNewSubPath (12, 1.4f); s.lineTo (22, 12); s.lineTo (12, 22.6f); s.lineTo (2, 12); s.closeSubPath(); ln (2, 12, 22, 12); ln (12, 1.4f, 8.4f, 12); ln (12, 1.4f, 15.6f, 12); ln (8.4f, 12, 12, 22.6f); ln (15.6f, 12, 12, 22.6f); }
+    else if (id == "chop")    { f.addRoundedRectangle (1.4f, 3.4f, 9.4f, 7.4f, 1.5f); f.addRoundedRectangle (13.2f, 3.4f, 9.4f, 7.4f, 1.5f); f.addRoundedRectangle (1.4f, 13.2f, 6.2f, 7.4f, 1.5f); f.addRoundedRectangle (10, 13.2f, 12.6f, 7.4f, 1.5f); }
+    else if (id == "highvox") { s.startNewSubPath (1, 13); s.lineTo (4, 13); s.lineTo (6.4f, 6); s.lineTo (9, 19); s.lineTo (12, 1.6f); s.lineTo (15, 22); s.lineTo (17.4f, 8); s.lineTo (19.6f, 13); s.lineTo (23, 13); }
+    else if (id == "hall")    { s.startNewSubPath (2.4f, 22); s.lineTo (2.4f, 13); s.lineTo (5, 9.4f); s.lineTo (7.6f, 13); s.lineTo (7.6f, 22); s.startNewSubPath (16.4f, 22); s.lineTo (16.4f, 13); s.lineTo (19, 9.4f); s.lineTo (21.6f, 13); s.lineTo (21.6f, 22);
+                                s.startNewSubPath (7.6f, 12); s.quadraticTo (8, 6, 12, 1.4f); s.quadraticTo (16, 6, 16.4f, 12); s.startNewSubPath (9.8f, 22); s.lineTo (9.8f, 16); s.quadraticTo (10, 12.4f, 12, 10.8f); s.quadraticTo (14, 12.4f, 14.2f, 16); s.lineTo (14.2f, 22); ln (1, 22, 23, 22); }
+    else if (id == "gate")    { const float w[] = { 4.0f, 2.2f, 4.0f, 2.2f }; float x = 2; for (float q : w) { f.addRoundedRectangle (x, 3, q, 18, 0.8f); x += q + 2.5f; } }
+    else if (id == "pan")     { circ (12, 12, 10.2f); ln (12, 1.8f, 12, 22.2f); ln (1.8f, 12, 22.2f, 12); juce::Path w; w.addPieSegment (1.8f, 1.8f, 20.4f, 20.4f, 1.5708f, 3.1416f, 0); f.addPath (w); }
+    else if (id == "warp")    { circ (12, 12, 10.5f); s.addCentredArc (12, 12, 7.2f, 7.2f, 0, 0.5f, 5.6f, true); s.addCentredArc (12, 12, 4.0f, 4.0f, 0, 3.6f, 8.8f, true); dot (12, 12, 1.5f); }
+    else if (id == "aura")    { juce::Path m; m.startNewSubPath (17, 2.2f); m.cubicTo (6, 1, 1, 9, 4.4f, 15.6f); m.cubicTo (7.6f, 22, 15, 23.2f, 19.6f, 19.4f); m.cubicTo (13, 20, 9.4f, 16.4f, 9.2f, 11.6f); m.cubicTo (9, 7, 12, 3.6f, 17, 2.2f); m.closeSubPath(); s.addPath (m); star4 (17.6f, 10.4f, 4.4f, 0.8f); }
+    else if (id == "shift")   { ln (3, 21, 20.4f, 3.6f); ln (20.4f, 3.6f, 12.6f, 3.6f); ln (20.4f, 3.6f, 20.4f, 11.4f); s.addCentredArc (12, 12, 9.6f, 9.6f, 0, 2.5f, 5.1f, true); }
+    else if (id == "bend")    { s.startNewSubPath (1.4f, 21); s.cubicTo (10, 21, 9, 3.4f, 16.6f, 3.4f); s.startNewSubPath (13, 1.0f + 0.6f); s.lineTo (17.6f, 3.4f); s.lineTo (13.4f, 7.4f); ln (20, 3.4f, 22.6f, 3.4f); }
+    else if (id == "lift")    { const float h[] = { 6, 10, 14, 19 }; for (int i = 0; i < 4; ++i) { const float x = 3.4f + (float) i * 5.7f; f.addRoundedRectangle (x - 1.1f, 22 - h[i] + 2, 2.2f, h[i] - 2, 1.0f); f.addTriangle (x - 2.7f, 22 - h[i] + 3, x + 2.7f, 22 - h[i] + 3, x, 22 - h[i] - 1); } }
+    else if (id == "halo")    { juce::Path h; h.addEllipse (1.2f, 6.4f, 21.6f, 11.2f); h.addEllipse (4.2f, 7.4f, 16.4f, 7.2f); h.setUsingNonZeroWinding (false); h.applyTransform (juce::AffineTransform::rotation (-0.28f, 12, 12)); f.addPath (h); f.setUsingNonZeroWinding (false); }
+    else if (id == "space")   { circ (12, 12, 6.0f); juce::Path ring; ring.addCentredArc (12, 12, 12, 3.4f, 0, -1.25f, 4.39f, true); ring.applyTransform (juce::AffineTransform::rotation (-0.42f, 12, 12)); s.addPath (ring); dot (4.4f, 4.4f, 0.9f); dot (20.4f, 20.4f, 0.9f); }
     else                      { star4 (10, 13, 9, 1.8f); star4 (19, 5, 4, 0.9f); }
 
     const float k = juce::jmin (r.getWidth(), r.getHeight()) / 24.0f;

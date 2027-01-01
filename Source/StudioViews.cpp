@@ -612,7 +612,7 @@ bool StripView::box (double& a, double& b) const
 }
 bool StripView::hitTest (int x, int y)
 {
-    if (y >= 34) return true;
+    if (y >= 30) return true;
     double a, b; return box (a, b) && std::abs ((float) x - (sToX (a) + sToX (b)) * 0.5f) < 80;       // solo la pastilla sale de la franja
 }
 
@@ -676,8 +676,8 @@ void StripView::paint (juce::Graphics& g)
     g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
     g.drawImage (cache, { x0 - 2, yTop - 2, x1 - x0 + 4, yBot - yTop + 4 });
     g.setFont (lab (18.0f, true, 0.02f)); g.setColour (art::text);
-    g.drawText ("0:00", juce::Rectangle<float> (x0 - 5, 34, 60, 20), juce::Justification::centredLeft);
-    g.drawText (clockText (tl.getMaxPos() > 0 ? (double) tl.getMaxPos() / sr : 0.0), juce::Rectangle<float> (x1 - 45, 34, 60, 20), juce::Justification::centredRight);
+    g.drawText ("0:00", juce::Rectangle<float> (x0 - 1, 34, 60, 20), juce::Justification::centredLeft);
+    g.drawText (clockText (tl.getMaxPos() > 0 ? (double) tl.getMaxPos() / sr : 0.0), juce::Rectangle<float> (x1 - 59, 34, 60, 20), juce::Justification::centredRight);
 
     // que tramo ves arriba cuando hay zoom
     if (wave.userZoomed && (wave.v0 > 0 || wave.v1 < T))
@@ -855,8 +855,8 @@ void FxTile::paintButton (juce::Graphics& g, bool, bool)
     const auto frame = fc.a.interpolatedWith (art::green, on01);                                                       // elegido = verde INSANE; si no, su color
     art::drawTile (g, r, false, 1.0f, fc.a); art::drawTile (g, r, true, lit, on01 > 0.5f ? art::green : fc.a); if (pop > 0.01f) art::drawTile (g, r, true, pop * 0.6f, frame);
     const auto halo = fc.a;
-    const auto lines = juce::StringArray::fromTokens (name, " ", ""); const bool two = name.length() > 7 && lines.size() > 1;
-    const float ih = juce::jmin (46.0f, r.getHeight() * 0.44f, r.getWidth() * 0.56f); float lh = juce::jlimit (11.0f, 18.0f, r.getHeight() * 0.19f); if (two) lh *= 0.92f;
+    const auto lines = juce::StringArray::fromTokens (name, " ", ""); const bool two = lines.size() > 1;
+    const float ih = juce::jmin (46.0f, r.getHeight() * 0.44f, r.getWidth() * 0.56f); float lh = juce::jlimit (11.0f, 17.5f, r.getHeight() * 0.19f);
     const juce::Rectangle<float> ir (r.getCentreX() - ih * 0.5f, r.getY() + r.getHeight() * (two ? 0.10f : 0.15f), ih, ih);
     const auto up = [over = over01] (juce::Colour c) { return c.interpolatedWith (juce::Colours::white, 0.22f * over); };
     if (fc.b == fc.a) art::drawFxIcon (g, id, ir, up (fc.a), halo, 0.9f + 0.9f * lit);
@@ -876,6 +876,52 @@ void FxTile::paintButton (juce::Graphics& g, bool, bool)
     }
     else line (name, r.getBottom() - lh - r.getHeight() * 0.13f);
     if (zones > 0) { g.setColour (halo); for (int i = 0; i < juce::jmin (3, zones); ++i) g.fillEllipse (r.getRight() - 11.0f - 6.0f * (float) i, r.getY() + 7, 3.8f, 3.8f); }       // zonas que lo usan
+}
+
+Shelf::Shelf()
+{
+    addAndMakeVisible (row); row.setInterceptsMouseClicks (false, true);
+    for (int i = 0; i < 2; ++i) { edges[i].right = i == 1; edges[i].click = [this, i] { slide (i ? 1 : -1); }; edges[i].setMouseCursor (juce::MouseCursor::PointingHandCursor); addChildComponent (edges[i]); }
+}
+void Shelf::add (std::unique_ptr<FxTile> t) { row.addAndMakeVisible (*t); t->addMouseListener (this, false); tiles.push_back (std::move (t)); layout(); }
+void Shelf::layout()
+{
+    if (getWidth() <= 0) return;
+    const int n = (int) tiles.size(), M = FxTile::margin; const float H = 95.0f, gy = 12.0f, top = 6.0f, W = (float) getWidth() - 2 * pad;
+    const bool pages = n > 32; const int cols = pages ? 16 + (n - 32 + 1) / 2 : juce::jmax (1, (n + 1) / 2); const float gap = pages || cols > 13 ? 8.0f : 11.0f;
+    const float w = pages ? 72.0f : (W - gap * (float) (cols - 1)) / (float) cols; span = (float) cols * (w + gap) - gap; pos = juce::jlimit (0.0f, maxScroll(), pos); target = juce::jlimit (0.0f, maxScroll(), target);
+    row.setBounds (juce::roundToInt (pad - pos), 0, (int) std::ceil (span) + 2 * M, getHeight());
+    for (int i = 0; i < n; ++i)
+    {
+        int c, r; if (! pages) { c = i % cols; r = i / cols; } else if (i < 32) { c = i % 16; r = i / 16; } else { const int half = (n - 32 + 1) / 2, k = i - 32; r = k / half; c = 16 + k % half; }      // la primera pantalla es la de la maqueta
+        tiles[(size_t) i]->setBounds (juce::Rectangle<float> ((float) c * (w + gap), top + (float) r * (H + gy), w, H).toNearestInt().expanded (M));
+    }
+    for (int i = 0; i < 2; ++i) { edges[i].setVisible (i ? pos < maxScroll() - 2 : pos > 2); edges[i].setBounds (i ? getWidth() - 40 : 0, 0, 40, getHeight()); }
+}
+void Shelf::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
+{
+    const float d = std::abs (w.deltaX) > std::abs (w.deltaY) ? w.deltaX : w.deltaY; target = juce::jlimit (0.0f, maxScroll(), target - d * 620.0f);
+}
+void Shelf::reveal (const juce::String& id)
+{
+    for (auto& t : tiles) if (t->id == id)
+    {
+        const float a = (float) (t->getX() + FxTile::margin), b = (float) (t->getRight() - FxTile::margin), W = (float) getWidth() - 2 * pad;
+        if (a < target + 30) target = juce::jmax (0.0f, a - 50); else if (b > target + W - 30) target = juce::jmin (maxScroll(), b - W + 50);
+    }
+}
+bool Shelf::tick (float dt)
+{
+    for (auto& t : tiles) t->tick (dt);
+    if (std::abs (target - pos) < 0.4f) { if (juce::exactlyEqual (pos, target)) return false; pos = target; } else pos += (target - pos) * juce::jmin (1.0f, dt * 12.0f);
+    layout(); return true;
+}
+void Shelf::Edge::paint (juce::Graphics& g)
+{
+    const auto r = getLocalBounds().toFloat(); const auto ink = juce::Colour (0xff030206); const float a = right ? r.getRight() : 0, b = right ? 0.0f : r.getRight();
+    g.setGradientFill (juce::ColourGradient (ink, right ? a - 14 : a + 14, 0, ink.withAlpha (0.0f), b, 0, false)); g.fillRect (r);
+    const auto c = isMouseOver() ? juce::Colours::white : art::lime; const float x = right ? r.getRight() - 13 : 13, d = right ? -1.0f : 1.0f; juce::Path p; p.startNewSubPath (x + d * 7, r.getCentreY() - 13); p.lineTo (x, r.getCentreY()); p.lineTo (x + d * 7, r.getCentreY() + 13);
+    art::neonPath (g, p, c, art::green, 2.6f, 1.2f);
 }
 
 Macro::Macro()

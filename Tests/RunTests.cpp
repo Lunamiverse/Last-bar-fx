@@ -297,7 +297,7 @@ int main (int argc, char** argv)
             head.playing = false; juce::AudioBuffer<float> one (2, 512); one.clear(); juce::MidiBuffer m; p.processBlock (one, m);
             juce::MessageManager::getInstance()->runDispatchLoopUntil (500);
             const auto ends = p.timeline.getEndings();
-            if (mode == "maqueta" || mode == "biblioteca") { const auto b = (juce::int64) le->barSamples(); le->setBars (b * 16, b * 24); }
+            if (mode == "maqueta" || mode == "biblioteca" || mode.startsWith ("catalogo")) { const auto b = (juce::int64) le->barSamples(); le->setBars (b * 16, b * 24); }
             else
             {
                 const char* order[] = { "reverse", "glitch", "throw", "phone", "demon" };
@@ -308,6 +308,7 @@ int main (int argc, char** argv)
             }
         }
         if (mode == "live") le->setLiveForTests (true);
+        if (mode.startsWith ("catalogo")) { le->previewCatalogueForTests(); le->getShelfForTests().jumpForTests (mode == "catalogo2" ? 9999.0f : 0.0f); }
         if (mode == "consola") { le->setFxForTests ("stutter"); le->openConsoleForTests (true); }
         if (mode == "biblioteca") { le->openLibraryForTests (true); le->getLibraryForTests().open ("f:Dark Trap Vibes"); }
         if (mode.startsWith ("zoom")) { le->selectZone (0); for (int k = 0; k < mode.substring (4).getIntValue(); ++k) le->zoomStepForTests (1); }
