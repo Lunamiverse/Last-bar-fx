@@ -61,7 +61,7 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
     zoomInL.onClick = [this] { wave.zoomStep (1); }; zoomOutL.onClick = [this] { wave.zoomStep (-1); };
 
     // una casilla por efecto: los de la maqueta primero y luego todo lo que haya en fx::cards()
-    content.addAndMakeVisible (shelf);
+    content.addAndMakeVisible (shelf); shelf.setBackdrop (plate);
     {
         std::vector<const fx::CardInfo*> list;
         for (auto& id : order) if (auto* c = fx::findCard (id)) list.push_back (c);
