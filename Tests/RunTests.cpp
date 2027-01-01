@@ -318,6 +318,18 @@ int main (int argc, char** argv)
             }
         }
         if (mode == "live") le->setLiveForTests (true);
+        if (mode.startsWith ("dna"))
+        {
+            p.timeline.clearRegions(); le->selectZone (0); const auto b = le->barSamples(); const int k = mode.substring (3).getIntValue();
+            if (k > 0) { le->setVoice (k); } else for (int i = 0; i < 4; ++i) { le->setBars ((juce::int64) (b * 14 * i), (juce::int64) (b * 14 * (i + 1))); le->setVoice (i + 1); }
+            le->setBars ((juce::int64) (b * 16), (juce::int64) (b * 24));
+        }
+        if (mode.startsWith ("ola"))
+        {
+            p.timeline.clearRegions(); const auto b = le->barSamples(); const auto ids = juce::StringArray::fromTokens (mode.substring (4), "+", "");
+            for (int i = 0; i < ids.size(); ++i) p.timeline.addRegion ((juce::int64) (b * (10 + i * 2)), (juce::int64) (b * (11 + i * 2)), fx::makeCard (ids[i]));
+            waitRendered (p); le->selectZone (p.timeline.getRegions()[0].id); le->selectZone (0); le->setBars ((juce::int64) (b * 9.9), (juce::int64) (b * (10 + ids.size() * 2))); for (int q = 0; q < 2; ++q) le->zoomStepForTests (1); le->clearBarsForTests();
+        }
         if (mode.startsWith ("fx-")) { p.timeline.clearRegions(); le->selectZone (0); le->setFxForTests (mode.substring (3)); }
         if (mode.startsWith ("catalogo")) { le->previewCatalogueForTests(); le->getShelfForTests().jumpForTests (mode == "catalogo2" ? 9999.0f : 0.0f); }
         if (mode == "consola") { le->setFxForTests ("stutter"); le->openConsoleForTests (true); }

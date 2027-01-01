@@ -40,6 +40,23 @@ namespace gridtests
         ed.setGrid (0); ed.clearBars(); m = ed.dragForTests (false, len * 0.2137, len * 0.3391);
         expect (ed.selA == m.getStart() && ed.selB == m.getEnd(), "de vuelta a FREE, otra vez el punto exacto");
         tl.gridOffset = keepOffset; ed.clearBars();
+
+        // VOICE DNA: marcar la pista, marcar un trozo encima y que vuelva igual al abrir el proyecto
+        using V = LastBarFXProcessor::Voice; const auto keepTags = p.voiceTags; const auto keepTrack = p.trackVoice;
+        ed.setVoice (1); ed.setBars ((juce::int64) (2 * sr), (juce::int64) (4 * sr)); ed.setVoice (3);
+        expect (p.voiceAt (1.0) == V::lead && p.voiceAt (3.0) == V::harmonies && p.voiceAt (5.0) == V::lead, "VOICE DNA: pista LEAD con un trozo HARMONIES");
+        juce::MemoryBlock mb; p.getStateInformation (mb); LastBarFXProcessor q; q.prepareToPlay (sr, 512); q.setStateInformation (mb.getData(), (int) mb.getSize());
+        expect (q.voiceAt (1.0) == V::lead && q.voiceAt (3.0) == V::harmonies && q.voiceAt (5.0) == V::lead, "VOICE DNA se guarda con el proyecto");
+        p.voiceTags = keepTags; p.trackVoice = keepTrack; ed.clearBars();
+
+        // la onda dibuja lo que suena: los picos de las zonas salen del audio procesado
+        if (! tl.getRegions().empty())
+        {
+            std::vector<float> mix; tl.mixPeaks (mix); const auto& r = tl.getRegions()[0]; double worst = 0; int seen = 0;
+            juce::AudioBuffer<float> out; const auto b0 = r.start >> Timeline::peakShift, b1 = r.end >> Timeline::peakShift; tl.renderMixdown (b0 << Timeline::peakShift, b1 << Timeline::peakShift, out);
+            for (auto b = b0; b < b1; ++b) if (b < (juce::int64) mix.size() && mix[(size_t) b] >= 0) { ++seen; worst = juce::jmax (worst, (double) std::abs (mix[(size_t) b] * mix[(size_t) b] - juce::jmin (1.0f, out.getMagnitude ((int) ((b - b0) << Timeline::peakShift), 1 << Timeline::peakShift)))); }
+            expect (seen > 0 && worst < 1e-4, "la onda sigue al audio procesado (" + juce::String (seen) + " bloques)");
+        }
         if (keepZone != 0) ed.selectZone (keepZone);
         return bad;
     }

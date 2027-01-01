@@ -85,6 +85,14 @@ public:
     //==== LINEA DE TIEMPO (modo principal) ====
     Timeline timeline;
     std::atomic<bool> liveMode { false };
+    //==== VOICE DNA: que voz es. El plugin no puede oir si es lead o doble: lo dice el usuario, para toda la pista o solo unos compases ====
+    enum class Voice { none, lead, doubles, harmonies, adlibs };
+    struct VoiceTag { double start = 0, end = 0; Voice kind = Voice::none; };      // en segundos
+    Voice trackVoice = Voice::none;
+    std::vector<VoiceTag> voiceTags;
+    void tagVoice (double start, double end, Voice);        // end <= start = toda la pista
+    Voice voiceAt (double seconds) const;
+
     std::atomic<double> hostBpm { 0.0 };              // 0 = el host no lo dice
     std::atomic<int> sigNum { 4 }, sigDen { 4 };
     // pedir PLAY/STOP al host (solo si el host lo permite; se ejecuta en el hilo de audio)

@@ -235,6 +235,34 @@ void Timeline::renderMixdown (juce::int64 a, juce::int64 b, juce::AudioBuffer<fl
     }
 }
 
+juce::uint32 Timeline::mixVersion() const
+{
+    juce::uint32 h = (juce::uint32) rendered.size();
+    for (auto& [id, rd] : rendered) h = (((h * 31u + (juce::uint32) id) * 31u + (juce::uint32) rd->version) * 31u + (juce::uint32) rd->wetStart) * 31u + (juce::uint32) rd->wet.getNumSamples();
+    return h;
+}
+bool Timeline::anyEffectIn (juce::int64 a, juce::int64 b) const
+{
+    for (auto& [id, rd] : rendered)
+        if ((rd->wetStart < b && rd->wetStart + rd->wet.getNumSamples() > a) || (rd->dryStart < b && rd->dryStart + (juce::int64) rd->dryGain.size() > a)) return true;
+    return false;
+}
+void Timeline::mixPeaks (std::vector<float>& out) const
+{
+    const int nb = getNumPeakBlocks(); out.assign ((size_t) nb, -1.0f);
+    std::vector<std::pair<juce::int64, juce::int64>> spans;
+    for (auto& [id, rd] : rendered)
+        spans.push_back ({ juce::jmin (rd->wetStart, rd->dryStart) >> peakShift, juce::jmax (rd->wetStart + rd->wet.getNumSamples(), rd->dryStart + (juce::int64) rd->dryGain.size()) >> peakShift });
+    std::sort (spans.begin(), spans.end());
+    juce::AudioBuffer<float> buf; juce::int64 done = 0;
+    for (auto [a, b] : spans)
+    {
+        a = juce::jmax (a, done, (juce::int64) 0); b = juce::jmin (b + 1, (juce::int64) nb); if (b <= a) continue;
+        renderMixdown (a << peakShift, b << peakShift, buf); done = b;
+        for (auto k = a; k < b; ++k) out[(size_t) k] = std::sqrt (juce::jmin (1.0f, buf.getMagnitude ((int) ((k - a) << peakShift), 1 << peakShift)));
+    }
+}
+
 void Timeline::playRange (juce::int64 a, juce::int64 b, bool loop)
 {
     const auto total = juce::jmin<juce::int64> (maxPos.load(), (juce::int64) data.size());

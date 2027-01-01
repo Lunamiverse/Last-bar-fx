@@ -35,7 +35,8 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
         content.addAndMakeVisible (edges[i]);
     }
     content.addAndMakeVisible (wave);
-    content.addAndMakeVisible (strip); content.addAndMakeVisible (gridSwitch);
+    content.addAndMakeVisible (strip); content.addAndMakeVisible (gridSwitch); content.addAndMakeVisible (voiceChip);
+    voiceChip.setTooltip ("VOICE DNA: di que voz es esta (Lead, Doubles, Harmonies, Adlibs) y la onda toma su color. Con compases elegidos, marca solo esos.");
     gridSwitch.setTooltip ("FREE: eliges y mueves en cualquier punto. Con rejilla, todo cae en la division elegida, al tempo de FL. Tecla G: cambia entre las dos. Alt al arrastrar: suelta la rejilla.");
 
     lamps = { &status, &libraryB, &gearB, &selectB, &applyB, &starB, &undoL, &redoL, &playL, &zoomInL, &zoomOutL };
@@ -231,6 +232,37 @@ void Editor::setBars (juce::int64 a, juce::int64 b)
 {
     if (selected != 0) { selected = 0; proc.timeline.selectedId = 0; loadPanel(); }
     selA = std::max<juce::int64> (0, a); selB = std::max (selA, b); strip.repaint();
+}
+const char* Editor::voiceName (int k) { static const char* n[] = { "VOICE", "LEAD", "DOUBLES", "HARMONIES", "ADLIBS" }; return n[juce::jlimit (0, 4, k)]; }
+juce::Colour Editor::voiceColour (int k)
+{
+    switch (k) { case 1: return juce::Colour (0xffff4f86); case 2: return juce::Colour (0xff25c8ff); case 3: return juce::Colour (0xff9b6bff); case 4: return juce::Colour (0xffb4ff2e); default: return art::dim; }
+}
+int Editor::shownVoice() const
+{
+    const double sr = juce::jmax (1.0, proc.timeline.getSampleRate());
+    return (int) (hasBars() ? proc.voiceAt ((double) (selA + selB) * 0.5 / sr) : proc.trackVoice);
+}
+void Editor::setVoice (int k)
+{
+    const double sr = juce::jmax (1.0, proc.timeline.getSampleRate()); const auto kind = (LastBarFXProcessor::Voice) juce::jlimit (0, 4, k);
+    if (hasBars()) proc.tagVoice ((double) selA / sr, (double) selB / sr, kind); else proc.tagVoice (0, 0, kind);
+    say (k == 0 ? juce::String ("VOICE COLOR OFF") : juce::String (voiceName (k))); voiceChip.repaint(); wave.repaint();
+}
+void Editor::VoiceChip::paint (juce::Graphics& g)
+{
+    const int k = ed.shownVoice(); const auto col = voiceColour (k); auto r = getLocalBounds().toFloat().reduced (3);
+    g.setColour (juce::Colour (0xff07060c)); g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
+    if (k > 0) art::neonRect (g, r, r.getHeight() * 0.5f, col.brighter (0.2f), col, 1.2f, 0.45f); else { g.setColour (art::violet.withAlpha (0.45f)); g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.0f); }
+    g.setColour (k > 0 ? col.brighter (0.35f) : art::dim); g.setFont (lab (14.0f, true, 0.04f)); g.drawFittedText (voiceName (k), r.reduced (7, 0).toNearestInt(), juce::Justification::centred, 1, 0.8f);
+}
+void Editor::VoiceChip::mouseDown (const juce::MouseEvent&)
+{
+    juce::PopupMenu m; m.setLookAndFeel (&getLookAndFeel()); const int k = ed.shownVoice();
+    m.addSectionHeader (ed.hasBars() ? "VOZ DE LO ELEGIDO" : "VOZ DE TODA LA PISTA");
+    for (int i = 1; i <= 4; ++i) m.addColouredItem (i + 1, voiceName (i), voiceColour (i), true, k == i);
+    m.addSeparator(); m.addItem (1, "Sin marcar: onda de colores", true, k == 0);
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [safe = juce::Component::SafePointer<VoiceChip> (this)] (int r) { if (safe != nullptr && r > 0) safe->ed.setVoice (r - 1); });
 }
 double Editor::gridOffset() const { return (double) proc.timeline.gridOffset; }
 double Editor::gridSamples() const
@@ -734,7 +766,7 @@ void Editor::resized()
     const float s = (float) getWidth() / (float) baseW;
     content.setBounds (0, 0, baseW, baseH); content.setTransform (juce::AffineTransform::scale (s)); intro.setBounds (getLocalBounds());
     edges[0].setBounds (art::lampArea (art::Lamp::edgeGreen).toNearestInt()); edges[1].setBounds (art::lampArea (art::Lamp::edgePink).toNearestInt());
-    wave.setBounds (112, 108, 1264, 206); strip.setBounds (108, 282, 1268, 98); gridSwitch.setBounds (800, 62, 138, 35);
+    wave.setBounds (112, 108, 1264, 206); strip.setBounds (108, 282, 1268, 98); gridSwitch.setBounds (800, 62, 138, 35); voiceChip.setBounds (1232, 42, 92, 32);
     status.setBounds (615, 60, 300, 40);
     libraryB.setBounds (art::lampArea (art::Lamp::bars).toNearestInt()); gearB.setBounds (art::lampArea (art::Lamp::gear).toNearestInt());
     selectB.setBounds (art::lampArea (art::Lamp::select).toNearestInt()); applyB.setBounds (art::lampArea (art::Lamp::apply).toNearestInt()); starB.setBounds (art::lampArea (art::Lamp::star).toNearestInt());

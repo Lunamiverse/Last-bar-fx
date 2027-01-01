@@ -105,6 +105,10 @@ public:
     void playRange (juce::int64 a, juce::int64 b, bool loop);
     void renderMixdown (juce::int64 a, juce::int64 b, juce::AudioBuffer<float>& out) const;   // voz + zonas
     void clearCapture();
+    // lo que de verdad se oye, por bloques (como getPeak): -1 = ahi no hay efecto y vale la voz tal cual
+    void mixPeaks (std::vector<float>& out) const;
+    juce::uint32 mixVersion() const;         // cambia cuando una zona termina de prepararse, se mueve o se borra
+    bool anyEffectIn (juce::int64 a, juce::int64 b) const;
     juce::int64 getAuditionPos() const;     // -1 si no suena
     bool isRendered (int regionId) const;
     juce::uint32 captureVersionNow() const { return captureVersion.load(); }
