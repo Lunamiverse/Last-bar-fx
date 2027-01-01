@@ -56,6 +56,7 @@ jobs:
           "$HC" --window "out/INSANE.vst3" 14 > window.log 2>&1 &
           sleep 9; screencapture -x ventana.png || true
           wait || true; cat window.log
+          sips -Z 1216 -s format bmp ventana.png --out ventana.bmp > /dev/null && python3 tools/ci/foto.py ventana.bmp "${{ matrix.os }}" || true
       - uses: actions/upload-artifact@v6
         if: always()
         with:

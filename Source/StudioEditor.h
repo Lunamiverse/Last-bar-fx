@@ -181,13 +181,14 @@ namespace insane
         void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
         bool tick (float dt);
         void reveal (const juce::String& id);
+        void setBackdrop (const juce::Image& plate) { for (auto& e : edges) e.back = &plate; }   // las casillas se desvanecen sobre la propia carcasa
         void slide (int dir) { target = juce::jlimit (0.0f, maxScroll(), target + (float) dir * 640.0f); }
         void jumpForTests (float x) { target = pos = juce::jlimit (0.0f, maxScroll(), x); layout(); }
         float maxScroll() const { return juce::jmax (0.0f, span - (float) getWidth() + 2 * pad); }
         std::vector<std::unique_ptr<FxTile>> tiles;
     private:
         static constexpr float pad = 6.0f;
-        struct Edge : public juce::Component { void paint (juce::Graphics&) override; void mouseDown (const juce::MouseEvent&) override { if (click) click(); } void mouseEnter (const juce::MouseEvent&) override { repaint(); } void mouseExit (const juce::MouseEvent&) override { repaint(); } bool right = false; std::function<void()> click; };
+        struct Edge : public juce::Component { const juce::Image* back = nullptr; juce::Image cover; void paint (juce::Graphics&) override; void mouseDown (const juce::MouseEvent&) override { if (click) click(); } void mouseEnter (const juce::MouseEvent&) override { repaint(); } void mouseExit (const juce::MouseEvent&) override { repaint(); } bool right = false; std::function<void()> click; };
         void layout();
         juce::Component row; Edge edges[2]; float pos = 0, target = 0, span = 0;
     };
