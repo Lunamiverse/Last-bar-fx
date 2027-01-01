@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-# numero de compilacion (el de la descarga, v0.2.N): se ve abajo a la izquierda en el plugin
+# numero de compilacion (el de la descarga, v0.2.N): se ve abajo en el centro del plugin
 set(INSANE_BUILD "0" CACHE STRING "numero de compilacion")
 project(LastBarFX VERSION 0.2.${INSANE_BUILD})
 
@@ -18,6 +18,18 @@ else()
         GIT_TAG 8.0.4
         GIT_SHALLOW TRUE)
     FetchContent_MakeAvailable(JUCE)
+    if(APPLE)
+        # El envoltorio VST3 de JUCE pinta un rectangulo negro detras del plugin. En Mac la vista puede ser transparente:
+        # fuera de la silueta de INSANE se ve la ventana del programa (FL), no un marco negro.
+        set(_w "${juce_SOURCE_DIR}/modules/juce_audio_plugin_client/juce_audio_plugin_client_VST3.cpp")
+        file(READ "${_w}" _s)
+        string(REPLACE "component->setOpaque (true);" "component->setOpaque (false);" _p "${_s}")
+        string(REPLACE "                setOpaque (true);\n                setBroughtToFrontOnMouseClick (true);" "                setOpaque (false);\n                setBroughtToFrontOnMouseClick (true);" _p "${_p}")
+        string(REPLACE "g.fillAll (Colours::black);" "juce::ignoreUnused (g);" _p "${_p}")
+        if(NOT _p STREQUAL _s)
+            file(WRITE "${_w}" "${_p}")
+        endif()
+    endif()
 endif()
 
 set(LASTWORD_FORMATS VST3 Standalone)
@@ -58,7 +70,7 @@ set(INSANE_SOURCES
     Source/TailEngine.cpp
     Source/Timeline.cpp
     Source/FxRender.cpp Source/FxEngines.cpp Source/PitchTime.cpp
-    Source/Macros.cpp Source/Randomizer.cpp Source/History.cpp Source/Zones.cpp Source/KeyMap.cpp
+    Source/Macros.cpp Source/Randomizer.cpp Source/History.cpp Source/Zones.cpp Source/KeyMap.cpp Source/FlexPanel.cpp
     Source/TempoTools.cpp Source/Recorder.cpp Source/Exporter.cpp Source/ChainPresets.cpp
     Source/InsaneArt.cpp
     Source/HeatWave.cpp

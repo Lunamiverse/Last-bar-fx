@@ -1,4 +1,4 @@
-// Pruebas automaticas de LAST BAR FX.
+// Pruebas automaticas de INSANE.
 // Uso: LastBarFXTests <carpeta_de_voces> <reporte.md>
 // Procesa audio real (voces generadas) con el procesador completo, igual que lo haria FL Studio.
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -255,6 +255,7 @@ FxLayer card (const char* id, float a, float mix) { FxLayer l; l.presetKey = juc
 #include "EngineTests.h"
 #include "FlexTests.h"
 #include "ToolTests.h"
+#include "GridTests.h"
 
 int main (int argc, char** argv)
 {
@@ -283,6 +284,8 @@ int main (int argc, char** argv)
         tooltests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, voices, argc >= 6 ? juce::String (argv[4]).getIntValue() : 0, argc >= 6 ? juce::String (argv[5]).getIntValue() : 1);
         out.replaceWithText (report); return failures > 0 ? 1 : 0;
     }
+    // Capturas del panel de flexibilidad: LastBarFXTests <voces> <prefijo> --flexpanel
+    if (argc >= 4 && juce::String (argv[3]) == "--flexpanel") { flextests::shots (fv->audio, out); return 0; }
     if (argc >= 4 && juce::String (argv[3]) == "--fxdebug")
     {
         const int n = 24000;
@@ -329,10 +332,25 @@ int main (int argc, char** argv)
             }
         }
         if (mode == "live") le->setLiveForTests (true);
+        if (mode.startsWith ("dna"))
+        {
+            p.timeline.clearRegions(); le->selectZone (0); const auto b = le->barSamples(); const int k = mode.substring (3).getIntValue();
+            if (k > 0) { le->setVoice (k); } else for (int i = 0; i < 4; ++i) { le->setBars ((juce::int64) (b * 14 * i), (juce::int64) (b * 14 * (i + 1))); le->setVoice (i + 1); }
+            le->setBars ((juce::int64) (b * 16), (juce::int64) (b * 24));
+        }
+        if (mode.startsWith ("ola"))
+        {
+            p.timeline.clearRegions(); const auto b = le->barSamples(); const auto ids = juce::StringArray::fromTokens (mode.substring (4), "+", "");
+            for (int i = 0; i < ids.size(); ++i) p.timeline.addRegion ((juce::int64) (b * (10 + i * 2)), (juce::int64) (b * (11 + i * 2)), fx::makeCard (ids[i]));
+            waitRendered (p); le->selectZone (p.timeline.getRegions()[0].id); le->selectZone (0); le->setBars ((juce::int64) (b * 9.9), (juce::int64) (b * (10 + ids.size() * 2))); for (int q = 0; q < 2; ++q) le->zoomStepForTests (1); le->clearBarsForTests();
+        }
+        if (mode.startsWith ("fx-")) { p.timeline.clearRegions(); le->selectZone (0); le->setFxForTests (mode.substring (3)); }
         if (mode.startsWith ("catalogo")) { le->previewCatalogueForTests(); le->getShelfForTests().jumpForTests (mode == "catalogo2" ? 9999.0f : 0.0f); }
         if (mode == "consola") { le->setFxForTests ("stutter"); le->openConsoleForTests (true); }
         if (mode == "biblioteca") { le->openLibraryForTests (true); le->getLibraryForTests().open ("f:Dark Trap Vibes"); }
         if (mode.startsWith ("zoom")) { le->selectZone (0); for (int k = 0; k < mode.substring (4).getIntValue(); ++k) le->zoomStepForTests (1); }
+        if (mode == "grid") { p.timeline.clearRegions(); le->selectZone (0); le->setGrid (4); const auto b = le->barSamples(); le->setBars ((juce::int64) (b * 9.375), (juce::int64) (b * 11.5)); for (int k = 0; k < 3; ++k) le->zoomStepForTests (1); }
+        if (mode == "rejilla") { std::cout << gridtests::run (p, *le, [] (const juce::String& s) { std::cout << s << "\n"; }) << " fallos\n"; return 0; }
         const float scale = argc >= 7 ? juce::String (argv[6]).getFloatValue() : 1.0f;
         for (int k = 0; k < 12; ++k) le->tickForTests();
         auto img = le->createComponentSnapshot (le->getLocalBounds(), true, scale);
@@ -372,7 +390,7 @@ int main (int argc, char** argv)
     }
     const auto& factory = getFactoryPresets();
 
-    line ("# LAST BAR FX - Reporte de pruebas automaticas");
+    line ("# INSANE - Reporte de pruebas automaticas");
     line ("");
     line ("Fecha: " + juce::Time::getCurrentTime().toString (true, true) + "  ·  " + juce::String ((int) factory.size()) + " presets  ·  " + juce::String ((int) voices.size()) + " voces de prueba");
     line ("");
@@ -828,6 +846,7 @@ int main (int argc, char** argv)
             std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
             auto* le = dynamic_cast<insane::Editor*> (ed.get());
             le->skipIntroForTests();
+            check (gridtests::run (p, *le, line) == 0, "rejilla libre y con iman");
             le->selectZone (zB);
             for (auto* fxId : { "throw", "reverse", "stutter", "preset", "phone", "delay", "reverb", "tape" })
             {
@@ -991,6 +1010,7 @@ int main (int argc, char** argv)
             check (bpmOk, "bpm manual / sync");
         }
     }
+    flex();
     line ("");
     line ("---");
     line (failures == 0 ? "**Resultado: todas las comprobaciones pasaron.**" : "**Resultado: " + juce::String (failures) + " comprobaciones fallaron (ver ❌ arriba).**");

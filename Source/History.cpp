@@ -77,6 +77,23 @@ static void describeLayer (const FxLayer& a, const FxLayer& b, juce::StringArray
     if (la != lb) out.add (name + (lb > la ? " locked" : " unlocked"));
 }
 
+static juce::String describeMacros (const MacroList& a, const MacroList& b)
+{
+    if (b.size() > a.size()) return b.back().name + " created";
+    if (b.size() < a.size()) { for (size_t i = 0; i < a.size(); ++i) if (i >= b.size() || ! (a[i] == b[i])) return a[i].name + " deleted"; }
+    auto pc = [] (float v) { return juce::String (juce::roundToInt (v * 100.0f)) + "%"; };
+    for (size_t i = 0; i < juce::jmin (a.size(), b.size()); ++i)
+    {
+        const auto& x = a[i]; const auto& y = b[i]; if (x == y) continue;
+        if (x.value != y.value) return y.name + " " + pc (x.value) + " > " + pc (y.value);
+        if (x.name != y.name) return x.name + " renamed " + y.name;
+        if (y.targets.size() > x.targets.size()) return y.name + " assigned";
+        if (y.targets.size() < x.targets.size()) return y.name + " unassigned";
+        return y.name + " range";
+    }
+    return "Macro";
+}
+
 juce::String describe (const Regions& before, const Regions& after)
 {
     juce::StringArray c; int added = 0, removed = 0, moved = 0, resized = 0; juce::String addedFx;
@@ -95,7 +112,7 @@ juce::String describe (const Regions& before, const Regions& after)
         }
         for (auto& l : a->layers) if (meta::indexOf (b.layers, meta::uid (l)) < 0) c.add (fxName (l) + " removed");
         if (order (a->layers, b.layers) != order (b.layers, a->layers)) c.add ("FX chain reordered");
-        if (! (a->macros == b.macros)) c.insert (0, "Macro" + (b.macros.size() == 1 && b.macros[0].name.isNotEmpty() ? " " + b.macros[0].name : juce::String()));
+        if (! (a->macros == b.macros)) c.insert (0, describeMacros (a->macros, b.macros));
     }
     if (moved > 0) c.add (moved == 1 ? juce::String ("Zone moved") : juce::String (moved) + " zones moved");
     if (resized > 0) c.add (resized == 1 ? juce::String ("Zone resized") : juce::String (resized) + " zones resized");

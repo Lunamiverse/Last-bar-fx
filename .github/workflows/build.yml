@@ -19,52 +19,65 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Configure
-        run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DLASTBARFX_TESTS=ON -DLUDDY_BUILD=${{ github.run_number }}
+        run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DLASTBARFX_TESTS=ON -DINSANE_BUILD=${{ github.run_number }}
       - name: Build
         run: cmake --build build --config Release --target LastBarFX_VST3 LastBarFX_AU LastBarFXHostCheck -- -quiet
       - name: Comprobar arquitecturas (Apple Silicon + Intel)
         run: |
-          lipo -info "build/LastBarFX_artefacts/Release/VST3/LUDDY.vst3/Contents/MacOS/LUDDY"
-          lipo -info "build/LastBarFX_artefacts/Release/AU/LUDDY.component/Contents/MacOS/LUDDY"
-          lipo -info "build/LastBarFX_artefacts/Release/VST3/LUDDY.vst3/Contents/MacOS/LUDDY" | grep -q arm64
-          lipo -info "build/LastBarFX_artefacts/Release/VST3/LUDDY.vst3/Contents/MacOS/LUDDY" | grep -q x86_64
+          lipo -info "build/LastBarFX_artefacts/Release/VST3/INSANE.vst3/Contents/MacOS/INSANE"
+          lipo -info "build/LastBarFX_artefacts/Release/AU/INSANE.component/Contents/MacOS/INSANE"
+          lipo -info "build/LastBarFX_artefacts/Release/VST3/INSANE.vst3/Contents/MacOS/INSANE" | grep -q arm64
+          lipo -info "build/LastBarFX_artefacts/Release/VST3/INSANE.vst3/Contents/MacOS/INSANE" | grep -q x86_64
       - name: Ad-hoc sign
         run: |
           mkdir -p out
-          cp -R "build/LastBarFX_artefacts/Release/VST3/LUDDY.vst3" out/
-          cp -R "build/LastBarFX_artefacts/Release/AU/LUDDY.component" out/
-          codesign --force --deep -s - "out/LUDDY.vst3"
-          codesign --force --deep -s - "out/LUDDY.component"
+          cp -R "build/LastBarFX_artefacts/Release/VST3/INSANE.vst3" out/
+          cp -R "build/LastBarFX_artefacts/Release/AU/INSANE.component" out/
+          codesign --force --deep -s - "out/INSANE.vst3"
+          codesign --force --deep -s - "out/INSANE.component"
           cp packaging/mac/Instalar.command out/
           chmod +x out/Instalar.command
-          cd out && ditto -c -k --sequesterRsrc . ../LUDDY-macOS.zip
+          cd out && ditto -c -k --sequesterRsrc . ../INSANE-macOS.zip
       - name: Probar el plugin dentro de un host (como FL Studio) y validar el AU
         run: |
           HC="build/LastBarFXHostCheck_artefacts/Release/LastBarFXHostCheck"
-          "$HC" "out/LUDDY.vst3"
+          "$HC" "out/INSANE.vst3"
           mkdir -p ~/Library/Audio/Plug-Ins/Components
-          cp -R "out/LUDDY.component" ~/Library/Audio/Plug-Ins/Components/
+          cp -R "out/INSANE.component" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar 2>/dev/null || true
           sleep 2
-          auval -a | grep -i "last bar" || true
+          auval -a | grep -i "insane" || true
           auval -v aumf Lwd1 Lwau
-          "$HC" "out/LUDDY.component"
+          "$HC" "out/INSANE.component"
+      - name: Foto del plugin sobre un fondo de color (la silueta no debe traer rectangulo negro)
+        continue-on-error: true
+        run: |
+          HC="build/LastBarFXHostCheck_artefacts/Release/LastBarFXHostCheck"
+          "$HC" --window "out/INSANE.vst3" 14 > window.log 2>&1 &
+          sleep 9; screencapture -x ventana.png || true
+          wait || true; cat window.log
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: ventana-${{ matrix.os }}
+          path: ventana.png
+          if-no-files-found: ignore
       - name: Instalador .pkg
         run: |
           mkdir -p plugins
-          ditto "out/LUDDY.vst3" "plugins/LUDDY.vst3"
-          ditto "out/LUDDY.component" "plugins/LUDDY.component"
+          ditto "out/INSANE.vst3" "plugins/INSANE.vst3"
+          ditto "out/INSANE.component" "plugins/INSANE.component"
           bash packaging/mac/build_pkg.sh plugins 0.1.${{ github.run_number }}
       - uses: actions/upload-artifact@v6
         with:
-          name: LUDDY-macOS-${{ matrix.os }}
+          name: INSANE-macOS-${{ matrix.os }}
           path: out/
       - uses: actions/upload-artifact@v6
         with:
           name: zip-macos-${{ matrix.os }}
           path: |
-            LUDDY-macOS.zip
-            LUDDY-Mac-Installer.pkg
+            INSANE-macOS.zip
+            INSANE-Mac-Installer.pkg
 
   windows:
     name: Windows (VST3)
@@ -72,11 +85,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Configure
-        run: cmake -B build -A x64 -DLASTBARFX_TESTS=OFF -DLUDDY_BUILD=${{ github.run_number }}
+        run: cmake -B build -A x64 -DLASTBARFX_TESTS=OFF -DINSANE_BUILD=${{ github.run_number }}
       - name: Build
         run: cmake --build build --config Release --target LastBarFX_VST3
       - name: Zip
-        run: Compress-Archive -Path "build/LastBarFX_artefacts/Release/VST3/*" -DestinationPath LUDDY-Windows.zip
+        run: Compress-Archive -Path "build/LastBarFX_artefacts/Release/VST3/*" -DestinationPath INSANE-Windows.zip
       - name: Instalador .exe
         env:
           LBFX_VERSION: 0.1.${{ github.run_number }}
@@ -85,17 +98,17 @@ jobs:
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
           & $iscc packaging\windows\installer.iss
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          Move-Item dist\LUDDY-Windows-Installer.exe .
+          Move-Item dist\INSANE-Windows-Installer.exe .
       - uses: actions/upload-artifact@v6
         with:
-          name: LUDDY-Windows
+          name: INSANE-Windows
           path: build/LastBarFX_artefacts/Release/VST3/
       - uses: actions/upload-artifact@v6
         with:
           name: zip-windows
           path: |
-            LUDDY-Windows.zip
-            LUDDY-Windows-Installer.exe
+            INSANE-Windows.zip
+            INSANE-Windows-Installer.exe
 
   tests:
     name: Pruebas de audio (Linux)
@@ -136,28 +149,35 @@ jobs:
           pattern: zip-*
           merge-multiple: true
       - name: Hay instalador de Mac?
-        run: test -f LUDDY-Mac-Installer.pkg && test -f LUDDY-Windows-Installer.exe
+        run: test -f INSANE-Mac-Installer.pkg && test -f INSANE-Windows-Installer.exe
       - name: Copias con el nombre viejo (los links que ya compartiste siguen funcionando)
         run: |
-          cp LUDDY-Mac-Installer.pkg LastBarFX-Mac-Installer.pkg
-          cp LUDDY-Windows-Installer.exe LastBarFX-Windows-Installer.exe
-          cp LUDDY-macOS.zip LastBarFX-macOS.zip
+          for old in LUDDY LastBarFX; do
+            cp INSANE-Mac-Installer.pkg $old-Mac-Installer.pkg
+            cp INSANE-Windows-Installer.exe $old-Windows-Installer.exe
+            cp INSANE-macOS.zip $old-macOS.zip
+          done
+          cp INSANE-Windows.zip LUDDY-Windows.zip
       - uses: softprops/action-gh-release@v3
         with:
           tag_name: v0.2.${{ github.run_number }}
-          name: LUDDY 0.2.${{ github.run_number }}
+          name: INSANE 0.2.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
           make_latest: true
           files: |
+            INSANE-Mac-Installer.pkg
+            INSANE-Windows-Installer.exe
+            INSANE-macOS.zip
             LUDDY-Mac-Installer.pkg
             LUDDY-Windows-Installer.exe
             LUDDY-macOS.zip
+            LUDDY-Windows.zip
             LastBarFX-Mac-Installer.pkg
             LastBarFX-Windows-Installer.exe
             LastBarFX-macOS.zip
-            LUDDY-Windows.zip
+            INSANE-Windows.zip
           body: |
-            **Mac:** baja `LUDDY-Mac-Installer.pkg` y ábrelo. La primera vez macOS lo bloquea porque no está firmado por Apple: haz click derecho > Abrir (o Ajustes del Sistema > Privacidad y seguridad > Abrir igualmente).
-            **Windows:** baja `LUDDY-Windows-Installer.exe` y ábrelo. Si sale "Windows protegió su PC", pulsa Más información > Ejecutar de todas formas.
+            **Mac:** baja `INSANE-Mac-Installer.pkg` y ábrelo. La primera vez macOS lo bloquea porque no está firmado por Apple: haz click derecho > Abrir (o Ajustes del Sistema > Privacidad y seguridad > Abrir igualmente).
+            **Windows:** baja `INSANE-Windows-Installer.exe` y ábrelo. Si sale "Windows protegió su PC", pulsa Más información > Ejecutar de todas formas.
             El instalador pone el plugin en la carpeta de plugins. Luego en FL Studio: Options > Manage plugins > Find more plugins.
             Los .zip son la versión manual, sin instalador.

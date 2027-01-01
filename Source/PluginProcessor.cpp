@@ -527,6 +527,24 @@ const juce::String LastBarFXProcessor::getProgramName (int index)
     return juce::isPositiveAndBelow (index, (int) ps.size()) ? ps[(size_t) index].name : juce::String();
 }
 
+void LastBarFXProcessor::tagVoice (double a, double b, Voice kind)
+{
+    if (b <= a) { trackVoice = kind; voiceTags.clear(); return; }
+    std::vector<VoiceTag> keep;
+    for (auto& t : voiceTags)
+    {
+        if (t.end <= a || t.start >= b) { keep.push_back (t); continue; }
+        if (t.start < a) keep.push_back ({ t.start, a, t.kind });
+        if (t.end > b) keep.push_back ({ b, t.end, t.kind });
+    }
+    keep.push_back ({ a, b, kind }); voiceTags = std::move (keep);
+}
+LastBarFXProcessor::Voice LastBarFXProcessor::voiceAt (double s) const
+{
+    for (auto& t : voiceTags) if (s >= t.start && s < t.end) return t.kind;
+    return trackVoice;
+}
+
 void LastBarFXProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
@@ -540,6 +558,10 @@ void LastBarFXProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.removeChild (state.getChildWithName ("Timeline"), nullptr);
     state.appendChild (timeline.toValueTree(), nullptr);
     state.setProperty ("liveMode", liveMode.load(), nullptr);
+    state.removeChild (state.getChildWithName ("VoiceDNA"), nullptr);
+    juce::ValueTree vd ("VoiceDNA"); vd.setProperty ("track", (int) trackVoice, nullptr);
+    for (auto& v : voiceTags) { juce::ValueTree t ("Tag"); t.setProperty ("start", v.start, nullptr); t.setProperty ("end", v.end, nullptr); t.setProperty ("voice", (int) v.kind, nullptr); vd.appendChild (t, nullptr); }
+    state.appendChild (vd, nullptr);
     state.setProperty ("manualBpm", manualBpm, nullptr);
     state.setProperty ("bpmManual", bpmManual.load(), nullptr);
     state.setProperty ("beatOffsetMs", beatOffsetMs.load(), nullptr);
@@ -568,6 +590,12 @@ void LastBarFXProcessor::setStateInformation (const void* data, int sizeInBytes)
     }
     state.removeChild (s, nullptr);
     liveMode.store ((bool) state.getProperty ("liveMode", false));
+    {
+        auto vd = state.getChildWithName ("VoiceDNA"); auto kind = [] (const juce::var& v) { return (Voice) juce::jlimit (0, 4, (int) v); };
+        trackVoice = kind (vd.getProperty ("track", 0)); voiceTags.clear();
+        for (auto t : vd) voiceTags.push_back ({ (double) t.getProperty ("start", 0.0), (double) t.getProperty ("end", 0.0), kind (t.getProperty ("voice", 0)) });
+        state.removeChild (vd, nullptr);
+    }
     auto tlTree = state.getChildWithName ("Timeline").createCopy();
     state.removeChild (state.getChildWithName ("Timeline"), nullptr);
     state.removeProperty ("liveMode", nullptr);

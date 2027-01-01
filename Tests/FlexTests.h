@@ -1,6 +1,7 @@
 #pragma once
 // Sistema de flexibilidad: ramas en paralelo, seleccion multiple, historial, macros, azar, variaciones. Todo medido sobre audio.
 #include "EngineTests.h"
+#include "../Source/FlexPanel.h"
 #include "../Source/History.h"
 #include "../Source/KeyMap.h"
 #include "../Source/PluginProcessor.h"
@@ -182,5 +183,32 @@ namespace flextests
             int n = 0, badRound = 0; for (auto& c : fx::cards()) for (auto& k : fx::spec (fx::makeCard (c.id)).knobs) for (float x : { 0.0f, 0.31f, 0.77f, 1.0f }) { ++n; float y = -1; if (! fx::parseKnob (k, k.text (x), y) || k.text (y) != k.text (x)) { ++badRound; line ("  " + juce::String (c.id) + "." + k.id + " " + k.text (x) + " -> " + k.text (y)); } } ok (badRound == 0, "Todo lo que muestra una perilla se puede escribir de vuelta (" + juce::String (n) + " valores)");
             KeyMap km; const auto lost = km.set ("dry", juce::KeyPress::createFromDescription ("G")); KeyMap k2; k2.fromString (km.toString()); ok (lost == "grid" && k2.find (juce::KeyPress::createFromDescription ("G")) == "dry" && ! k2.get ("grid").isValid() && k2.find (juce::KeyPress (juce::KeyPress::spaceKey)) == "play", "Cambiar un atajo, avisar del choque, guardar y abrir");
         }
+
+        line (""); line ("## Flexibilidad: el panel (cada boton, contra el motor)");
+        {
+            LastBarFXProcessor q; q.setRateAndBufferSizeDetails (sr, 512); q.prepareToPlay (sr, 512); q.manualBpm = bpm; q.bpmManual.store (true); pump (50); auto& t = q.timeline; t.capture (0, voice.getReadPointer (0), nullptr, voice.getNumSamples());
+            auto ready = [&] { return waitFor ([&] { for (auto& r : t.getRegions()) if (! t.isRendered (r.id)) return false; return true; }); }; auto heard = [&] { ready(); Buf o; t.renderMixdown (0, t.getMaxPos(), o); return o; };
+            insane::FlexPanel f (q); const int id = t.addRegion (40000, 120000, rev); t.addLayer (id, pit); t.selection.set (40000, 120000); f.setZone (id); f.setFx ("pitch"); const auto before = heard();
+            f.dragTo ("amount", 0.8f); f.press ("generate"); ok (f.getVariations().size() == 6 && diffDb (before, heard()) < -150, "GENERATE crea 6 y no toca la zona");
+            f.press ("star2"); f.press ("var2"); ok (waitFor ([&] { return t.previewReady(); }), "Tocar una la pone a sonar"); ok (t.historySteps().empty() && diffDb (before, heard()) < -150, "Todavia no aplica nada");
+            f.press ("use"); const auto used = heard(); ok (diffDb (before, used) > -40 && history::sameLayer (t.findRegion (id)->layers[1], f.getVariations()[2].layers[1]) && ! t.previewReady(), "USE THIS ONE la aplica"); t.undo(); ok (diffDb (before, heard()) < -150, "Deshacer la quita"); t.redo();
+            f.press ("saved"); ok (f.press ("var0") && f.press ("back") && t.previewRegion() == 0 && t.favouriteChains.size() == 1, "La guardada con estrella se puede volver a escuchar"); f.press ("saved"); t.undo();
+            f.press ("scope1"); f.type ("seed", "4242"); const auto v1 = f.getVariations()[0].layers; f.press ("generate"); f.type ("seed", "4242"); ok (history::sameLayer (v1[1], f.getVariations()[0].layers[1]) && history::sameLayer (v1[0], rev) == false ? history::sameLayer (v1[0], t.findRegion (id)->layers[0]) : false, "Escribir la misma semilla repite el resultado; EFFECT solo cambia el efecto encendido");
+            f.press ("ab"); ok (t.listenDry.load(), "DRY / FX"); f.press ("close"); ok (! t.listenDry.load(), "Cerrar el panel siempre vuelve a FX");
+            f.open (insane::FlexPanel::macroTab); f.press ("macroAdd"); f.type ("assign", juce::String (meta::uid (t.findRegion (id)->layers[1])) + "|semi"); f.type ("hi0", "+12 st"); f.type ("lo0", "-5 st"); f.type ("macro0", "100"); ok (std::abs (t.findRegion (id)->layers[1].values.at ("semi") * 48 - 24 - 12) < 0.01, "Macro: asignar, escribir el rango exacto y moverlo"); f.dragTo ("macro0", 0); ok (std::abs (t.findRegion (id)->layers[1].values.at ("semi") * 48 - 24 + 5) < 0.01, "Macro arrastrado a 0 = -5 st"); f.press ("shape0"); ok (! t.findRegion (id)->macros[0].targets[0].shape.empty(), "Cambiar su curva");
+            f.open (insane::FlexPanel::historyTab); const int n = (int) t.historySteps().size(); f.scrollTo (99); ok (f.press ("step0") && t.getRegions().size() == 1 && t.findRegion (id)->macros.empty() && (f.scrollTo (0), true) && f.press ("step" + juce::String (n)) && ! t.findRegion (id)->macros.empty(), "Historial: ir al principio y volver al final"); const float semi = t.findRegion (id)->layers[1].values.at ("semi"); ok (n >= 4, "El historial tiene cada paso (" + juce::String (n) + ")"); juce::ignoreUnused (semi);
+            f.open (insane::FlexPanel::selectionTab); f.type ("marker", "Coro"); f.press ("copy"); int at = 200000; f.pasteAt = [&] { return at; }; ok (f.press ("paste") && t.getRegions().size() == 2 && t.getRegions()[1].start == 200000 && t.getRegions()[1].macros.size() == 1, "Copiar y pegar en el cursor, con macros"); f.press ("invert"); ok (t.selection.ranges().size() == 2, "Invertir"); f.press ("mark0"); ok (t.selection.ranges().size() == 1 && t.selection.start() == 40000, "Recuperar el marcador"); f.press ("dup"); ok (t.getRegions().size() == 3 && t.getRegions()[2].start == 120000, "Duplicar justo despues"); f.press ("delete"); ok (t.getRegions().size() == 2, "Borrar los efectos elegidos");
+        }
+    }
+
+    inline void shots (const Buf& voice, const juce::File& out)
+    {
+        const double sr = 48000; LastBarFXProcessor q; q.setRateAndBufferSizeDetails (sr, 512); q.prepareToPlay (sr, 512); q.manualBpm = 140; q.bpmManual.store (true); pump (50); auto& t = q.timeline; t.capture (0, voice.getReadPointer (0), nullptr, voice.getNumSamples());
+        insane::FlexPanel f (q); f.setSize (1640, 512); auto r = with ("reverb"), d = with ("delay"), p = with ("pitch"); r.curve = Curve::make (Curve::buildUp, 4); d.curve = Curve::make (Curve::wave, 4);
+        t.pushUndo(); const int id = t.addRegion (40000, 120000, r); t.pushUndo(); t.addLayer (id, d); t.pushUndo(); t.addLayer (id, p); t.selection.set (40000, 120000); t.selection.add (150000, 171000); f.setZone (id); f.setFx ("pitch");
+        auto shot = [&] (const char* n) { juce::Image img (juce::Image::ARGB, 1640, 512, true); { juce::Graphics g (img); g.fillAll (juce::Colour (0xff0a080f)); } auto s = f.createComponentSnapshot (f.getLocalBounds()); { juce::Graphics g (img); g.drawImageAt (s, 0, 0); } juce::FileOutputStream os (out.getSiblingFile (out.getFileName() + n + ".png")); os.setPosition (0); os.truncate(); juce::PNGImageFormat().writeImageToStream (img, os); };
+        f.type ("seed", "482913"); f.press ("star1"); f.press ("var1"); waitFor ([&] { return t.previewReady(); }); shot ("1"); f.press ("use");
+        f.open (insane::FlexPanel::macroTab); for (const char* n : { "MADNESS", "SPACE", "TENSION" }) { f.press ("macroAdd"); f.type ("macroName", n); } f.press ("macro0"); { auto L = t.findRegion (id)->layers; for (auto x : { juce::String (meta::uid (L[2])) + "|semi", juce::String (meta::uid (L[0])) + "|wet", juce::String (meta::uid (L[1])) + "|b" }) f.type ("assign", x); } f.press ("shape1"); f.press ("shape2"); f.press ("shape2"); f.type ("macro0", "72"); f.type ("macro1", "35"); f.press ("macro0"); shot ("2");
+        t.undo(); t.undo(); f.open (insane::FlexPanel::historyTab); shot ("3"); f.open (insane::FlexPanel::selectionTab); f.type ("marker", "Hook"); f.type ("marker", "Ad libs verso 2"); t.selection.invert (0, 200000); shot ("4");
     }
 }
