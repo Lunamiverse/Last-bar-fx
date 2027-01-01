@@ -1,4 +1,5 @@
 #include "FxRender.h"
+#include "FxEngines.h"
 #include "TailEngine.h"
 #include "DSP.h"
 #include "ParamSpec.h"
@@ -9,21 +10,51 @@ using namespace lbfx;
 namespace fx
 {
 //==============================================================================
+// el nombre de la casilla del secuenciador: se cambia aqui y en ningun otro sitio
+static constexpr const char* seqName = "EFFECTRIX";
+
 const std::vector<CardInfo>& cards()
 {
     static const std::vector<CardInfo> c {
+        // el orden de la maqueta: primero los 12 creativos, luego los de modulacion y tiempo, luego los clasicos
+        { "seq",     seqName,      "Dibuja un patron: cada fila es un efecto y cada columna un paso en tiempo.", { "", "", "" }, { 0, 0, 0 }, { "1/16", "1/8", "1/32" }, 0xff39ff14, true },
+        { "stutter", "STUTTER",    "Repite el pedacito en tiempo sobre todos los compases elegidos.",  { "", "", "" }, { 0, 0, 0 }, { "SYNC", "FREE", "GATE" }, 0xffff2bd6, true },
+        { "rhythm",  "RHYTHM FX",  "Reordena, corta o rebota la voz siguiendo un patron ritmico.",      { "", "", "" }, { 0, 0, 0 }, { "CHOP", "GATE", "BOUNCE" }, 0xff2fb4ff, false },
+        { "pitch",   "PITCH",      "Sube o baja el tono; la curva lo mueve en el tiempo.",              { "", "", "" }, { 0, 0, 0 }, { "SHIFT", "GLIDE", "STEPS" }, 0xffa04dff, true },
+        { "funky",   "FUNKY FILTER", "Filtro con caracter: sigue tu voz, barre o late en tiempo.",      { "", "", "" }, { 0, 0, 0 }, { "GROOVE", "WAH", "SWEEP" }, 0xffff8a1f, true },
+        { "riser",   "RISER",      "Sube la tension hasta el corte: tono, filtro, espacio y ruido.",    { "", "", "" }, { 0, 0, 0 }, { "FULL", "VOICE", "NOISE" }, 0xff39ff14, false },
+        { "freeze",  "FREEZE",     "Congela un instante y lo sostiene como una textura.",               { "", "", "" }, { 0, 0, 0 }, { "HOLD", "PAD", "BEATS" }, 0xff3da5ff, false },
+        { "angel",   "ANGEL",      "Octavas luminosas, aire y una cola celestial.",                     { "", "", "" }, { 0, 0, 0 }, { "HALO", "CHOIR", "TRANCE" }, 0xff6ff2ff, false },
+        { "slice",   "SLICE",      "Trance gate: corta la voz en tiempo.",                              { "", "", "" }, { 0, 0, 0 }, { "GATE", "SOFT", "PAN" }, 0xff22e6ff, true },
+        { "abyss",   "ABYSS",      "La voz se hunde: grave, oscura y enorme.",                          { "", "", "" }, { 0, 0, 0 }, { "DEEP", "CAVE", "VOID" }, 0xff7a2bff, false },
+        { "twin",    "TWIN",       "Otra toma a cada lado, con afinacion y tiempo que se mueven.",      { "", "", "" }, { 0, 0, 0 }, { "DUO", "WIDE", "CROWD" }, 0xff8dff3a, false },
+        { "trail",   "TRAIL",      "Ecos que evolucionan y se deshacen en una nube.",                   { "", "", "" }, { 0, 0, 0 }, { "ECHO", "CLOUD", "CLIMB" }, 0xffff7a1f, false },
+        { "tremolo", "TREMOLO",    "El volumen late en tiempo, con la forma que quieras.",              { "", "", "" }, { 0, 0, 0 }, { "SINE", "TRIANGLE", "SQUARE" }, 0xffff4fd8, true },
+        { "revtrem", "REVERB + TREMOLO", "Una reverb que respira en tiempo; tu voz queda quieta.",      { "", "", "" }, { 0, 0, 0 }, { "SINE", "TRIANGLE", "SQUARE" }, 0xffc77bff, true },
+        { "stretch", "TIME STRETCH", "Cambia la velocidad y la duracion, con o sin cambiar el tono.",   { "", "", "" }, { 0, 0, 0 }, { "KEEP PITCH", "TAPE", "FREE" }, 0xff4dffe0, false },
+        { "deepvox", "DEEP VOX", "Tu voz con cuerpo de gigante: subgrave, calor y densidad.", { "", "", "" }, { 0, 0, 0 }, { "WARM", "DARK", "GIANT" }, 0xff22e6ff, false },
+        { "chop", "CHOP", "Toma tus propias silabas y las toca como un instrumento, afinadas.", { "", "", "" }, { 0, 0, 0 }, { "MELODY", "SHUFFLE", "PLUCK" }, 0xffff4fd8, false },
+        { "highvox", "HIGH VOX", "Aire, presencia y brillo nuevo en los agudos.", { "", "", "" }, { 0, 0, 0 }, { "AIR", "CRISP", "TINY" }, 0xff3da5ff, false },
+        { "hall", "HALL", "Un salon enorme que florece detras de tu voz.", { "", "", "" }, { 0, 0, 0 }, { "HEAVEN", "TRANCE", "CATHEDRAL" }, 0xffe05bff, false },
+        { "gate", "GATE", "Control exacto del volumen: por pasos, por nivel o bombeando en tiempo.", { "", "", "" }, { 0, 0, 0 }, { "STEPS", "CLEAN", "PUMP" }, 0xffb6ff3a, true },
+        { "pan", "PAN", "La voz se mueve de lado a lado en tiempo.", { "", "", "" }, { 0, 0, 0 }, { "SMOOTH", "JUMP", "RANDOM" }, 0xff8dff3a, false },
+        { "warp", "WARP", "Tuerce el tiempo: vinilo, scratch o goma.", { "", "", "" }, { 0, 0, 0 }, { "WOBBLE", "SCRATCH", "ELASTIC" }, 0xff3d5cff, false },
+        { "demon",   "DEMON",      "Una voz oscura, agresiva y distorsionada.", { "TONO", "CUERPO", "MIX" },          { 0.6f, 0.4f, 0.6f },    { "CLASSIC", "BEAST", "HELL" },                     0xffff3d55, false },
+        { "aura", "AURA", "Tu voz deshecha en una niebla suave.", { "", "", "" }, { 0, 0, 0 }, { "MIST", "VELVET", "GLOW" }, 0xffff6a3d, false },
+        { "shift", "SHIFT", "Melodias, acordes o voces de otro planeta con tu tono.", { "", "", "" }, { 0, 0, 0 }, { "SCALE", "CHORD", "ALIEN" }, 0xff6b7bff, true },
+        { "bend", "BEND", "El tono cae, entra resbalando u ondula.", { "", "", "" }, { 0, 0, 0 }, { "DROP", "SCOOP", "WAVE" }, 0xff5dff8a, false },
+        { "lift", "LIFT", "Todo sube: tono, brillo y ancho, hasta el corte.", { "", "", "" }, { 0, 0, 0 }, { "OCTAVE", "SHEPARD", "HYPE" }, 0xffd05bff, false },
+        { "halo", "HALO", "La reverb se enciende y sube octava tras octava.", { "", "", "" }, { 0, 0, 0 }, { "OCTAVE", "FIFTH", "DOUBLE" }, 0xffffb52e, false },
+        { "space", "SPACE", "Ancho, orbita alrededor de tu cabeza o distancia.", { "", "", "" }, { 0, 0, 0 }, { "WIDE", "ORBIT", "FAR" }, 0xff8a6bff, false },
         { "throw",   "THROW",      "La ultima palabra rebota de lado a lado, en tiempo, y se va.",     { "ESPACIO", "BRILLO", "MIX" },       { 0.45f, 0.55f, 0.6f },  { "1/8", "1/4", "1/2" },            0xff39ff14, false },
         { "reverse", "REVERSE",    "Reverb al reves que ENTRA a la palabra. Ideal en intros y arranques de frase.", { "ESPACIO", "BRILLO", "ENTRADA" }, { 0.7f, 0.6f, 0.8f }, { "CORTO", "MEDIO", "LARGO" }, 0xff00f0ff, false },
-        { "stutter", "STUTTER",    "Repite el pedacito del inicio en tiempo: ta-ta-ta-palabra.",       { "PING-PONG", "FADE IN", "REPETIDO" }, { 0.5f, 0.4f, 1.0f }, { "1/32", "1/16", "1/8" },           0xffe8ff2e, true  },
         { "tape",    "TAPE",       "La cinta se frena al final de la parte (tape stop).",               { "CURVA", "BRILLO", "MIX" },         { 0.5f, 0.5f, 1.0f },    { "CORTO", "MEDIO", "LARGO" },      0xffff8a1f, false },
-        { "demon",   "DEMON",      "Una copia grave y oscura debajo de tu voz. Tu voz sigue mandando.", { "TONO", "CUERPO", "MIX" },          { 0.6f, 0.4f, 0.6f },    { "", "", "" },                     0xff8f5bff, false },
         { "doubler", "DOUBLER",    "Dos tomas extra a los lados: la voz suena gruesa y abierta.",       { "ANCHO", "AFINACION", "MIX" },      { 0.7f, 0.4f, 0.55f },   { "", "", "" },                     0xff2f7dff, false },
         { "phone",   "PHONE",      "El sonido de llamada, justo en esa palabra.",                       { "SUCIO", "BRILLO", "LLAMADA" },     { 0.5f, 0.5f, 1.0f },    { "TELEFONO", "RADIO", "MEGAFONO" }, 0xffff3ea5, false },
         { "delay",   "DELAY",      "Delay estereo clasico sincronizado al BPM.",                        { "FEEDBACK", "BRILLO", "MIX" },      { 0.45f, 0.5f, 0.45f },  { "1/8", "1/4", "1/2" },            0xff1fb8a8, false },
         { "reverb",  "REVERB",     "Espacio alrededor de la palabra: de cuarto a catedral.",            { "ESPACIO", "BRILLO", "MIX" },       { 0.55f, 0.5f, 0.5f },   { "CUARTO", "SALA", "CATEDRAL" },   0xffb04dff, false },
         { "revverb", "REV REVERB", "La cola al reves crece DESPUES de la parte y se corta en tiempo.",  { "ESPACIO", "BRILLO", "MIX" },       { 0.6f, 0.55f, 0.65f },  { "CORTO", "MEDIO", "LARGO" },      0xffe070ff, false },
         { "chorus",  "CHORUS",     "Coro suave que ensancha la voz.",                                   { "DEPTH", "VELOCIDAD", "MIX" },      { 0.5f, 0.4f, 0.55f },   { "", "", "" },                     0xff9fb4ff, false },
-        { "pitch",   "PITCH",      "Sube o baja el tono de esa parte sin cambiar el tiempo.",           { "SEMITONOS", "FORMANTE", "MIX" },   { 0.75f, 0.5f, 1.0f },   { "DIRECTO", "MEDIO", "LENTO" },    0xffff5e5e, false },
         { "harmony", "HARMONY",    "Una armonia afinada al lado de tu voz.",                            { "INTERVALO", "ANCHO", "MIX" },      { 0.75f, 0.6f, 0.6f },   { "", "", "" },                     0xffffb547, false },
         // los tres que faltaban en la maqueta INSANE (se suman; los demas efectos no cambian)
         { "eq",      "EQ",         "Limpia graves y barro y levanta presencia y aire. Con velocidad, el brillo late en tiempo.", { "INTENSIDAD", "TONO", "MIX" }, { 0.55f, 0.5f, 1.0f }, { "FIJO", "1/2", "1/8" }, 0xff5dff8a, false },
@@ -44,13 +75,18 @@ FxLayer makeCard (const juce::String& id)
 {
     FxLayer l;
     l.presetKey = "fx:" + id;
+    l.values["v"] = 2.0f;                                          // capa del motor nuevo (cadena + curva)
     if (auto* c = findCard (id))
     {
         l.name = c->name;
-        l.values["a"] = c->def[0]; l.values["b"] = c->def[1]; l.values["c"] = c->def[2];
-        l.values["size"] = juce::String (c->mode[0]).isEmpty() ? 0.0f : (juce::String (c->id) == "reverse" ? 2.0f
-                            : juce::StringArray { "pitch", "eq", "distort" }.contains (c->id) ? 0.0f : 1.0f);
-        if (c->usesSteps) l.values["steps"] = 255;
+        const bool noModes = juce::String (c->mode[0]).isEmpty(), firstMode = juce::String (c->knob[0]).isEmpty() || juce::StringArray { "eq", "distort" }.contains (id);
+        l.values["size"] = noModes || firstMode ? 0.0f : id == "reverse" ? 2.0f : 1.0f;
+        for (auto& k : spec (l).knobs) l.values[k.id] = k.def;
+        if (id == "stutter" || id == "slice" || id == "funky") l.grid.assign (16, 1);
+        if (id == "pitch") l.grid = { 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1 };
+        if (id == "tremolo" || id == "revtrem" || id == "gate" || id == "shift") loadPattern (l, 0);
+        if (id == "seq") loadPattern (l, 0);
+        if (id == "riser") l.curve = Curve::make (Curve::buildUp, 8);
     }
     return l;
 }
@@ -227,7 +263,18 @@ namespace
 }
 
 //==============================================================================
+void render (const Source& src, const std::vector<FxLayer>& layers, Result& out)
+{
+    if (needsChain (layers)) renderChain (src, layers, out);
+    else renderClassic (src.audio, layers, src.sr, src.bpm, out);
+}
+
 void render (const juce::AudioBuffer<float>& mono, const std::vector<FxLayer>& layers, double sr, double bpm, Result& out)
+{
+    render (Source { mono, sr, bpm, 0, 0 }, layers, out);
+}
+
+void renderClassic (const juce::AudioBuffer<float>& mono, const std::vector<FxLayer>& layers, double sr, double bpm, Result& out, const float* amount)
 {
     const int n = mono.getNumSamples();
     out.wet.setSize (2, 0); out.wetOffset = 0; out.dryGain.assign ((size_t) n, 1.0f);
@@ -376,6 +423,7 @@ void render (const juce::AudioBuffer<float>& mono, const std::vector<FxLayer>& l
                 static const double period[] = { 0.0, 2.0, 0.5 };
                 const double T = period[Size (l)] * beat;
                 auto lfo = [T] (int i) { return T > 1.0 ? 0.5f - 0.5f * (float) std::cos (juce::MathConstants<double>::twoPi * i / T) : 1.0f; };
+                auto env = [amount] (int i) { return amount != nullptr ? amount[i] : 1.0f; };
                 const float amt = K (l, 0), tone = K (l, 1);
                 if (id == "eq")
                 {
@@ -388,7 +436,7 @@ void render (const juce::AudioBuffer<float>& mono, const std::vector<FxLayer>& l
                     {
                         const float v = hp.processSingleSampleRaw (s[(size_t) i]);
                         const float w = air.processSingleSampleRaw (pres.processSingleSampleRaw (mud.processSingleSampleRaw (v)));
-                        const float m = lfo (i);
+                        const float m = lfo (i) * env (i);
                         y[(size_t) i] = v + (w - v) * m;
                     }
                 }
@@ -402,7 +450,7 @@ void render (const juce::AudioBuffer<float>& mono, const std::vector<FxLayer>& l
                     {
                         if ((i & 15) == 0)
                         {
-                            const double fc = open * std::pow (closed / open, (double) lfo (i));
+                            const double fc = open * std::pow (closed / open, (double) (lfo (i) * env (i)));
                             g = std::tan (juce::MathConstants<double>::pi * fc / sr); a1 = 1.0 / (1.0 + g * (g + k)); a2 = g * a1; a3 = g * a2;
                         }
                         const double v3 = s[(size_t) i] - z2, v1 = a1 * z1 + a2 * v3, v2 = z2 + a2 * z1 + a3 * v3;
@@ -420,7 +468,7 @@ void render (const juce::AudioBuffer<float>& mono, const std::vector<FxLayer>& l
                     double x0 = 0;
                     for (int i = 0; i < n; ++i)
                     {
-                        const double x1 = hp.processSingleSampleRaw (s[(size_t) i]) * drive * (0.12 + 0.88 * lfo (i)), dx = x1 - x0;
+                        const double x1 = hp.processSingleSampleRaw (s[(size_t) i]) * drive * (0.12 + 0.88 * lfo (i) * env (i)), dx = x1 - x0;
                         const double q = std::abs (dx) > 1e-4 ? (F0 (x1) - F0 (x0)) / dx : std::tanh (0.5 * (x0 + x1));
                         x0 = x1;
                         y[(size_t) i] = lp.lp ((float) (q - 0.12 * q * q));       // un poco de asimetria = armonicos pares

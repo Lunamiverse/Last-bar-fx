@@ -158,7 +158,7 @@ void Library::request (const juce::String& key)
     auto layer = proc.makeLayer (key); layer.values["mix"] = 1.0f;
     pool.addJob ([this, key, layer]
     {
-        const double sr = 44100; const auto& w = testWord(); Timeline::RenderOut o; LastBarFXProcessor::renderLayers (w, { layer }, sr, 120.0, o);
+        const double sr = 44100; const auto& w = testWord(); Timeline::RenderOut o; const std::vector<FxLayer> ls { layer }; LastBarFXProcessor::renderLayers ({ w, ls, sr, { 120.0, 0 }, 0 }, o);
         constexpr int N = 240; const double span = 3.0 * sr; Env e; e.h.resize (N); e.b.resize (N); const int pre = (int) (0.1 * sr);
         auto at = [&] (int i) { float v = 0; if (i >= 0 && i < w.getNumSamples()) v = w.getSample (0, i) * (i < (int) o.dryGain.size() ? o.dryGain[(size_t) i] : 1.0f); const auto q = i - (int) o.wetOffset; if (q >= 0 && q < o.wet.getNumSamples()) v += 0.5f * (o.wet.getSample (0, q) + o.wet.getSample (o.wet.getNumChannels() - 1, q)); return v; };
         float mx = 0.02f;
