@@ -106,6 +106,6 @@ cmake --build build --target LastBarFXTests
 
 ## Licencia
 
-Las tipografías son [Barlow Semi Condensed](https://github.com/jpt/barlow) y [Protest Revolution](https://github.com/octaviopardo/Protest) (SIL Open Font License, ver `Resources/fonts/`). La carcasa sale de la maqueta de chaddy con `tools/art/build_art.py`.
+Las tipografías son [Barlow Semi Condensed](https://github.com/jpt/barlow) y [Protest Revolution](https://github.com/octaviopardo/Protest) (SIL Open Font License, ver `Resources/fonts/`). La carcasa sale de la maqueta de chaddy con `tools/art/build_metal.py`.
 
 Usa [JUCE](https://juce.com), que se licencia bajo AGPLv3 o con licencia comercial de JUCE. Para vender el plugin con código cerrado hace falta una licencia comercial de JUCE.

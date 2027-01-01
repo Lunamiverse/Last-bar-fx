@@ -143,5 +143,6 @@ def lamp(name, box, floor=.16, gain=1.5, scale=2, soft=0, keep=None):
     a = a * alpha[Y0:Y1, X0:X1]; o = cv2.resize(np.dstack([np.clip(c, 0, 1), np.clip(a, 0, 1)]).astype(np.float32), None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC); save(name, o)
 green = lambda r: np.clip((r[..., 1] - r[..., 2] * 1.15) * 6, 0, 1); rosa = lambda r: np.clip((r[..., 2] - r[..., 1] * 1.3) * 5, 0, 1)
 lamp('barras_luz.png', (1050, 48, 1124, 114), .25, keep=green); lamp('engrane_luz.png', (1154, 54, 1212, 112), .25); lamp('select_luz.png', (194, 832, 582, 938), .14, keep=green); lamp('apply_luz.png', (950, 832, 1332, 938), .14, keep=rosa)
-lamp('estrella_luz.png', (728, 850, 790, 912), .2); lamp('logo_luz.png', (168, 30, 536, 176), .25, 1.3, keep=green); lamp('borde_verde.png', (10, 20, 130, 946), .14, 1.2, .5, 4, lambda r: np.maximum(green(r), rosa(r))); lamp('borde_rosa.png', (1366, 24, 1512, 946), .16, 1.1, .5, 4, rosa)
+yy, xx = np.mgrid[24:946, 1366:1512]; sin_lazo = np.clip((np.hypot(xx - 1454, yy - 615) - 46) / 8, 0, 1)      # el lazo original ya no esta: su luz tampoco
+lamp('estrella_luz.png', (728, 850, 790, 912), .2); lamp('logo_luz.png', (168, 30, 536, 176), .25, 1.3, keep=green); lamp('borde_verde.png', (10, 20, 130, 946), .14, 1.2, .5, 4, lambda r: np.maximum(green(r), rosa(r))); lamp('borde_rosa.png', (1366, 24, 1512, 946), .16, 1.1, .5, 4, lambda r: rosa(r) * sin_lazo)
 print({p.name: p.stat().st_size // 1024 for p in OUT.iterdir()})
