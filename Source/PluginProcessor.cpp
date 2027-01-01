@@ -90,7 +90,7 @@ LastBarFXProcessor::LastBarFXProcessor()
     undo.clearUndoHistory();
     stable = takeSnapshot();
     timeline.renderFn = &LastBarFXProcessor::renderLayers;
-    timeline.tempoFn = [this] { return effectiveBpm(); };
+    timeline.tempoFn = [this] { return tempo(); };
     startTimerHz (5);
 }
 
@@ -577,11 +577,10 @@ FxLayer LastBarFXProcessor::makeLayer (const juce::String& key) const
 }
 
 // Hilo de fondo: renderiza la parte con todas sus capas (ver FxRender.cpp)
-void LastBarFXProcessor::renderLayers (const juce::AudioBuffer<float>& mono, const std::vector<FxLayer>& layers,
-                                       double sr, double tempo, Timeline::RenderOut& out)
+void LastBarFXProcessor::renderLayers (const Timeline::RenderIn& in, Timeline::RenderOut& out)
 {
     fx::Result r;
-    fx::render (mono, layers, sr, tempo, r);
+    fx::render (fx::Source { in.audio, in.sr, in.tempo.bpm, in.start, in.tempo.offset }, in.layers, r);
     out.wet = std::move (r.wet);
     out.wetOffset = r.wetOffset;
     out.dryGain = std::move (r.dryGain);

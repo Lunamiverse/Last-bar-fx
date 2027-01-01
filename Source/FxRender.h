@@ -40,6 +40,21 @@ namespace fx
         std::vector<float> dryGain;     // ganancia del seco dentro de la parte (1 = intacto)
     };
 
+    // Lo que entra: la voz (canal 0 = centro; canal 1, si hay = lados) y el reloj comun
+    struct Source
+    {
+        const juce::AudioBuffer<float>& audio;
+        double sr = 48000, bpm = 120;
+        juce::int64 start = 0;          // posicion de la parte en el proyecto
+        juce::int64 gridOffset = 0;     // desfase de la rejilla (donde cae el tiempo 1)
+    };
+    void render (const Source&, const std::vector<FxLayer>& layers, Result& out);
+
+    // Camino de las versiones anteriores (y motor de los efectos clasicos dentro de la cadena).
+    // amount: intensidad muestra a muestra (la curva), o nullptr
+    void renderClassic (const juce::AudioBuffer<float>& mono, const std::vector<FxLayer>& layers,
+                        double sr, double bpm, Result& out, const float* amount = nullptr);
+
     // Cada capa: presetKey "fx:<id>" con valores a,b,c (0..1) y size (0,1,2); o un preset de la libreria
     void render (const juce::AudioBuffer<float>& mono, const std::vector<FxLayer>& layers,
                  double sr, double bpm, Result& out);

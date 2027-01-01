@@ -100,8 +100,8 @@ public:
         return hostBpm.load() > 0 ? hostBpm.load() : (manualBpm > 0 ? manualBpm : 120.0);
     }     // false = linea de tiempo; true = modo en vivo de antes
     FxLayer makeLayer (const juce::String& presetKey) const;   // preset + intensidad actual
-    static void renderLayers (const juce::AudioBuffer<float>& mono, const std::vector<FxLayer>& layers,
-                              double sr, double bpm, Timeline::RenderOut& out);
+    static void renderLayers (const Timeline::RenderIn&, Timeline::RenderOut& out);
+    Tempo tempo() const { return { effectiveBpm(), timeline.gridOffset }; }       // el reloj que leen todos los efectos ritmicos
 
 private:
     void timerCallback() override;

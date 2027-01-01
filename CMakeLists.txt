@@ -56,7 +56,7 @@ set(INSANE_SOURCES
     Source/PhraseDetector.cpp
     Source/TailEngine.cpp
     Source/Timeline.cpp
-    Source/FxRender.cpp
+    Source/FxRender.cpp Source/FxEngines.cpp Source/PitchTime.cpp
     Source/InsaneArt.cpp
     Source/HeatWave.cpp
     Source/StudioViews.cpp

@@ -6,6 +6,7 @@
 #include <map>
 #include <vector>
 #include "PhraseDetector.h"
+#include "Curve.h"
 
 //==============================================================================
 // LINEA DE TIEMPO
@@ -22,14 +23,18 @@ struct FxLayer
 {
     juce::String presetKey, name;
     std::map<juce::String, float> values;
+    Curve curve;                             // cuanto efecto hay en cada momento de la zona
+    std::vector<int> grid;                   // patron de pasos (segun el efecto)
 };
+
+struct Tempo { double bpm = 120.0; juce::int64 offset = 0; };      // el reloj comun de todo lo ritmico
 
 struct TimelineRegion
 {
     int id = 0;
     juce::int64 start = 0, end = 0;          // muestras del proyecto
     std::vector<FxLayer> layers;
-    juce::AudioBuffer<float> source;         // la voz de esa parte (mono), copiada al crearla
+    juce::AudioBuffer<float> source;         // la voz de esa parte, copiada al crearla: canal 0 centro; canal 1 (si hay) lados
     int renderVersion = 0;                    // sube con cada cambio
 };
 
@@ -44,8 +49,8 @@ public:
         juce::int64 wetOffset = 0;        // respecto al inicio de la parte
         std::vector<float> dryGain;       // ganancia del seco dentro de la parte
     };
-    using RenderFn = std::function<void (const juce::AudioBuffer<float>& monoWord, const std::vector<FxLayer>& layers,
-                                         double sr, double bpm, RenderOut& out)>;
+    struct RenderIn { const juce::AudioBuffer<float>& audio; const std::vector<FxLayer>& layers; double sr; Tempo tempo; juce::int64 start; };
+    using RenderFn = std::function<void (const RenderIn&, RenderOut& out)>;
 
     Timeline();
     ~Timeline() override;
@@ -72,7 +77,8 @@ public:
     double bpm = 120.0;
     // tempo actual del proyecto (lo da el procesador): cada zona se prepara SIEMPRE con el tempo
     // de ese momento, sin esperar al siguiente tic del temporizador
-    std::function<double()> tempoFn;
+    std::function<Tempo()> tempoFn;
+    juce::int64 gridOffset = 0;
     bool smart = true;
 
     const std::vector<TimelineRegion>& getRegions() const { return regions; }
@@ -84,6 +90,7 @@ public:
     void removeLayer (int regionId, int layerIndex);
     void setLayer (int regionId, int layerIndex, const FxLayer& layer);
     void setLayers (int regionId, const std::vector<FxLayer>& layers);
+    void moveLayer (int regionId, int from, int to);          // cambia el orden REAL de la cadena
     void setRegionBounds (int regionId, juce::int64 start, juce::int64 end);
     bool hasAudio (juce::int64 start, juce::int64 end) const;
     void splitRegion (int regionId, juce::int64 at);
@@ -171,7 +178,9 @@ private:
     double sr = 0.0;
     double regionsSr = 0.0;                  // frecuencia en la que estan expresadas las zonas
     void rescaleRegions (double from, double to);
-    std::vector<juce::int16> data;          // voz capturada (mono)
+    std::vector<juce::int16> data, sideData;   // voz capturada: centro y lados (sideData solo si entra en estereo de verdad)
+    std::atomic<bool> sideUsed { false };
+    void copySource (TimelineRegion&) const;
     std::vector<juce::uint8> peaks, heard;
     std::atomic<juce::int64> maxPos { 0 };
     std::atomic<juce::uint32> captureVersion { 0 };
@@ -196,6 +205,9 @@ public:
     float maxWordMs = 900.0f;      // un final = la ultima palabra (como mucho esto)
 private:
 
+    // cambio de sonido mientras suena: el hilo de audio cruza lo viejo con lo nuevo (15 ms), sin click
+    static void mixSet (const PlaySet*, juce::int64 pos, int n, float* g, float* wl, float* wr) noexcept;
+    PlaySet* heardSet = nullptr; PlaySet* fadeSet = nullptr; int fadeLeft = 0; juce::uint32 lastPlayMs = 0;
     std::atomic<PlaySet*> live { nullptr };
     PlaySet::Ptr current;
     std::vector<std::pair<PlaySet::Ptr, juce::int64>> graveyard;
