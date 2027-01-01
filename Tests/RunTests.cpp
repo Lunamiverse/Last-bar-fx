@@ -254,6 +254,7 @@ FxLayer card (const char* id, float a, float mix) { FxLayer l; l.presetKey = juc
 
 #include "EngineTests.h"
 #include "FlexTests.h"
+#include "ToolTests.h"
 
 int main (int argc, char** argv)
 {
@@ -276,6 +277,12 @@ int main (int argc, char** argv)
     const Voice* fv = &voices[0]; for (auto& v : voices) if (v.name == "fem_melodica") fv = &v;
     auto flex = [&] { flextests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, fv->audio); };
     if (argc >= 4 && juce::String (argv[3]) == "--flex") { flex(); out.replaceWithText (report); return failures > 0 ? 1 : 0; }
+    // Smart BPM, grabadora, sacar audio y cadenas: --tools [parte] [partes]
+    if (argc >= 4 && juce::String (argv[3]) == "--tools")
+    {
+        tooltests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, voices, argc >= 6 ? juce::String (argv[4]).getIntValue() : 0, argc >= 6 ? juce::String (argv[5]).getIntValue() : 1);
+        out.replaceWithText (report); return failures > 0 ? 1 : 0;
+    }
     if (argc >= 4 && juce::String (argv[3]) == "--fxdebug")
     {
         const int n = 24000;
@@ -311,7 +318,7 @@ int main (int argc, char** argv)
             head.playing = false; juce::AudioBuffer<float> one (2, 512); one.clear(); juce::MidiBuffer m; p.processBlock (one, m);
             juce::MessageManager::getInstance()->runDispatchLoopUntil (500);
             const auto ends = p.timeline.getEndings();
-            if (mode == "maqueta" || mode == "biblioteca") { const auto b = (juce::int64) le->barSamples(); le->setBars (b * 16, b * 24); }
+            if (mode == "maqueta" || mode == "biblioteca" || mode.startsWith ("catalogo")) { const auto b = (juce::int64) le->barSamples(); le->setBars (b * 16, b * 24); }
             else
             {
                 const char* order[] = { "reverse", "glitch", "throw", "phone", "demon" };
@@ -322,6 +329,7 @@ int main (int argc, char** argv)
             }
         }
         if (mode == "live") le->setLiveForTests (true);
+        if (mode.startsWith ("catalogo")) { le->previewCatalogueForTests(); le->getShelfForTests().jumpForTests (mode == "catalogo2" ? 9999.0f : 0.0f); }
         if (mode == "consola") { le->setFxForTests ("stutter"); le->openConsoleForTests (true); }
         if (mode == "biblioteca") { le->openLibraryForTests (true); le->getLibraryForTests().open ("f:Dark Trap Vibes"); }
         if (mode.startsWith ("zoom")) { le->selectZone (0); for (int k = 0; k < mode.substring (4).getIntValue(); ++k) le->zoomStepForTests (1); }
