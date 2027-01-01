@@ -32,10 +32,23 @@ const std::vector<CardInfo>& cards()
         { "tremolo", "TREMOLO",    "El volumen late en tiempo, con la forma que quieras.",              { "", "", "" }, { 0, 0, 0 }, { "SINE", "TRIANGLE", "SQUARE" }, 0xffff4fd8, true },
         { "revtrem", "REVERB + TREMOLO", "Una reverb que respira en tiempo; tu voz queda quieta.",      { "", "", "" }, { 0, 0, 0 }, { "SINE", "TRIANGLE", "SQUARE" }, 0xffc77bff, true },
         { "stretch", "TIME STRETCH", "Cambia la velocidad y la duracion, con o sin cambiar el tono.",   { "", "", "" }, { 0, 0, 0 }, { "KEEP PITCH", "TAPE", "FREE" }, 0xff4dffe0, false },
+        { "deepvox", "DEEP VOX", "Tu voz con cuerpo de gigante: subgrave, calor y densidad.", { "", "", "" }, { 0, 0, 0 }, { "WARM", "DARK", "GIANT" }, 0xff22e6ff, false },
+        { "chop", "CHOP", "Toma tus propias silabas y las toca como un instrumento, afinadas.", { "", "", "" }, { 0, 0, 0 }, { "MELODY", "SHUFFLE", "PLUCK" }, 0xffff4fd8, false },
+        { "highvox", "HIGH VOX", "Aire, presencia y brillo nuevo en los agudos.", { "", "", "" }, { 0, 0, 0 }, { "AIR", "CRISP", "TINY" }, 0xff3da5ff, false },
+        { "hall", "HALL", "Un salon enorme que florece detras de tu voz.", { "", "", "" }, { 0, 0, 0 }, { "HEAVEN", "TRANCE", "CATHEDRAL" }, 0xffe05bff, false },
+        { "gate", "GATE", "Control exacto del volumen: por pasos, por nivel o bombeando en tiempo.", { "", "", "" }, { 0, 0, 0 }, { "STEPS", "CLEAN", "PUMP" }, 0xffb6ff3a, true },
+        { "pan", "PAN", "La voz se mueve de lado a lado en tiempo.", { "", "", "" }, { 0, 0, 0 }, { "SMOOTH", "JUMP", "RANDOM" }, 0xff8dff3a, false },
+        { "warp", "WARP", "Tuerce el tiempo: vinilo, scratch o goma.", { "", "", "" }, { 0, 0, 0 }, { "WOBBLE", "SCRATCH", "ELASTIC" }, 0xff3d5cff, false },
+        { "demon",   "DEMON",      "Una voz oscura, agresiva y distorsionada.", { "TONO", "CUERPO", "MIX" },          { 0.6f, 0.4f, 0.6f },    { "CLASSIC", "BEAST", "HELL" },                     0xffff3d55, false },
+        { "aura", "AURA", "Tu voz deshecha en una niebla suave.", { "", "", "" }, { 0, 0, 0 }, { "MIST", "VELVET", "GLOW" }, 0xffff6a3d, false },
+        { "shift", "SHIFT", "Melodias, acordes o voces de otro planeta con tu tono.", { "", "", "" }, { 0, 0, 0 }, { "SCALE", "CHORD", "ALIEN" }, 0xff6b7bff, true },
+        { "bend", "BEND", "El tono cae, entra resbalando u ondula.", { "", "", "" }, { 0, 0, 0 }, { "DROP", "SCOOP", "WAVE" }, 0xff5dff8a, false },
+        { "lift", "LIFT", "Todo sube: tono, brillo y ancho, hasta el corte.", { "", "", "" }, { 0, 0, 0 }, { "OCTAVE", "SHEPARD", "HYPE" }, 0xffd05bff, false },
+        { "halo", "HALO", "La reverb se enciende y sube octava tras octava.", { "", "", "" }, { 0, 0, 0 }, { "OCTAVE", "FIFTH", "DOUBLE" }, 0xffffb52e, false },
+        { "space", "SPACE", "Ancho, orbita alrededor de tu cabeza o distancia.", { "", "", "" }, { 0, 0, 0 }, { "WIDE", "ORBIT", "FAR" }, 0xff8a6bff, false },
         { "throw",   "THROW",      "La ultima palabra rebota de lado a lado, en tiempo, y se va.",     { "ESPACIO", "BRILLO", "MIX" },       { 0.45f, 0.55f, 0.6f },  { "1/8", "1/4", "1/2" },            0xff39ff14, false },
         { "reverse", "REVERSE",    "Reverb al reves que ENTRA a la palabra. Ideal en intros y arranques de frase.", { "ESPACIO", "BRILLO", "ENTRADA" }, { 0.7f, 0.6f, 0.8f }, { "CORTO", "MEDIO", "LARGO" }, 0xff00f0ff, false },
         { "tape",    "TAPE",       "La cinta se frena al final de la parte (tape stop).",               { "CURVA", "BRILLO", "MIX" },         { 0.5f, 0.5f, 1.0f },    { "CORTO", "MEDIO", "LARGO" },      0xffff8a1f, false },
-        { "demon",   "DEMON",      "Una copia grave y oscura debajo de tu voz. Tu voz sigue mandando.", { "TONO", "CUERPO", "MIX" },          { 0.6f, 0.4f, 0.6f },    { "", "", "" },                     0xff8f5bff, false },
         { "doubler", "DOUBLER",    "Dos tomas extra a los lados: la voz suena gruesa y abierta.",       { "ANCHO", "AFINACION", "MIX" },      { 0.7f, 0.4f, 0.55f },   { "", "", "" },                     0xff2f7dff, false },
         { "phone",   "PHONE",      "El sonido de llamada, justo en esa palabra.",                       { "SUCIO", "BRILLO", "LLAMADA" },     { 0.5f, 0.5f, 1.0f },    { "TELEFONO", "RADIO", "MEGAFONO" }, 0xffff3ea5, false },
         { "delay",   "DELAY",      "Delay estereo clasico sincronizado al BPM.",                        { "FEEDBACK", "BRILLO", "MIX" },      { 0.45f, 0.5f, 0.45f },  { "1/8", "1/4", "1/2" },            0xff1fb8a8, false },
@@ -71,7 +84,7 @@ FxLayer makeCard (const juce::String& id)
         for (auto& k : spec (l).knobs) l.values[k.id] = k.def;
         if (id == "stutter" || id == "slice" || id == "funky") l.grid.assign (16, 1);
         if (id == "pitch") l.grid = { 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1 };
-        if (id == "tremolo" || id == "revtrem") loadPattern (l, 0);
+        if (id == "tremolo" || id == "revtrem" || id == "gate" || id == "shift") loadPattern (l, 0);
         if (id == "seq") loadPattern (l, 0);
         if (id == "riser") l.curve = Curve::make (Curve::buildUp, 8);
     }

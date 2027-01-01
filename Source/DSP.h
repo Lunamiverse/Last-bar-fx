@@ -40,7 +40,7 @@ public:
         for (auto& d : pre)   std::fill (d.begin(), d.end(), 0.0f);
         for (auto& c : diff) for (auto& a : c) { std::fill (a.buf.begin(), a.buf.end(), 0.0f); a.pos = 0; }
         for (auto& f : damp) f.reset();
-        writePos = prePos = 0; lfo = 0.0;
+        writePos = prePos = 0; lfo = lfo2 = 0.0;
     }
 
     // size 0..1, damping 0..1, preMs, mix 0..1. Procesa el buffer estereo in-place.
@@ -80,12 +80,13 @@ public:
 
             // leer las 8 lineas (2 de ellas moduladas)
             lfo += lfoInc; if (lfo > juce::MathConstants<double>::twoPi) lfo -= juce::MathConstants<double>::twoPi;
+            lfo2 += lfoInc * 1.3; if (lfo2 > juce::MathConstants<double>::twoPi) lfo2 -= juce::MathConstants<double>::twoPi;      // fase propia: con cos (lfo * 1.3) habia un salto (click) cada 3.2 s
             float y[8];
             for (int i = 0; i < 8; ++i)
             {
                 float d = (float) dl[i];
                 if (i == 0) d += modDepth * (float) std::sin (lfo);
-                if (i == 5) d += modDepth * (float) std::cos (lfo * 1.3);
+                if (i == 5) d += modDepth * (float) std::cos (lfo2);
                 float rp = (float) writePos - d;
                 if (rp < 0) rp += (float) len;
                 const int i0 = (int) rp, i1 = (i0 + 1) % len;
@@ -120,7 +121,7 @@ private:
             return d - g * v;
         }
     };
-    double sr = 44100.0, lfo = 0.0;
+    double sr = 44100.0, lfo = 0.0, lfo2 = 0.0;
     std::array<std::vector<float>, 8> lines;
     std::array<std::vector<float>, 2> pre;
     std::array<std::array<Allpass, 4>, 2> diff;

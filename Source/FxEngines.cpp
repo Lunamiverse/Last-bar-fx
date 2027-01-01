@@ -2,6 +2,7 @@
 #include "DSP.h"
 #include <juce_dsp/juce_dsp.h>
 #include <cmath>
+#include <map>
 #include <cstring>
 
 using namespace lbfx;
@@ -39,7 +40,8 @@ namespace
     int sizeOf (const FxLayer& l) { auto it = l.values.find ("size"); return it != l.values.end() ? juce::jlimit (0, 7, juce::roundToInt (it->second)) : 0; }
     bool classic (const juce::String& id)
     {
-        static const juce::StringArray n { "seq", "stutter", "rhythm", "pitch", "funky", "riser", "freeze", "angel", "slice", "abyss", "twin", "trail", "tremolo", "revtrem", "stretch" };
+        static const juce::StringArray n { "seq", "stutter", "rhythm", "pitch", "funky", "riser", "freeze", "angel", "slice", "abyss", "twin", "trail", "tremolo", "revtrem", "stretch",
+                                          "deepvox", "chop", "highvox", "hall", "gate", "pan", "warp", "aura", "shift", "bend", "lift", "halo", "space" };
         return ! n.contains (id);
     }
 }
@@ -129,6 +131,43 @@ Spec spec (const FxLayer& l)
         s.gridCols = 32; s.gridRows = 9;
         s.rowNames = { "LOOP", "REVERSE", "TAPE", "PITCH", "FILTER", "CRUSH", "CUT", "ECHO", "REVERB" };
     }
+    else if (id == "deepvox")
+        k = { pct ("sub", "SUB", 0.5f), pct ("warm", "WARMTH", 0.55f), pct ("amt", "INTENSITY", 0.9f), num ("form", "BODY", -8, 0, -2.5f, "st", 1), pct ("comp", "DENSITY", 0.5f), outKnob() };
+    else if (id == "highvox")
+        k = { pct ("air", "AIR", 0.6f), pct ("pres", "PRESENCE", 0.5f), pct ("amt", "INTENSITY", 0.9f), num ("form", "BODY", 0, 8, 1.5f, "st", 1), pct ("comp", "DENSITY", 0.45f), outKnob() };
+    else if (id == "chop")
+        k = { pick ("pattern", "MELODY", "CLIMB|ANSWER|HOOK|FALL|OCTAVES|MINOR|DRIFT|ROOT", 2), pct ("gate", "LENGTH", 0.7f), pct ("amt", "INTENSITY", 1.0f), pick ("rate", "RATE", "1/4|1/8|1/8T|1/16", 1), num ("semi", "TUNE", -12, 12, 0, "st"), outKnob() };
+    else if (id == "hall")
+        k = { num ("decay", "DECAY", 1.5f, 7.8f, 6.0f, "s", 1), pct ("tone", "TONE", 0.6f), pct ("amt", "LEVEL", 0.7f), num ("pre", "PRE-DELAY", 0, 200, 45, "ms"), pct ("duck", "DUCK", 0.35f), outKnob() };
+    else if (id == "gate")
+    {
+        if (md == 1) k = { num ("thr", "THRESHOLD", -40, 0, -18, "dB"), num ("rel", "RELEASE", 10, 400, 70, "ms", 0, true), pct ("amt", "DEPTH", 1.0f), num ("att", "ATTACK", 0.5f, 40, 2, "ms", 1, true), outKnob() };
+        else         k = { pick ("rate", md == 2 ? "PUMP RATE" : "STEP RATE", divNames, md == 2 ? 1 : 5), num ("rel", "RELEASE", 10, 400, 60, "ms", 0, true), pct ("amt", "DEPTH", 1.0f), num ("att", "ATTACK", 0.5f, 40, 2, "ms", 1, true), outKnob() };
+        if (md == 0) { s.gridCols = 16; s.gridRows = 1; s.gridLevels = true; }
+    }
+    else if (id == "pan")
+        k = { pick ("rate", "RATE", slowNames, 2), pct ("width", "WIDTH", 0.9f), num ("phase", "PHASE", 0, 360, 0, "deg"), pct ("mix", "MIX", 1.0f), outKnob() };
+    else if (id == "warp")
+        k = { pick ("rate", "RATE", slowNames, 3), pct ("depth", "AMOUNT", 0.6f), num ("semi", "PITCH", -12, 12, 0, "st"), pct ("mix", "MIX", 1.0f), outKnob() };
+    else if (id == "aura")
+        k = { pct ("blur", "BLUR", 0.6f), pct ("tone", "TONE", 0.5f), pct ("amt", "INTENSITY", 0.8f), pct ("space", "SPACE", 0.5f), pct ("dry", "DRY", 0.7f), outKnob() };
+    else if (id == "shift")
+    {
+        if (md == 0)      k = { pick ("range", "RANGE", "1 OCT|2 OCT", 0), pick ("rate", "STEP RATE", divNames, 3), pct ("mix", "MIX", 1.0f), pct ("glide", "GLIDE", 0.15f), num ("form", "FORMANT", -12, 12, 0, "st"), outKnob() };
+        else if (md == 1) k = { pick ("chord", "CHORD", "MINOR|MAJOR|SUS|MIN 7|POWER", 0), pct ("width", "WIDTH", 0.8f), pct ("amt", "LEVEL", 0.75f), num ("form", "FORMANT", -12, 12, 0, "st"), outKnob() };
+        else              k = { num ("hz", "SHIFT", -900, 900, 140, "Hz"), pick ("rate", "MOVE RATE", slowNames, 1), pct ("depth", "MOVEMENT", 0.3f), pct ("mix", "MIX", 0.85f), outKnob() };
+        if (md == 0) { s.gridCols = 16; s.gridRows = 1; s.gridLevels = true; }
+    }
+    else if (id == "bend")
+        k = { num ("semi", "RANGE", -24, 24, md == 2 ? 2.0f : -7.0f, "st"), pct ("time", "TIME", 0.35f), pct ("shape", "SHAPE", 0.5f), pick ("rate", "WAVE RATE", slowNames, 5), num ("form", "FORMANT", -12, 12, 0, "st"), outKnob() };
+    else if (id == "lift")
+        k = { num ("semi", "HEIGHT", 2, 24, 12, "st"), pct ("bright", "BRIGHT", 0.55f), pct ("amt", "INTENSITY", 1.0f), pct ("width", "WIDTH", 0.6f), pct ("space", "SPACE", 0.3f), outKnob() };
+    else if (id == "halo")
+        k = { pct ("glow", "GLOW", 0.7f), num ("decay", "DECAY", 1.0f, 7.8f, 5.0f, "s", 1), pct ("amt", "LEVEL", 0.7f), pct ("tone", "TONE", 0.65f), pct ("dry", "DRY", 1.0f), outKnob() };
+    else if (id == "space")
+        k = { pct ("size", "SIZE", 0.6f), pick ("rate", "MOVE RATE", slowNames, 1), pct ("amt", "INTENSITY", 0.9f), pct ("tone", "TONE", 0.6f), outKnob() };
+    else if (id == "demon" && md > 0)
+        k = { num ("semi", "DEPTH", -12, 0, -6, "st"), pct ("rage", "RAGE", 0.55f), pct ("mix", "MIX", 0.9f), pct ("growl", "GROWL", 0.45f), pct ("space", "SPACE", 0.25f), outKnob() };
     else if (auto* c = findCard (id))
     {
         const char* ids[] = { "a", "b", "c" };
@@ -167,6 +206,8 @@ void loadPattern (FxLayer& l, int p)
 {
     const auto id = idOf (l);
     if (id == "seq") l.grid = seqGrid (p);
+    else if (id == "gate") l.grid = { 100, 30, 0, 80, 0, 100, 0, 60, 100, 0, 70, 0, 100, 40, 90, 20 };
+    else if (id == "shift") l.grid = { 0, 30, 50, 70, 50, 30, 80, 100, 0, 30, 50, 70, 100, 70, 50, 30 };
     else if (id == "tremolo" || id == "revtrem") l.grid = { 100, 70, 40, 15, 0, 0, 30, 60, 100, 70, 40, 15, 0, 0, 30, 60 };
 }
 void randomGrid (FxLayer& l, juce::Random& r)
@@ -224,7 +265,7 @@ bool needsChain (const std::vector<FxLayer>& layers)
 
 bool zoneOnly (const juce::String& id)
 {
-    static const juce::StringArray z { "seq", "stutter", "rhythm", "freeze", "stretch", "riser", "glitch", "tape", "reverse", "revverb" };
+    static const juce::StringArray z { "seq", "stutter", "rhythm", "freeze", "stretch", "riser", "chop", "lift", "bend", "glitch", "tape", "reverse", "revverb" };
     return z.contains (id) || id.isEmpty();
 }
 
@@ -248,7 +289,7 @@ namespace
         double sr, bpm, beat, b0;         // b0 = negras desde el tiempo 1 hasta el inicio de la zona
         int z0, n, N;                     // la zona es [z0, z0+n) dentro de las N muestras que entran
         const Stereo& x; const Vec& amt;  // entrada y curva
-        float rms; int maxTail;
+        float rms; int maxTail, edge;
 
         const KnobSpec* find (const char* k) const { for (auto& q : sp.knobs) if (q.id == k) return &q; return nullptr; }
         float k (const char* key) const
@@ -702,8 +743,8 @@ namespace
             if (i < zb)
             {
                 const float w = rc ((float) (i - from) / (float) f) * c.amt[(size_t) i];
-                if (md != 1) { o.w[(size_t) i] = w * mix; continue; }
-                g = 0.7f * w;
+                if (md != 1) { o.w[(size_t) i] = w * mix; g = w * (1.0f - juce::jmin (1.0f, (float) (zb - 1 - i) / (float) c.edge)); }      // la cola entra justo mientras la zona sale
+                else g = 0.7f * w;
             }
             else g = last * std::exp (-5.0f * (float) (i - zb) / (float) rel) * (md == 1 ? 0.7f : 1.0f) * rc ((float) (c.N + tail - i) / (float) f);
             o.add.L[(size_t) i] = ice.L[(size_t) i] * g; o.add.R[(size_t) i] = ice.R[(size_t) i] * g;
@@ -803,7 +844,7 @@ namespace
     {
         const int md = c.mode(), D = juce::jmax (64, (int) std::lround (slowBeats (c.idx ("rate")) * c.beat)); const float fb = 0.25f + 0.62f * c.k ("fb"), tone = c.k ("tone"), space = c.k ("space");
         const auto in = sendIn (c); const int maxK = md == 2 ? 7 : 24; const int K = juce::jlimit (1, maxK, (int) std::ceil (std::log (0.012) / std::log (fb)));
-        const int cap = c.N + c.maxTail; Stereo all; all.resize (c.N); Stereo cur (in); filterSt (cur, true, 170.0, 0.7, c.sr);
+        const int cap = c.N + c.maxTail; Stereo all; all.resize (c.N); Stereo cur (in); cur.resize (c.N + c.ms (350)); filterSt (cur, true, 170.0, 0.7, c.sr);
         for (int k = 1; k <= K && k * D < cap - c.N; ++k)
         {
             Stereo tap;
@@ -836,6 +877,7 @@ namespace
     {
         const int md = c.mode(); const double dur = c.val ("dur") / 100.0, sp = md == 0 ? 1.0 / dur : c.val ("speed") / 100.0, S = std::round (c.val ("semi"));
         Stereo in; in.L.assign (c.x.L.begin() + c.z0, c.x.L.begin() + c.z0 + c.n); in.R.assign (c.x.R.begin() + c.z0, c.x.R.begin() + c.z0 + c.n);
+        for (int i = 0, q = juce::jmin (c.n / 4, c.ms (10)); i < q; ++i) { const float g = rc ((float) i / (float) q); in.L[(size_t) (c.n - 1 - i)] *= g; in.R[(size_t) (c.n - 1 - i)] *= g; }
         const int cap = c.n + c.maxTail; std::vector<double> pos; Vec rate; double p = 0;
         const int want = md == 0 ? cap : juce::jmin (cap, (int) (dur * c.n));
         // la curva decide cuanto se aparta de la velocidad normal en cada momento
@@ -852,7 +894,7 @@ namespace
         for (int i = 0; i < juce::jmin (outN, c.n); ++i) { o.fx.L[(size_t) (c.z0 + i)] = y.L[(size_t) i]; o.fx.R[(size_t) (c.z0 + i)] = y.R[(size_t) i]; }
         if (outN > c.n)                                                   // lo que dura mas que la zona sigue encima de lo que venga
         {
-            o.add.resize (c.z0 + outN); for (int i = c.n; i < outN; ++i) { const float g = rc ((float) (i - c.n + 1) / (float) c.ms (4)); o.add.L[(size_t) (c.z0 + i)] = y.L[(size_t) i] * g; o.add.R[(size_t) (c.z0 + i)] = y.R[(size_t) i] * g; }
+            o.add.resize (c.z0 + outN); for (int i = c.n - c.edge; i < outN; ++i) { const float g = i < c.n ? 1.0f - (float) (c.n - 1 - i) / (float) c.edge : 1.0f; o.add.L[(size_t) (c.z0 + i)] = y.L[(size_t) i] * g; o.add.R[(size_t) (c.z0 + i)] = y.R[(size_t) i] * g; }
         }
         return o;
     }
@@ -906,17 +948,298 @@ namespace
     }
 
     //==========================================================================
+    // SEGUNDA TANDA
+    //==========================================================================
+    using IC = juce::IIRCoefficients;
+    void iir (Stereo& s, const IC& k) { for (auto* ch : { &s.L, &s.R }) { juce::IIRFilter f; f.setCoefficients (k); f.processSamples (ch->data(), (int) ch->size()); } }
+    float dbg (float d) { return juce::Decibels::decibelsToGain (d); }
+    // compresor suave enlazado L/R con ganancia compensada
+    void compress (Stereo& s, const Ctx& c, float k)
+    {
+        if (k < 0.01f) return;
+        const float a = (float) std::exp (-1.0 / (0.006 * c.sr)), r = (float) std::exp (-1.0 / (0.12 * c.sr)), thr = c.rms * juce::Decibels::decibelsToGain (-8.0f * k), sl = 0.35f + 0.4f * k; float e = 0;
+        for (int i = 0; i < s.size(); ++i) { const float v = juce::jmax (std::abs (s.L[(size_t) i]), std::abs (s.R[(size_t) i])) * 0.7f; e = v + (v > e ? a : r) * (e - v); if (e > thr) { const float g = std::pow (thr / e, sl); s.L[(size_t) i] *= g; s.R[(size_t) i] *= g; } }
+    }
+    FxOut insertOf (const Ctx& c, Stereo&& y, float k) { FxOut o; o.fx = std::move (y); o.w.resize ((size_t) c.N); for (int i = 0; i < c.N; ++i) o.w[(size_t) i] = juce::jlimit (0.0f, 1.0f, c.amt[(size_t) i] * k); return o; }
+    // satura sin aliasing audible (tanh por antiderivada)
+    void drive (Stereo& s, float g, float asym = 0.0f)
+    {
+        auto F = [] (double v) { const double a = std::abs (v); return a + std::log1p (std::exp (-2.0 * a)); };
+        for (auto* ch : { &s.L, &s.R }) { double x0 = 0; for (auto& v : *ch) { const double x1 = v * g, d = x1 - x0, q = std::abs (d) > 1e-4 ? (F (x1) - F (x0)) / d : std::tanh (0.5 * (x0 + x1)); x0 = x1; v = (float) ((q - asym * q * q) / g); } }
+    }
+
+    FxOut deepvox (const Ctx& c)
+    {
+        static const double st[] = { 0, 0, -4 }, fm[] = { 0, -1.2, -2.0 }; const int md = juce::jlimit (0, 2, c.mode()); const float warm = c.k ("warm"), sub = c.k ("sub"); const double S = st[md];
+        auto y = shifted (c.x, c.sr, [S] (int) { return S; }, c.val ("form") + fm[md]); matchLevel (y, c.x, c.z0, c.z0 + c.n, 0.5f, 2.0f);
+        iir (y, IC::makeLowShelf (c.sr, 210, 0.7, dbg (2.0f + 6.0f * warm))); iir (y, IC::makePeakFilter (c.sr, 420, 0.9, dbg (-2.5f)));
+        drive (y, (0.6f + 2.0f * warm) / (c.rms * 3.0f), 0.1f);
+        compress (y, c, c.k ("comp"));
+        auto lo = shifted (c.x, c.sr, [S] (int) { return S - 12.0; }); filterSt (lo, false, 150, 0.8, c.sr); filterSt (lo, false, 190, 0.7, c.sr); filterSt (lo, true, 38, 0.7, c.sr); levelTo (lo, loudest (c.x) * 0.9f * sub); mixIn (y, lo, 0, 1.0f);
+        iir (y, IC::makeHighShelf (c.sr, md == 1 ? 3200 : 6500, 0.7, dbg (md == 1 ? -11.0f : -3.0f)));
+        matchLevel (y, c.x, c.z0, c.z0 + c.n, 0.3f, 2.5f); return insertOf (c, std::move (y), c.k ("amt"));
+    }
+
+    FxOut highvox (const Ctx& c)
+    {
+        const int md = juce::jlimit (0, 2, c.mode()); const float air = c.k ("air"), pr = c.k ("pres"); const double S = md == 2 ? 5.0 : 0.0;
+        auto y = shifted (c.x, c.sr, [S] (int) { return S; }, c.val ("form") + (md == 2 ? 2.0 : 0.0)); matchLevel (y, c.x, c.z0, c.z0 + c.n, 0.5f, 2.0f);
+        iir (y, IC::makeHighPass (c.sr, md == 2 ? 260 : 170, 0.7)); iir (y, IC::makePeakFilter (c.sr, 300, 0.8, dbg (-3.0f - 3.0f * pr))); iir (y, IC::makePeakFilter (c.sr, md == 1 ? 4300 : 3200, 0.8, dbg (2.0f + 6.0f * pr)));
+        compress (y, c, c.k ("comp"));
+        Stereo ex (y); filterSt (ex, true, 2600, 0.7, c.sr); const float lv = juce::jmax (1e-5f, loudest (ex)); for (auto* ch : { &ex.L, &ex.R }) for (auto& v : *ch) { const float q = std::tanh (v / (lv * 1.5f)); v = (q * q * 0.8f + q * q * q * 0.6f) * lv; }       // armonicos nuevos arriba
+        filterSt (ex, true, 6200, 0.7, c.sr); mixIn (y, ex, 0, (md == 1 ? 2.2f : 1.6f) * air);
+        iir (y, IC::makeHighShelf (c.sr, juce::jmin (10500.0, c.sr * 0.4), 0.7, dbg (8.0f * air)));
+        matchLevel (y, c.x, c.z0, c.z0 + c.n, 0.3f, 3.0f); return insertOf (c, std::move (y), c.k ("amt"));
+    }
+
+    // comienzos de silaba dentro de la zona
+    std::vector<int> onsets (const Ctx& c)
+    {
+        const int h = c.ms (5); std::vector<float> e; for (int p = c.z0; p + h <= c.z0 + c.n; p += h) { double q = 0; for (int i = 0; i < h; ++i) { const float v = c.x.L[(size_t) (p + i)] + c.x.R[(size_t) (p + i)]; q += 0.25 * v * v; } e.push_back ((float) std::sqrt (q / h)); }
+        std::vector<int> out; int last = -1000;
+        for (int i = 0; i < (int) e.size(); ++i)
+        {
+            float before = 0; for (int k = 1; k <= 6; ++k) before += i - k >= 0 ? e[(size_t) (i - k)] : 0.0f; before /= 6;
+            const float now = 0.5f * (e[(size_t) i] + e[(size_t) juce::jmin ((int) e.size() - 1, i + 1)]);
+            if (now > 0.45f * c.rms && now > before * 1.7f && i - last > 18) { out.push_back (c.z0 + juce::jmax (0, i - 1) * h); last = i; }
+        }
+        return out;
+    }
+
+    FxOut chop (const Ctx& c)
+    {
+        // toma tus propias silabas y las toca como un instrumento, afinadas y en tiempo (99 = silencio)
+        static const int mel[8][16] = {
+            { 0, 3, 5, 7, 0, 3, 5, 7, 10, 7, 5, 3, 12, 10, 7, 99 }, { 0, 99, 0, 7, 99, 99, 5, 3, 0, 99, 0, 10, 99, 7, 5, 99 }, { 0, 0, 99, 7, 99, 5, 99, 3, 0, 0, 99, 10, 99, 7, 12, 99 }, { 12, 10, 7, 5, 3, 0, 99, 99, 12, 10, 7, 5, 3, 0, -5, 99 },
+            { 0, 12, 0, 12, 99, 12, 0, 99, 0, 12, 0, 12, 99, 12, 24, 99 }, { 0, 3, 7, 3, 8, 7, 3, 99, -4, 0, 3, 0, 7, 3, 2, 99 }, { 0, 99, 99, 5, 99, 99, 7, 99, 3, 99, 99, 0, 99, 99, -2, 99 }, { 0, 99, 0, 0, 99, 0, 99, 0, 0, 99, 0, 0, 99, 0, 0, 0 } };
+        static const double rb[] = { 1, 0.5, 1.0 / 3, 0.25 }; const double Db = rb[juce::jlimit (0, 3, c.idx ("rate"))]; const int p = c.idx ("pattern"), md = c.mode(), len = (int) (Db * c.beat), f = c.ms (4);
+        auto on = onsets (c); if (on.empty()) for (int k = 0; k < 4 && (k + 1) * len < c.n; ++k) on.push_back (c.z0 + k * len);
+        FxOut o; if (on.empty()) return o;
+        const float gate = 0.12f + 0.88f * c.k ("gate"); const int tune = juce::roundToInt (c.val ("semi"));
+        // cada silaba en cada nota se calcula una vez
+        std::map<std::pair<int, int>, Stereo> bank;
+        auto note = [&] (int syl, int st) -> const Stereo&
+        {
+            auto& b = bank[{ syl, st }]; if (b.size() > 0) return b;
+            const int a = on[(size_t) syl], m = juce::jmin (len + f, c.z0 + c.n - a); Stereo in; in.L.assign (c.x.L.begin() + a, c.x.L.begin() + a + m); in.R.assign (c.x.R.begin() + a, c.x.R.begin() + a + m); in.resize (len + f);
+            b = st == 0 ? in : shifted (in, c.sr, [st] (int) { return (double) st; }); return b;
+        };
+        o.fx.resize (c.N); o.w.assign ((size_t) c.N, 0.0f); for (int i = c.z0; i < c.z0 + c.n; ++i) o.w[(size_t) i] = c.amt[(size_t) i] * c.k ("amt");
+        for (int s = (int) std::floor (c.b0 / Db + 1e-6);; ++s)
+        {
+            const int a = c.z0 + (int) std::lround ((s * Db - c.b0) * c.beat); if (a >= c.z0 + c.n) break; const int q = ((s % 16) + 16) % 16, n = mel[p][q]; if (n == 99) continue;
+            const int syl = (md == 0 ? ((s / 4) % (int) on.size() + (int) on.size()) : md == 1 ? ((s * 5 + q / 3) % (int) on.size() + (int) on.size()) : (s % (int) on.size() + (int) on.size())) % (int) on.size();
+            const auto& b = note (syl, juce::jlimit (-24, 24, (md == 1 ? (n >= 12 ? 12 : 0) : n) + tune)); const int L = (int) ((float) len * gate); const float pan = (q & 1 ? 1.0f : -1.0f) * (md == 1 ? 0.5f : 0.2f);
+            for (int i = 0; i < L + f && i < b.size(); ++i)
+            {
+                const int t = a + i; if (t < c.z0 || t >= c.z0 + c.n) continue;
+                float g = rc ((float) i / (float) c.ms (2)) * (i < L ? 1.0f : 1.0f - rc ((float) (i - L) / (float) f)); if (md == 2) g *= std::exp (-4.5f * (float) i / (float) juce::jmax (1, L));
+                o.fx.L[(size_t) t] += b.L[(size_t) i] * g * (1 - juce::jmax (0.0f, pan)); o.fx.R[(size_t) t] += b.R[(size_t) i] * g * (1 + juce::jmin (0.0f, pan));
+            }
+        }
+        matchLevel (o.fx, c.x, c.z0, c.z0 + c.n, 0.5f, 2.2f); return o;
+    }
+
+    FxOut hall (const Ctx& c)
+    {
+        const int md = c.mode(); const double rt = c.val ("decay"); const float tone = c.k ("tone"), duck = juce::jmin (1.0f, c.k ("duck") + (md == 1 ? 0.35f : 0.0f)); const auto in = sendIn (c);
+        Stereo er (in); { static const double d[] = { 11, 19, 31, 43, 61, 79 }; const double sc = md == 2 ? 1.9 : 1.2; for (int k = 0; k < 6; ++k) { Stereo t (in); for (auto& v : (k & 1 ? t.L : t.R)) v *= 0.25f; mixIn (er, t, c.ms (d[k] * sc), 0.55f / (1.0f + 0.35f * (float) k)); } }
+        const int tail = juce::jmin (c.maxTail, (int) (rt * 1.15 * c.sr));
+        auto wet = verb (er, tail, c.sr, sizeForDecay (rt), (md == 2 ? 0.85f : 0.6f) * (1.0f - tone), c.val ("pre"), md == 2 ? 120.0 : 210.0);
+        if (md != 2) { auto b = verb (wet, 0, c.sr, sizeForDecay (rt * 0.7), 0.3f * (1 - tone), 0.0f, 260.0); mixIn (wet, b, 0, 0.8f); chorusSt (wet, c.sr, 2.5, 0.21); }      // florece: entra despacio y se abre
+        if (md == 0) iir (wet, IC::makeHighShelf (c.sr, 7000, 0.7, dbg (5.0f * tone)));
+        levelTo (wet, activeRms (in, 0, c.N) * 1.15f * c.k ("amt"));
+        float e = 0; const float a = (float) std::exp (-1.0 / (0.012 * c.sr)), r = (float) std::exp (-1.0 / ((md == 1 ? 0.3 : 0.2) * c.sr));
+        for (int i = 0; i < wet.size(); ++i) { const float v = i < c.N ? juce::jmin (1.0f, juce::jmax (std::abs (c.x.L[(size_t) i]), std::abs (c.x.R[(size_t) i])) / (c.rms * 1.6f)) : 0.0f; e = v + (v > e ? a : r) * (e - v); const float g = 1.0f - 0.8f * duck * e; wet.L[(size_t) i] *= g; wet.R[(size_t) i] *= g; }      // se aparta mientras cantas
+        FxOut o; o.add = std::move (wet); return o;
+    }
+
+    FxOut gateFx (const Ctx& c)
+    {
+        const int md = c.mode(); const double Db = md == 1 ? 1 : divBeats (c.idx ("rate")); const float at = (float) std::exp (-1.0 / (0.001 * c.val ("att") * 0.4 * c.sr)), rl = (float) std::exp (-1.0 / (0.001 * c.val ("rel") * 0.4 * c.sr)), thr = c.rms * dbg (c.val ("thr"));
+        float g = md == 1 ? 0.0f : 1.0f, e = 0; int hold = 0; const int look = c.ms (4); FxOut o; o.fx = c.x; o.w.resize ((size_t) c.N);
+        for (int i = 0; i < c.N; ++i)
+        {
+            float want = 1;
+            if (md == 0) want = 0.01f * (float) c.grid (wrap (c.beats (i) / Db, 16), 100);
+            else if (md == 1) { const int j = juce::jmin (c.N - 1, i + look); const float v = juce::jmax (std::abs (c.x.L[(size_t) j]), std::abs (c.x.R[(size_t) j])); e = juce::jmax (v, e * 0.9985f); if (e > thr) hold = c.ms (25); want = hold-- > 0 ? 1.0f : 0.0f; }      // se abre 4 ms antes: no se come las consonantes
+            else { const double q = c.beats (i) / Db; const double ph = q - std::floor (q); want = (float) std::pow (juce::jmin (1.0, ph / (0.25 + 0.7 * c.k ("rel"))), 1.6); g = want + 0.985f * (g - want); }
+            if (md != 2) g = want + (want > g ? at : rl) * (g - want);
+            o.fx.L[(size_t) i] *= g; o.fx.R[(size_t) i] *= g; o.w[(size_t) i] = c.amt[(size_t) i] * c.k ("amt");
+        }
+        return o;
+    }
+
+    FxOut panFx (const Ctx& c)
+    {
+        const int md = c.mode(); const double R = slowBeats (c.idx ("rate")), ph0 = c.val ("phase") / 360.0; const float W = c.k ("width"); Smooth sm; sm.set (md == 1 ? 4.0 : 2.0, c.sr); FxOut o; o.fx = c.x; o.w.resize ((size_t) c.N);
+        auto rnd = [] (int s) { juce::Random r (s * 7919 + 13); r.nextInt(); return r.nextFloat() * 2 - 1; };
+        for (int i = 0; i < c.N; ++i)
+        {
+            const double q = c.beats (i) / R + ph0, fl = std::floor (q); float p;
+            if (md == 0) p = (float) std::sin (twoPi * q);
+            else if (md == 1) p = (q - fl) < 0.5 ? -1.0f : 1.0f;
+            else { const float t = rc ((float) ((q - fl) * 1.0)); p = rnd ((int) fl) * (1 - t) + rnd ((int) fl + 1) * t; }
+            p = sm (p * W); const float an = (p + 1) * juce::MathConstants<float>::pi * 0.25f, gl = 1.41421f * std::cos (an), gr = 1.41421f * std::sin (an), m = 0.5f * (c.x.L[(size_t) i] + c.x.R[(size_t) i]), s = 0.5f * (c.x.L[(size_t) i] - c.x.R[(size_t) i]);
+            o.fx.L[(size_t) i] = m * gl + s * (1 - std::abs (p)); o.fx.R[(size_t) i] = m * gr - s * (1 - std::abs (p)); o.w[(size_t) i] = c.amt[(size_t) i];
+        }
+        return o;
+    }
+
+    FxOut warpFx (const Ctx& c)
+    {
+        const int md = c.mode(); const double Rb = slowBeats (c.idx ("rate")), R = Rb * c.beat, d = c.k ("depth"), S = std::round (c.val ("semi"));
+        // hacia donde se tuerce el tiempo en cada momento (muestras respecto al original)
+        auto disp = [&] (int t) -> double
+        {
+            const double q = c.beats (t) / Rb, ph = q - std::floor (q), a = c.amt[(size_t) juce::jlimit (0, c.N - 1, t)] * d;
+            if (md == 0) return -a * juce::jmin (0.22 * R, 0.03 * c.sr) * (0.5 - 0.5 * std::cos (twoPi * ph)) - a * 0.002 * c.sr * (0.5 - 0.5 * std::cos (twoPi * 5.3 * t / c.sr));     // vinilo torcido
+            if (md == 1) return -a * 0.9 * R * 0.5 * std::pow (std::sin (pi * ph), 2.0) * (ph < 0.5 ? 1.0 : 0.85 + 0.15 * std::cos (twoPi * 4 * ph));                                   // scratch: atras y adelante
+            return -a * R * 0.75 * (ph - ph * ph * ph);                                                                                                                                // se estira y luego corre para alcanzar el tiempo
+        };
+        Stereo y;
+        if (md == 2 || std::abs (S) > 0.1)
+        {
+            Stereo t0 (c.x);
+            if (md != 2) { for (int i = 0; i < c.N; ++i) { const double p = juce::jmax (0.0, i + disp (i)); const int a = (int) p; const float f = (float) (p - a); const size_t b = (size_t) juce::jmin (c.N - 1, a + 1); t0.L[(size_t) i] = c.x.L[(size_t) a] + f * (c.x.L[b] - c.x.L[(size_t) a]); t0.R[(size_t) i] = c.x.R[(size_t) a] + f * (c.x.R[b] - c.x.R[(size_t) a]); } y = shifted (t0, c.sr, [S] (int) { return S; }); }
+            else y = pitchtime::warp (c.x, c.N, c.sr, [&] (int t) { return juce::jmax (0.0, t + disp (t)); }, [&] (int t) { return S * c.amt[(size_t) t]; });
+        }
+        else
+        {
+            y.resize (c.N);
+            for (int i = 0; i < c.N; ++i) { const double p = juce::jmax (0.0, i + disp (i)); const int a = (int) p; const float f = (float) (p - a); const size_t b = (size_t) juce::jmin (c.N - 1, a + 1); y.L[(size_t) i] = c.x.L[(size_t) a] + f * (c.x.L[b] - c.x.L[(size_t) a]); y.R[(size_t) i] = c.x.R[(size_t) a] + f * (c.x.R[b] - c.x.R[(size_t) a]); }
+        }
+        matchLevel (y, c.x, c.z0, c.z0 + c.n, 0.5f, 2.0f); auto o = insertOf (c, std::move (y), 1.0f); for (auto& w : o.w) w = juce::jmin (1.0f, w * 8.0f); return o;
+    }
+
+    FxOut aura (const Ctx& c)
+    {
+        const int md = c.mode(); const float blur = c.k ("blur"), tone = c.k ("tone"), space = c.k ("space"); const auto in = sendIn (c); juce::Random r (31);
+        // nube de trozos largos de tu voz, muy solapados, algunos al reves: se pierde la palabra y queda el color
+        const int hop = c.ms (11), tailS = c.ms (500); Stereo cloud; cloud.resize (c.N + tailS); const double spread = (0.04 + 0.5 * blur) * c.sr;
+        for (int t = 0; t < c.N + tailS / 2; t += hop)
+        {
+            const int L = c.ms (140 + 220 * blur + 90 * r.nextFloat()), src = (int) (t - spread * r.nextFloat()) - L / 2; const bool rev = r.nextFloat() < 0.3f; const float p = r.nextFloat() * 1.6f - 0.8f, gl = std::sqrt (0.5f * (1 - p)), gr = std::sqrt (0.5f * (1 + p)); const double det = std::exp2 ((r.nextDouble() - 0.5) * 0.16 / 12.0 * 2);
+            if (src + L < 0 || src >= c.N) continue;
+            for (int i = 0; i < L; ++i) { const int o = t - L / 2 + i; if (o < 0 || o >= cloud.size()) continue; const double q = src + (rev ? L - 1 - i : i * det); const int a = (int) std::floor (q); if (a < 0 || a + 1 >= c.N) continue; const float f = (float) (q - a), m = 0.5f * ((in.L[(size_t) a] + in.R[(size_t) a]) * (1 - f) + (in.L[(size_t) a + 1] + in.R[(size_t) a + 1]) * f), w = 0.5f - 0.5f * (float) std::cos (twoPi * i / L); cloud.L[(size_t) o] += m * w * gl; cloud.R[(size_t) o] += m * w * gr; }
+        }
+        filterSt (cloud, true, md == 1 ? 110 : 200, 0.7, c.sr); filterSt (cloud, false, (md == 1 ? 1300.0 : md == 2 ? 5200.0 : 2800.0) * std::pow (3.0, tone), 0.7, c.sr);
+        if (md == 2) { Stereo hi (cloud); filterSt (hi, true, 1800, 0.7, c.sr); const float lv = juce::jmax (1e-5f, loudest (hi)); for (auto* ch : { &hi.L, &hi.R }) for (auto& v : *ch) { const float q = std::tanh (v / lv); v = q * q * lv; } filterSt (hi, true, 3500, 0.7, c.sr); mixIn (cloud, hi, 0, 0.9f); }
+        chorusSt (cloud, c.sr, md == 1 ? 5.0 : 3.0, 0.27); const double rt = 0.8 + 3.2 * space; auto v = verb (cloud, juce::jmin (c.maxTail - tailS, (int) (rt * c.sr)), c.sr, sizeForDecay (rt), 0.75f - 0.5f * tone, 0.0f); mixIn (cloud, v, 0, 0.5f + space);
+        levelTo (cloud, activeRms (in, 0, c.N) * 0.95f * c.k ("amt")); FxOut o; o.add = std::move (cloud); return o;
+    }
+
+    FxOut shiftFx (const Ctx& c)
+    {
+        const int md = c.mode();
+        if (md == 0)
+        {
+            static const int pent[] = { 0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24 }; const int top = c.idx ("range") == 0 ? 5 : 10; const double Db = divBeats (c.idx ("rate")), form = std::round (c.val ("form")); Smooth s; s.set (3.0 + 70.0 * c.k ("glide"), c.sr); Vec st ((size_t) c.N);
+            for (int i = 0; i < c.N; ++i) st[(size_t) i] = s ((float) pent[juce::jlimit (0, 10, juce::roundToInt (0.01f * (float) c.grid (wrap (c.beats (i) / Db, 16), 0) * (float) top))] * c.amt[(size_t) i]);
+            auto y = shifted (c.x, c.sr, [&] (int t) { return (double) st[(size_t) t]; }, form); matchLevel (y, c.x, c.z0, c.z0 + c.n, 0.5f, 2.0f); auto o = insertOf (c, std::move (y), 1.0f);
+            for (int i = 0; i < c.N; ++i) o.w[(size_t) i] = rc (juce::jmax (std::abs (st[(size_t) i]) / 0.25f, (float) std::abs (form) * c.amt[(size_t) i])); return o;
+        }
+        if (md == 1)
+        {
+            static const int ch[5][3] = { { 3, 7, 12 }, { 4, 7, 12 }, { 5, 7, 12 }, { 3, 7, 10 }, { -12, 7, 12 } }; const int q = c.idx ("chord"); const float W = c.k ("width"); const double form = c.val ("form"); const auto in = sendIn (c); FxOut o; o.add.resize (c.N);
+            for (int v = 0; v < 3; ++v) { const double st = ch[q][v]; auto y = shifted (in, c.sr, [&, st, v] (int t) { return st + 0.06 * std::sin (twoPi * (0.23 + 0.11 * v) * t / c.sr + v); }, form - 0.6 * (st > 0 ? 1 : -1)); const float p = (v == 0 ? -1.0f : v == 1 ? 1.0f : 0.0f) * W, gl = std::sqrt (0.5f * (1 - p)), gr = std::sqrt (0.5f * (1 + p)); for (auto& z : y.L) z *= gl; for (auto& z : y.R) z *= gr; mixIn (o.add, y, c.ms (6 + 5 * v), v == 2 ? 0.7f : 1.0f); }
+            filterSt (o.add, true, 160, 0.7, c.sr); levelTo (o.add, activeRms (in, 0, c.N) * 1.1f * c.k ("amt")); return o;
+        }
+        // ALIEN: corre TODAS las frecuencias los mismos Hz (los armonicos dejan de ser armonicos)
+        static const double A[4] = { 0.6923878, 0.9360654322959, 0.9882295226860, 0.9987488452737 }, B[4] = { 0.4021921162426, 0.8561710882420, 0.9722909545651, 0.9952884791278 };
+        struct AP { double a = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0; double operator() (double x) { const double y = a * a * (x + y2) - x2; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; } };
+        Stereo y; y.resize (c.N); const double hz = c.val ("hz"), dep = c.k ("depth"), R = slowBeats (c.idx ("rate"));
+        for (int ch = 0; ch < 2; ++ch) { AP a[4], b[4]; for (int k = 0; k < 4; ++k) { a[k].a = A[k]; b[k].a = B[k]; } const auto& in = ch ? c.x.R : c.x.L; auto& d = ch ? y.R : y.L; double ph = 0, z = 0; for (int i = 0; i < c.N; ++i) { double re = in[(size_t) i], im = re; for (auto& q : a) re = q (re); for (auto& q : b) im = q (im); const double i2 = z; z = re; const double f = (hz * (1 - dep) + hz * dep * std::sin (twoPi * c.beats (i) / R)) * c.amt[(size_t) i]; ph += twoPi * f / c.sr; if (ph > twoPi) ph -= twoPi; if (ph < -twoPi) ph += twoPi; d[(size_t) i] = (float) (i2 * std::cos (ph) + im * std::sin (ph)); } }
+        matchLevel (y, c.x, c.z0, c.z0 + c.n, 0.5f, 2.0f); auto o = insertOf (c, std::move (y), 1.0f); for (auto& w : o.w) w = juce::jmin (1.0f, w * 6.0f); return o;
+    }
+
+    FxOut bend (const Ctx& c)
+    {
+        const int md = c.mode(); const double S = c.val ("semi"), T = juce::jmax (0.03, (double) c.k ("time")), pw = std::exp2 (3.0 * (c.k ("shape") - 0.5) * 1.3), form = std::round (c.val ("form")), R = slowBeats (c.idx ("rate")); Vec st ((size_t) c.N);
+        for (int i = 0; i < c.N; ++i)
+        {
+            const double t = juce::jlimit (0.0, 1.0, (double) (i - c.z0) / c.n); double m;
+            if (md == 0) m = std::pow (juce::jlimit (0.0, 1.0, (t - (1 - T)) / T), 1.5 * pw);                         // cae (o sube) al final
+            else if (md == 1) m = std::pow (1.0 - juce::jmin (1.0, t / T), 1.5 * pw);                                  // entra resbalando hasta la nota
+            else m = std::sin (twoPi * c.beats (i) / R) * juce::jmin (1.0, t / T);                                     // ondula; TIME = cuanto tarda en abrirse
+            st[(size_t) i] = (float) (S * m * c.amt[(size_t) i]);
+        }
+        auto y = shifted (c.x, c.sr, [&] (int t) { return (double) st[(size_t) t]; }, form); matchLevel (y, c.x, c.z0, c.z0 + c.n, 0.5f, 2.0f);
+        auto o = insertOf (c, std::move (y), 1.0f); Smooth s; s.set (4, c.sr); for (int i = 0; i < c.N; ++i) o.w[(size_t) i] = s (rc (juce::jmax (std::abs (st[(size_t) i]) / 0.25f, (float) std::abs (form) * c.amt[(size_t) i]))); return o;
+    }
+
+    FxOut lift (const Ctx& c)
+    {
+        const int md = c.mode(); const double H = c.val ("semi"); const float br = c.k ("bright"), W = c.k ("width"), space = c.k ("space"); Vec e ((size_t) c.N, 0.0f); for (int i = c.z0; i < c.z0 + c.n; ++i) e[(size_t) i] = (float) (i - c.z0) / (float) c.n * c.amt[(size_t) i];
+        Stereo base (c.x);
+        if (md == 2)       // HYPE: las repeticiones se aceleran: 1/4, 1/8, 1/16, 1/32
+        {
+            Cells cells (c.x, c.z0, c.z0 + c.n); double t = 0; static const double ds[] = { 1, 0.5, 0.25, 0.125 }; int grab = -1, rep = 0, cur = -1;
+            while (t < c.n - 64) { const int lv = juce::jlimit (0, 3, (int) (t / c.n * 4.0)), L = (int) (ds[lv] * c.beat), a = c.z0 + (int) t; if (lv != cur || grab < 0 || rep >= 4) { if (cells.energy (a, a + L) > 0.06f * c.rms) { grab = a; rep = 0; } cur = lv; } if (grab >= 0) cells.play (a, L, grab, L, c.ms (3), {}); ++rep; t += ds[lv] * c.beat; }
+            auto q = cells.finish (c.amt, 1.0f); for (int i = 0; i < c.N; ++i) { const float w = cells.cover[(size_t) i]; base.L[(size_t) i] += (q.fx.L[(size_t) i] - base.L[(size_t) i]) * w; base.R[(size_t) i] += (q.fx.R[(size_t) i] - base.R[(size_t) i]) * w; }
+        }
+        Stereo y; y.resize (c.N);
+        if (md == 1)       // SHEPARD: capas que suben y se relevan: parece que nunca deja de subir
+            for (int k = -1; k <= 1; ++k) { const double turns = juce::jmax (1.0, std::round (c.n / c.beat / 4.0)); auto pos = [&, k] (int t) { const double p = juce::jlimit (0.0, 1.0, (double) (t - c.z0) / c.n) * turns; return (double) k + (p - std::floor (p)); }; auto v = shifted (base, c.sr, [&] (int t) { return H * pos (t); }); Smooth s; s.set (12, c.sr); for (int i = 0; i < c.N; ++i) { const double q = pos (i) - 0.0; const float g = s ((float) std::pow (std::cos (pi * juce::jlimit (-1.0, 1.0, q * 0.5 - 0.25 + 0.0) * 0.66), 2.0) * (k == 1 ? (float) (1.0 - (q - 1.0)) : k == -1 ? (float) (q + 1.0) : 1.0f)); y.L[(size_t) i] += v.L[(size_t) i] * g * 0.7f; y.R[(size_t) i] += v.R[(size_t) i] * g * 0.7f; } }
+        else { y = shifted (base, c.sr, [&] (int t) { return H * e[(size_t) t]; }); if (md == 0) { auto up = shifted (base, c.sr, [&] (int t) { return 12.0 + H * e[(size_t) t]; }); for (int i = 0; i < c.N; ++i) { y.L[(size_t) i] += up.L[(size_t) i] * 0.7f * e[(size_t) i]; y.R[(size_t) i] += up.R[(size_t) i] * 0.7f * e[(size_t) i]; } } }
+        matchLevel (y, c.x, c.z0, c.z0 + c.n, 0.5f, 2.0f); Svf f[2], a[2]; const int dl = c.ms (13);
+        Stereo z (y); for (int i = 0; i < c.N; ++i) { const float q = e[(size_t) i]; if ((i & 7) == 0) for (int ch = 0; ch < 2; ++ch) { f[ch].set (40 * std::exp2 (4.6 * q * br), 0.75, c.sr); a[ch].set (3500, 0.7, c.sr); } const float m = 0.5f * (y.L[(size_t) i] + y.R[(size_t) i]), d = i >= dl ? 0.5f * (y.L[(size_t) (i - dl)] + y.R[(size_t) (i - dl)]) : 0.0f, sd = 0.6f * W * q * d; float l = y.L[(size_t) i] + sd, r = y.R[(size_t) i] - sd; juce::ignoreUnused (m); f[0].tick (l); f[1].tick (r); l = (float) f[0].hp; r = (float) f[1].hp; a[0].tick (l); a[1].tick (r); z.L[(size_t) i] = l + 1.6f * br * q * (float) a[0].hp; z.R[(size_t) i] = r + 1.6f * br * q * (float) a[1].hp; }
+        FxOut o; Stereo send (z); for (int i = 0; i < c.N; ++i) { const float g = e[(size_t) i] * e[(size_t) i]; send.L[(size_t) i] *= g; send.R[(size_t) i] *= g; } const double rt = 0.8 + 4 * space; o.add = verb (send, juce::jmin (c.maxTail, (int) (rt * c.sr)), c.sr, sizeForDecay (rt), 0.15f, 8.0f, 300.0); gain (o.add, 2.0f * space);
+        o.fx = std::move (z); o.w.assign ((size_t) c.N, 0.0f); for (int i = c.z0; i < c.z0 + c.n; ++i) o.w[(size_t) i] = juce::jmin (1.0f, c.amt[(size_t) i] * c.k ("amt") * (md == 0 ? juce::jmin (1.0f, 12.0f * e[(size_t) i]) : 1.0f)); return o;
+    }
+
+    FxOut halo (const Ctx& c)
+    {
+        static const double up3[3][3] = { { 12, 12, 7 }, { 7, 12, 5 }, { 24, 5, 7 } }; const int md = juce::jlimit (0, 2, c.mode()); const float glow = c.k ("glow"), tone = c.k ("tone"); const double rt = c.val ("decay"); const auto in = sendIn (c); const int tail = juce::jmin (c.maxTail, (int) (rt * 1.3 * c.sr));
+        // la luz nace de la propia reverb: cada generacion vuelve a entrar mas aguda y mas tarde
+        auto gen = verb (in, tail, c.sr, sizeForDecay (rt), 0.5f - 0.4f * tone, 60.0f, 300.0); Stereo all (gen); gain (all, 0.45f);
+        for (int k = 0; k < 3; ++k) { const double st = up3[md][k]; auto up = pitchtime::warp (gen, gen.size(), c.sr, [] (int t) { return (double) t; }, [st] (int) { return st; }, 0, pitchtime::Mode::music); filterSt (up, true, 420.0 + 250.0 * k, 0.7, c.sr); filterSt (up, false, 7000 + 8000 * tone, 0.7, c.sr); Stereo late; mixIn (late, up, c.ms (70.0 * (k + 1)), 1.0f); late.resize (gen.size()); late.L.resize ((size_t) gen.size()); late.R.resize ((size_t) gen.size()); gen = verb (late, 0, c.sr, sizeForDecay (rt * 0.85), 0.3f - 0.25f * tone, 0.0f, 420.0); levelTo (gen, loudest (all)); mixIn (all, gen, 0, glow * (k == 0 ? 1.2f : k == 1 ? 0.8f : 0.4f)); }
+        chorusSt (all, c.sr, 2.8, 0.17); levelTo (all, activeRms (in, 0, c.N) * 0.95f * c.k ("amt")); FxOut o; o.add = std::move (all); return o;
+    }
+
+    FxOut spaceFx (const Ctx& c)
+    {
+        const int md = c.mode(); const float size = c.k ("size"), tone = c.k ("tone"), K = c.k ("amt"); const double R = slowBeats (c.idx ("rate")); FxOut o; Stereo y; y.resize (c.N); Vec m ((size_t) c.N); for (int i = 0; i < c.N; ++i) m[(size_t) i] = 0.5f * (c.x.L[(size_t) i] + c.x.R[(size_t) i]);
+        if (md == 0)       // WIDE: dos versiones de tu voz que no se parecen entre si; en mono vuelve a ser tu voz
+        {
+            Vec d (m); for (double t : { 5.1, 8.7, 13.9, 21.3 }) { const int D = c.ms (t * (0.6 + 0.9 * size)); Vec z ((size_t) D, 0.0f); int p = 0; for (auto& v : d) { const float q = z[(size_t) p], w = v + 0.6f * q; z[(size_t) p] = w; v = q - 0.6f * w; if (++p >= D) p = 0; } }
+            Svf hp; hp.set (190, 0.7, c.sr); for (int i = 0; i < c.N; ++i) { hp.tick (d[(size_t) i]); const float s = (float) hp.hp * (0.55f + 0.5f * size) * (0.85f + 0.15f * (float) std::sin (twoPi * c.beats (i) / R)); y.L[(size_t) i] = c.x.L[(size_t) i] + s; y.R[(size_t) i] = c.x.R[(size_t) i] - s; }
+        }
+        else if (md == 1)  // ORBIT: gira alrededor de tu cabeza: diferencia de tiempo, de nivel y sombra entre los oidos
+        {
+            Svf sh[2]; auto rd = [&] (double p) { const int a = (int) std::floor (p); if (a < 0 || a + 1 >= c.N) return 0.0f; const float f = (float) (p - a); return m[(size_t) a] + f * (m[(size_t) a + 1] - m[(size_t) a]); };
+            for (int i = 0; i < c.N; ++i) { const double th = twoPi * c.beats (i) / R, s = std::sin (th), back = 0.5 - 0.5 * std::cos (th); if ((i & 7) == 0) { sh[0].set (17000 * std::exp2 (-3.2 * (juce::jmax (0.0, s) + 0.35 * back)), 0.7, c.sr); sh[1].set (17000 * std::exp2 (-3.2 * (juce::jmax (0.0, -s) + 0.35 * back)), 0.7, c.sr); } const double itd = 0.00065 * c.sr; sh[0].tick (rd (i - itd * (1 + s))); sh[1].tick (rd (i - itd * (1 - s))); const double far = 1.0 - 0.25 * back; y.L[(size_t) i] = (float) (sh[0].lp * far * (1 - 0.55 * juce::jmax (0.0, s)) * 1.15); y.R[(size_t) i] = (float) (sh[1].lp * far * (1 - 0.55 * juce::jmax (0.0, -s)) * 1.15); }
+        }
+        else               // FAR: se aleja: menos directo, menos brillo, mas lugar
+        { Svf f; for (int i = 0; i < c.N; ++i) { const float a = c.amt[(size_t) i] * K * size; if ((i & 7) == 0) f.set (17000 * std::exp2 (-3.3 * a), 0.7, c.sr); f.tick (m[(size_t) i]); y.L[(size_t) i] = y.R[(size_t) i] = (float) f.lp * (1.0f - 0.72f * a); } }
+        const auto in = sendIn (c, K); const double rt = (md == 2 ? 1.6 : 0.5) + (md == 2 ? 5.0 : 2.2) * size; o.add = verb (in, juce::jmin (c.maxTail, (int) (rt * 1.1 * c.sr)), c.sr, sizeForDecay (rt), 0.8f - 0.65f * tone, md == 2 ? 70.0f : 18.0f); levelTo (o.add, activeRms (in, 0, c.N) * (md == 2 ? 0.95f : 0.42f) * (0.4f + 0.6f * size));
+        const float k = md == 2 ? 1.0f : K; o.fx = std::move (y); o.w.resize ((size_t) c.N); for (int i = 0; i < c.N; ++i) o.w[(size_t) i] = md == 2 ? juce::jmin (1.0f, 5.0f * c.amt[(size_t) i]) : c.amt[(size_t) i] * k; return o;
+    }
+
+    FxOut demonFx (const Ctx& c)
+    {
+        const bool hell = c.mode() == 2; const double S = std::round (c.val ("semi")); const float rage = c.k ("rage"), growl = c.k ("growl"), space = c.k ("space"); auto y = shifted (c.x, c.sr, [S] (int) { return S; }, hell ? -6.0 : -4.0);
+        if (hell) { mixIn (y, shifted (c.x, c.sr, [S] (int) { return S - 12.0; }, -5.0), 0, 0.9f); mixIn (y, shifted (c.x, c.sr, [S] (int) { return S + 0.35; }, 2.0), c.ms (14), 0.4f); }
+        // grunido: la garganta vibra entre 28 y 60 Hz, nunca igual
+        juce::Random r (66); double ph = 0, f = 38, tf = 38; for (int i = 0; i < c.N; ++i) { if ((i % c.ms (35)) == 0) tf = 28 + 32 * r.nextDouble(); f += (tf - f) * 0.0006; ph += twoPi * f / c.sr; if (ph > twoPi) ph -= twoPi; const float g = 1.0f - growl * (0.5f + 0.5f * (float) std::tanh (2.5 * std::sin (ph))); y.L[(size_t) i] *= g; y.R[(size_t) i] *= g; }
+        filterSt (y, true, 55, 0.7, c.sr); drive (y, (0.8f + 9.0f * rage * rage) / (c.rms * 2.0f), 0.15f); iir (y, IC::makePeakFilter (c.sr, 1500, 0.9, dbg (4.0f * rage))); iir (y, IC::makeLowShelf (c.sr, 160, 0.7, dbg (4.0f))); filterSt (y, false, 3600 + 3800 * rage, 0.7, c.sr); filterSt (y, false, 7500, 0.7, c.sr);
+        matchLevel (y, c.x, c.z0, c.z0 + c.n, 0.1f, 12.0f); FxOut o; Stereo s (y); for (int i = 0; i < c.N; ++i) { const float g = c.amt[(size_t) i] * rc ((float) juce::jmin (i, c.N - 1 - i) / (float) c.ms (4)); s.L[(size_t) i] *= g; s.R[(size_t) i] *= g; }
+        const double rt = 0.5 + 4 * space; o = insertOf (c, std::move (y), 1.0f); o.add = verb (s, juce::jmin (c.maxTail, (int) (rt * c.sr)), c.sr, sizeForDecay (rt), 0.85f, 20.0f, 90.0); gain (o.add, 1.6f * space); return o;
+    }
+
+    //==========================================================================
     // Efectos clasicos (y presets de la libreria) como un modulo mas de la cadena
     FxOut classicFx (const Ctx& c)
     {
         static const juce::StringArray inserts { "stutter", "pitch", "tape", "phone", "glitch", "eq", "filter", "distort" };
         const bool ins = inserts.contains (c.id), zone = zoneOnly (c.id) || (! isNew (c.l) && (c.id == "stutter" || c.id == "pitch")), moves = c.id == "eq" || c.id == "filter" || c.id == "distort";
-        const int a = zone ? c.z0 : 0, len = zone ? c.n : c.N; FxOut o; float diff = 0; for (int i = 0; i < c.N; i += 3) diff = juce::jmax (diff, std::abs (c.x.L[(size_t) i] - c.x.R[(size_t) i]));
+        const int a = zone ? c.z0 : 0, pad = c.id == "harmony" || c.id == "doubler" || c.id == "demon" ? c.ms (60) : 0, len = (zone ? c.n : c.N) + pad; FxOut o; float diff = 0; for (int i = 0; i < c.N; i += 3) diff = juce::jmax (diff, std::abs (c.x.L[(size_t) i] - c.x.R[(size_t) i]));
         const bool st = ins && diff > 1e-5f; juce::AudioBuffer<float> m (1, len); Result r[2];
         for (int ch = 0; ch < (st ? 2 : 1); ++ch)
         {
             auto* d = m.getWritePointer (0); const int f = c.ms (4);
-            for (int i = 0; i < len; ++i) { const size_t q = (size_t) (a + i); d[i] = st ? (ch ? c.x.R[q] : c.x.L[q]) : 0.5f * (c.x.L[q] + c.x.R[q]); if (! ins) d[i] *= c.amt[q] * rc ((float) juce::jmin (i, len - 1 - i) / (float) f); }
+            for (int i = len - pad; i < len; ++i) d[i] = 0.0f;
+            for (int i = 0; i < len - pad; ++i) { const size_t q = (size_t) (a + i); d[i] = st ? (ch ? c.x.R[q] : c.x.L[q]) : 0.5f * (c.x.L[q] + c.x.R[q]); if (! ins) d[i] *= c.amt[q] * rc ((float) juce::jmin (i, len - pad - 1 - i) / (float) f); }
             FxLayer one (c.l); one.curve = {}; renderClassic (m, { one }, c.sr, c.bpm, r[ch], ins && moves ? c.amt.data() + a : nullptr);
         }
         if (! ins)
@@ -937,7 +1260,21 @@ namespace
 
     FxOut run (const Ctx& c)
     {
+        if (isNew (c.l) && c.id == "demon" && c.mode() > 0) return demonFx (c);
         if (! isNew (c.l) || classic (c.id)) return classicFx (c);
+        if (c.id == "deepvox") return deepvox (c);
+        if (c.id == "highvox") return highvox (c);
+        if (c.id == "chop")    return chop (c);
+        if (c.id == "hall")    return hall (c);
+        if (c.id == "gate")    return gateFx (c);
+        if (c.id == "pan")     return panFx (c);
+        if (c.id == "warp")    return warpFx (c);
+        if (c.id == "aura")    return aura (c);
+        if (c.id == "shift")   return shiftFx (c);
+        if (c.id == "bend")    return bend (c);
+        if (c.id == "lift")    return lift (c);
+        if (c.id == "halo")    return halo (c);
+        if (c.id == "space")   return spaceFx (c);
         if (c.id == "stutter") return stutter (c);
         if (c.id == "rhythm")  return rhythm (c);
         if (c.id == "pitch")   return pitch (c);
@@ -992,7 +1329,7 @@ void renderChain (const Source& src, const std::vector<FxLayer>& layers, Result&
         }
         const auto sp = spec (l); const auto id = idOf (l);
         const float rms = juce::jmax (1e-4f, activeRms (x, z0, z0 + n));
-        Ctx c { l, sp, id, sr, bpm, beat, b0, z0, n, N, x, amt, rms, juce::jmax (0, juce::jmin (maxTail, total - u1)) };
+        Ctx c { l, sp, id, sr, bpm, beat, b0, z0, n, N, x, amt, rms, juce::jmax (0, juce::jmin (maxTail, total - u1)), edge };
         auto o = run (c);
 
         float og = 1.0f, mix = 1.0f, keepDry = 1.0f;

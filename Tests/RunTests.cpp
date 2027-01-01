@@ -252,6 +252,8 @@ bool waitRendered (LastBarFXProcessor& p, int ms = 20000)
 FxLayer card (const char* id, float a, float mix) { FxLayer l; l.presetKey = juce::String ("fx:") + id; l.name = id; l.values["a"] = a; l.values["mix"] = mix; return l; }
 } // namespace
 
+#include "EngineTests.h"
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -262,6 +264,13 @@ int main (int argc, char** argv)
     if (voices.empty()) { std::cout << "no hay voces en " << voicesDir.getFullPathName() << "\n"; return 2; }
     const double sr = 48000.0;
 
+    // Solo el motor nuevo: LastBarFXTests <voces> <reporte.md> --engine [carpeta para los WAV]
+    if (argc >= 4 && juce::String (argv[3]) == "--engine")
+    {
+        enginetests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, argc >= 5 && argv[4][0] != '-' ? juce::File::getCurrentWorkingDirectory().getChildFile (argv[4]) : juce::File(),
+                          argc >= 7 ? juce::String (argv[5]).getIntValue() : 0, argc >= 7 ? juce::String (argv[6]).getIntValue() : 1);      // parte i de n, para correr en paralelo
+        out.replaceWithText (report); return failures > 0 ? 1 : 0;
+    }
     if (argc >= 4 && juce::String (argv[3]) == "--fxdebug")
     {
         const int n = 24000;

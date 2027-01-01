@@ -70,7 +70,10 @@ namespace
 
     inline float rd (const std::vector<float>& v, double p)
     {
-        const int i = (int) std::floor (p), n = (int) v.size();
+        const int n = (int) v.size();
+        // el borde de la zona se refleja unos ms: un trozo que asoma por fuera no se corta en seco
+        if (p < 0 && p > -1500) p = -p; else if (p > n - 1 && p < n + 1500) p = 2.0 * (n - 1) - p;
+        const int i = (int) std::floor (p);
         if (i < 1 || i + 2 >= n) return i >= 0 && i < n ? v[(size_t) i] : 0.0f;
         const float f = (float) (p - i), a = v[(size_t) i - 1], b = v[(size_t) i], c = v[(size_t) i + 1], d = v[(size_t) i + 2];
         return b + 0.5f * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));     // Hermite
@@ -149,6 +152,8 @@ namespace
             }
             ts += juce::jmax (8.0, P / r);
         }
+        const int f = juce::jmin (outN / 4, (int) (0.003 * sr));
+        for (int i = 0; i < f; ++i) { const float g = 0.5f - 0.5f * (float) std::cos (juce::MathConstants<double>::pi * i / f); for (auto* c : { &out.L, &out.R }) { (*c)[(size_t) i] *= g; (*c)[(size_t) (outN - 1 - i)] *= g; } }
         return out;
     }
 
