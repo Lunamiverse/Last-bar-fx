@@ -8,6 +8,10 @@
 #include "PhraseDetector.h"
 #include "Timeline.h"
 #include "TailEngine.h"
+#include "Recorder.h"
+#include "Exporter.h"
+#include "ChainPresets.h"
+#include "TempoTools.h"
 
 //==============================================================================
 // Mide cuanto suena la cola de un preset (offline, en otro hilo) para igualar el volumen
@@ -30,7 +34,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "LUDDY"; }
+    const juce::String getName() const override { return "INSANE"; }
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
@@ -85,6 +89,14 @@ public:
     //==== LINEA DE TIEMPO (modo principal) ====
     Timeline timeline;
     std::atomic<bool> liveMode { false };
+    //==== VOICE DNA: que voz es. El plugin no puede oir si es lead o doble: lo dice el usuario, para toda la pista o solo unos compases ====
+    enum class Voice { none, lead, doubles, harmonies, adlibs };
+    struct VoiceTag { double start = 0, end = 0; Voice kind = Voice::none; };      // en segundos
+    Voice trackVoice = Voice::none;
+    std::vector<VoiceTag> voiceTags;
+    void tagVoice (double start, double end, Voice);        // end <= start = toda la pista
+    Voice voiceAt (double seconds) const;
+
     std::atomic<double> hostBpm { 0.0 };              // 0 = el host no lo dice
     std::atomic<int> sigNum { 4 }, sigDen { 4 };
     // pedir PLAY/STOP al host (solo si el host lo permite; se ejecuta en el hilo de audio)
@@ -94,14 +106,40 @@ public:
     // el tempo de FL SIEMPRE manda cuando FL lo da; el manual solo sirve si el host no manda tempo
     // Por defecto sigue a FL. En MANUAL (lo eliges tu, a proposito) manda tu numero; sin tempo del host, tambien.
     std::atomic<bool> bpmManual { false };
-    double effectiveBpm() const
+    double baseBpm() const
     {
         if (bpmManual.load() && manualBpm > 0) return manualBpm;
         return hostBpm.load() > 0 ? hostBpm.load() : (manualBpm > 0 ? manualBpm : 120.0);
-    }     // false = linea de tiempo; true = modo en vivo de antes
+    }
+    double effectiveBpm() const { return baseBpm() * tempoMult.load(); }
     FxLayer makeLayer (const juce::String& presetKey) const;   // preset + intensidad actual
-    static void renderLayers (const juce::AudioBuffer<float>& mono, const std::vector<FxLayer>& layers,
-                              double sr, double bpm, Timeline::RenderOut& out);
+    static void renderLayers (const Timeline::RenderIn&, Timeline::RenderOut& out);
+    // el reloj que leen todos los efectos ritmicos, la rejilla y los iconos
+    Tempo tempo() const { return { effectiveBpm(), (juce::int64) std::llround (beatOffsetMs.load() * 0.001 * juce::jmax (0.0, timeline.getSampleRate())) }; }
+
+    //==== SMART BPM ====
+    std::atomic<double> beatOffsetMs { 0.0 };         // mueve la rejilla (donde cae el tiempo 1)
+    std::atomic<double> tempoMult { 1.0 };            // 0.5, 1 o 2
+    std::atomic<bool> hostTempoMoves { false };       // FL tiene automatizado el tempo: se usa el ultimo valor
+    bool ignoresHost() const { return bpmManual.load() && manualBpm > 0 && hostBpm.load() > 0 && std::abs (manualBpm - hostBpm.load()) > 0.05; }
+    void setManualTempo (double bpm);                 // ajuste fino, tap o detectado: deja de seguir a FL si no coincide
+    void followHost();
+    struct Detection { tempotools::Estimate e; bool running = false, done = false; double seconds = 0; juce::int64 from = 0; };
+    const Detection& detection() const { return detected; }
+    void detectTempo (juce::int64 from = 0, juce::int64 to = 0);      // sobre la voz capturada, en segundo plano
+    void useDetected (bool bpmToo = true);            // aplica el tempo y el desfase detectados
+    void alignToTransients();                         // solo el desfase, con el tempo actual
+    std::function<void()> onTempo;                    // la pantalla se refresca
+    tempotools::Tap tapper;
+
+    //==== GRABADORA, SACAR AUDIO y CADENAS ====
+    Recorder recorder { timeline };
+    juce::File exportTo (const exporter::Options&, const juce::File& folder);       // {} si no habia nada que sacar
+    exporter::Clock exportClock() const { return { tempo(), 4.0 * sigNum.load() / juce::jmax (1, sigDen.load()) }; }
+    int exportBits = 24;
+    ChainPresets chains;
+    ChainPreset chainFromZone (int region, const juce::String& name, const juce::String& genre, const juce::String& description) const;
+    bool loadChain (const juce::String& key, int region);              // pone la cadena en esa zona (un paso de deshacer)
 
 private:
     void timerCallback() override;
@@ -113,6 +151,9 @@ private:
     std::vector<std::atomic<float>*> raw;    // alineado con paramSpecs()
     juce::String presetKey;
     Snapshot stable;
+    Detection detected; int detectRun = 0;
+    std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
+    Tempo usedTempo, seenTempo; int hostMoves = 0;
     juce::ValueTree slots[2];
     int activeSlot = 0;
 

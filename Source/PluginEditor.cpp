@@ -1,43 +1,28 @@
 #include "PluginEditor.h"
-#include "BinaryData.h"
+#include "InsaneArt.h"
 
-// LAST BAR FX: diseno "dark luxury". Superficies carbon, un solo acento violeta,
-// tipografia Inter embebida, jerarquia clara (INTENSIDAD domina), nada de brillos gratuitos.
+// Modo en vivo (deteccion automatica de finales de frase), con la paleta y la letra de INSANE.
 namespace
 {
     juce::String U (const char* s) { return juce::String::fromUTF8 (s); }
 
     // ---- paleta ----
-    const juce::Colour bgC      { 0xff111116 };   // fondo
-    const juce::Colour surfaceC { 0xff191921 };   // superficie secundaria
-    const juce::Colour raisedC  { 0xff22222c };   // superficie elevada
-    const juce::Colour violetC  { 0xffa879ff };   // violeta principal
-    const juce::Colour violet2C { 0xff7650b8 };   // violeta secundario
-    const juce::Colour textC    { 0xfff4f1fa };   // texto principal
-    const juce::Colour dimC     { 0xff92909e };   // texto secundario
-    const juce::Colour lineC    { 0xff30303b };   // bordes
-    const juce::Colour faintC   { 0xff5c5a68 };
+    const juce::Colour bgC      { 0xff060409 };   // fondo
+    const juce::Colour surfaceC { 0xff0d0a12 };   // superficie secundaria
+    const juce::Colour raisedC  { 0xff17131f };   // superficie elevada
+    const juce::Colour violetC  { 0xff8dff3a };   // acento: verde neon
+    const juce::Colour violet2C { 0xffff2bd6 };   // segundo acento: rosa
+    const juce::Colour textC    { 0xfff3f0ff };   // texto principal
+    const juce::Colour dimC     { 0xffa39cb5 };   // texto secundario
+    const juce::Colour lineC    { 0xff342d42 };   // bordes
+    const juce::Colour faintC   { 0xff665f78 };
     const juce::Colour cardC    = surfaceC;
     const juce::Colour okC      { 0xff63d9a0 };
     const juce::Colour warnC    { 0xffffc861 };
     const juce::Colour redC     { 0xffff5c6c };
 
-    juce::Typeface::Ptr interFace (int weight)   // 0 regular, 1 medium, 2 semibold
-    {
-        static juce::Typeface::Ptr faces[3] = {
-            juce::Typeface::createSystemTypefaceFor (BinaryData::InterRegular_ttf,  BinaryData::InterRegular_ttfSize),
-            juce::Typeface::createSystemTypefaceFor (BinaryData::InterMedium_ttf,   BinaryData::InterMedium_ttfSize),
-            juce::Typeface::createSystemTypefaceFor (BinaryData::InterSemiBold_ttf, BinaryData::InterSemiBold_ttfSize) };
-        return faces[juce::jlimit (0, 2, weight)];
-    }
-    juce::Font F (float h, bool bold = false, float kerning = 0.0f)
-    {
-        return juce::Font (juce::FontOptions (interFace (bold ? 2 : 0)).withHeight (h)).withExtraKerningFactor (kerning);
-    }
-    juce::Font FM (float h, float kerning = 0.0f)
-    {
-        return juce::Font (juce::FontOptions (interFace (1)).withHeight (h)).withExtraKerningFactor (kerning);
-    }
+    juce::Font F (float h, bool bold = false, float kerning = 0.0f) { return insane::art::font (h * 1.10f, bold, kerning * 0.5f); }
+    juce::Font FM (float h, float kerning = 0.0f)                   { return insane::art::font (h * 1.10f, true, kerning * 0.5f); }
     void caps (juce::Graphics& g, const juce::String& t, juce::Rectangle<int> r, juce::Colour c, float h = 10.5f,
                juce::Justification j = juce::Justification::centred)
     {
@@ -173,7 +158,7 @@ juce::Label* MinimalLookAndFeel::createSliderTextBox (juce::Slider& s)
     return l;
 }
 
-juce::Font MinimalLookAndFeel::getLabelFont (juce::Label& l) { return l.getFont().getTypefacePtr() == interFace (0) ? l.getFont() : FM (12.5f); }
+juce::Font MinimalLookAndFeel::getLabelFont (juce::Label& l) { return FM (l.getFont().getHeight() > 15.5f ? l.getFont().getHeight() / 1.1f : 12.5f); }
 juce::Font MinimalLookAndFeel::getAlertWindowMessageFont() { return F (14.0f); }
 juce::Font MinimalLookAndFeel::getAlertWindowTitleFont() { return F (16.0f, true); }
 juce::Font MinimalLookAndFeel::getTextButtonFont (juce::TextButton&, int) { return F (12.0f, true); }
@@ -1188,8 +1173,8 @@ void LastBarFXEditor::paintContent (juce::Graphics& g)
     {
         g.setFont (F (15.0f, true, 0.16f));
         g.setColour (textC);
-        g.drawText ("LUDDY", 24, 18, 120, 18, juce::Justification::centredLeft);
-        const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), "LUDDY");
+        g.drawText ("INSANE", 24, 18, 120, 18, juce::Justification::centredLeft);
+        const float w = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), "INSANE");
         g.setColour (violetC);
         g.drawText ("EN VIVO", 24 + (int) w + 7, 18, 90, 18, juce::Justification::centredLeft);
         text (g, "Deteccion automatica de finales", { 24, 37, 200, 14 }, dimC, F (11.0f));

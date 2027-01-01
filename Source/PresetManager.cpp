@@ -69,7 +69,7 @@ void PresetManager::toggleFavourite (const juce::String& key)
 {
     loadSettings();     // por si otra instancia del plugin cambio la lista
     if (favourites.contains (key)) favourites.removeString (key);
-    else if (find (key) != nullptr) favourites.addIfNotAlreadyThere (key);
+    else if (find (key) != nullptr || key.startsWith ("c:")) favourites.addIfNotAlreadyThere (key);
     saveSettings();
     sendChangeMessage();
 }

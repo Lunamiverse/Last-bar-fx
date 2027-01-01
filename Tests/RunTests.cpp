@@ -1,4 +1,4 @@
-// Pruebas automaticas de LAST BAR FX.
+// Pruebas automaticas de INSANE.
 // Uso: LastBarFXTests <carpeta_de_voces> <reporte.md>
 // Procesa audio real (voces generadas) con el procesador completo, igual que lo haria FL Studio.
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -7,7 +7,6 @@
 #include "../Source/PluginEditor.h"
 #include "../Source/FxRender.h"
 #include "../Source/StudioEditor.h"
-#include "../Source/Logo.h"
 #include "BinaryData.h"
 
 namespace
@@ -253,73 +252,15 @@ bool waitRendered (LastBarFXProcessor& p, int ms = 20000)
 FxLayer card (const char* id, float a, float mix) { FxLayer l; l.presetKey = juce::String ("fx:") + id; l.name = id; l.values["a"] = a; l.values["mix"] = mix; return l; }
 } // namespace
 
+#include "EngineTests.h"
+#include "ToolTests.h"
+#include "PanelTests.h"
+#include "ScreenTests.h"
+#include "FlexTests.h"
+#include "GridTests.h"
+
 int main (int argc, char** argv)
 {
-    // LastBarFXTests --logos <png>: los 6 simbolos minimos, planos primero
-    if (argc >= 3 && juce::String (argv[1]) == "--logos")
-    {
-        juce::ScopedJuceInitialiser_GUI gui;
-        auto semi = juce::Typeface::createSystemTypefaceFor (BinaryData::InterSemiBold_ttf, BinaryData::InterSemiBold_ttfSize);
-        auto reg  = juce::Typeface::createSystemTypefaceFor (BinaryData::InterRegular_ttf, BinaryData::InterRegular_ttfSize);
-        auto font = [&] (bool b, float h, float k) { return juce::Font (juce::FontOptions (b ? semi : reg).withHeight (h)).withExtraKerningFactor (k); };
-        const int W = 1600, rowH = 196, H = 96 + rowH * 6 + 10;
-        juce::Image img (juce::Image::ARGB, W, H, true);
-        juce::Graphics g (img);
-        const juce::Colour bg (0xff080a09), white (0xfff1f5f1), dim (0xff858d87), line (0xff1f2721), neon (0xff39ff14), paper (0xffeef0ee), ink (0xff0b0d0c);
-        g.fillAll (bg);
-        g.setColour (white); g.setFont (font (true, 18, 0.04f));
-        g.drawText ("LUDDY  /  6 simbolos minimos", 40, 22, 900, 26, juce::Justification::centredLeft);
-        g.setColour (dim); g.setFont (font (false, 11.5f, 0.06f));
-        g.drawText ("PLANO SIN EFECTOS   |   MONOCROMO   |   NEON COMO LUZ   |   32 PX   |   16 PX   |   CON NOMBRE", 40, 52, 1200, 16, juce::Justification::centredLeft);
-        for (int c = 0; c < 6; ++c)
-        {
-            const float y = 84.0f + c * rowH;
-            g.setColour (line); g.drawHorizontalLine ((int) y, 40, (float) W - 40);
-            g.setColour (white); g.setFont (font (true, 12, 0.14f));
-            g.drawText (juce::String (c + 1).paddedLeft ('0', 2) + "  " + luddy::logo::conceptName (c), 40, (int) y + 16, 260, 16, juce::Justification::centredLeft);
-            g.setColour (dim); g.setFont (font (false, 11, 0.0f));
-            g.drawFittedText (luddy::logo::conceptIdea (c), 40, (int) y + 38, 250, 60, juce::Justification::topLeft, 4);
-            // 1) plano, sin efectos (todo blanco)
-            auto t1 = juce::Rectangle<float> (320, y + 16, 164, 164);
-            luddy::logo::drawMark (g, c, t1.reduced (26), 1, bg);
-            // 2) monocromo negro sobre papel
-            auto t2 = juce::Rectangle<float> (500, y + 16, 164, 164);
-            g.setColour (paper); g.fillRect (t2);
-            { auto m = luddy::logo::markFor (c); const float sz = t2.reduced (26).getWidth();
-              auto T = juce::AffineTransform::scale (sz / 100).translated (t2.getX() + 26, t2.getY() + 26);
-              g.setColour (ink); g.fillPath (m.main, T); g.setColour (paper); g.fillPath (m.cut, T); g.setColour (ink); g.fillPath (m.accent, T); }
-            // 3) neon como luz: el detalle emite, con un halo minimo
-            auto t3 = juce::Rectangle<float> (680, y + 16, 164, 164);
-            { auto m = luddy::logo::markFor (c); const float sz = t3.reduced (26).getWidth();
-              auto T = juce::AffineTransform::scale (sz / 100).translated (t3.getX() + 26, t3.getY() + 26);
-              auto acc = m.accent; acc.applyTransform (T);
-              juce::DropShadow (neon.withAlpha (0.35f), 14, {}).drawForPath (g, acc);
-              g.setColour (white.withAlpha (0.92f)); g.fillPath (m.main, T);
-              g.setColour (neon); g.fillPath (acc); }
-            // 4) 32 px y 5) 16 px (tamano real, en un recuadro de icono)
-            auto i32 = juce::Rectangle<float> (880, y + 66, 32, 32);
-            g.setColour (juce::Colour (0xff0e110f)); g.fillRoundedRectangle (i32.expanded (10), 9);
-            luddy::logo::drawMark (g, c, i32, 0, juce::Colour (0xff0e110f));
-            auto i16 = juce::Rectangle<float> (950, y + 74, 16, 16);
-            g.setColour (juce::Colour (0xff0e110f)); g.fillRoundedRectangle (i16.expanded (6), 5);
-            luddy::logo::drawMark (g, c, i16, 0, juce::Colour (0xff0e110f));
-            // 6) con nombre: simbolo + LUDDY en Inter con espaciado amplio
-            const float lx = 1020, ly = y + 70;
-            luddy::logo::drawMark (g, c, { lx, ly, 40, 40 }, 0, bg);
-            g.setColour (white); g.setFont (font (true, 26, 0.32f));
-            g.drawText ("LUDDY", (int) lx + 58, (int) ly + 4, 240, 32, juce::Justification::centredLeft);
-            g.setColour (dim); g.setFont (font (false, 9.5f, 0.42f));
-            g.drawText ("VOCAL SIGNAL SYSTEM", (int) lx + 60, (int) ly + 36, 240, 12, juce::Justification::centredLeft);
-            luddy::logo::drawMark (g, c, { lx + 360, ly + 6, 28, 28 }, 1, bg);
-            g.setColour (white); g.setFont (font (true, 15, 0.32f));
-            g.drawText ("LUDDY", (int) lx + 400, (int) ly + 9, 160, 22, juce::Justification::centredLeft);
-        }
-        juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2]));
-        out.deleteFile();
-        juce::FileOutputStream fo (out); juce::PNGImageFormat png; png.writeImageToStream (img, fo);
-        std::printf ("logos guardados\n");
-        return 0;
-    }
     juce::ScopedJuceInitialiser_GUI gui;
     if (argc < 3) { std::cout << "uso: LastBarFXTests <voces> <reporte.md>\n"; return 2; }
     const juce::File voicesDir (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
@@ -328,6 +269,33 @@ int main (int argc, char** argv)
     if (voices.empty()) { std::cout << "no hay voces en " << voicesDir.getFullPathName() << "\n"; return 2; }
     const double sr = 48000.0;
 
+    // Solo el motor nuevo: LastBarFXTests <voces> <reporte.md> --engine [carpeta para los WAV]
+    if (argc >= 4 && juce::String (argv[3]) == "--engine")
+    {
+        enginetests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, argc >= 5 && argv[4][0] != '-' ? juce::File::getCurrentWorkingDirectory().getChildFile (argv[4]) : juce::File(),
+                          argc >= 7 ? juce::String (argv[5]).getIntValue() : 0, argc >= 7 ? juce::String (argv[6]).getIntValue() : 1);      // parte i de n, para correr en paralelo
+        out.replaceWithText (report); return failures > 0 ? 1 : 0;
+    }
+    // Solo el sistema de flexibilidad: LastBarFXTests <voces> <reporte.md> --flex
+    const Voice* fv = &voices[0]; for (auto& v : voices) if (v.name == "fem_melodica") fv = &v;
+    auto flex = [&] { flextests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, fv->audio); };
+    if (argc >= 4 && juce::String (argv[3]) == "--flex") { flex(); out.replaceWithText (report); return failures > 0 ? 1 : 0; }
+    // Smart BPM, grabadora, sacar audio y cadenas: --tools [parte] [partes]
+    if (argc >= 4 && juce::String (argv[3]) == "--tools")
+    {
+        tooltests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, voices, argc >= 6 ? juce::String (argv[4]).getIntValue() : 0, argc >= 6 ? juce::String (argv[5]).getIntValue() : 1);
+        out.replaceWithText (report); return failures > 0 ? 1 : 0;
+    }
+    if (argc >= 4 && juce::String (argv[3]) == "--screen")
+    {
+        screentests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, voices[1].audio); out.replaceWithText (report); return failures > 0 ? 1 : 0;
+    }
+    if (argc >= 4 && juce::String (argv[3]) == "--panels")
+    {
+        paneltests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, voices[1].audio); out.replaceWithText (report); return failures > 0 ? 1 : 0;
+    }
+    // Capturas del panel de flexibilidad: LastBarFXTests <voces> <prefijo> --flexpanel
+    if (argc >= 4 && juce::String (argv[3]) == "--flexpanel") { flextests::shots (fv->audio, out); return 0; }
     if (argc >= 4 && juce::String (argv[3]) == "--fxdebug")
     {
         const int n = 24000;
@@ -339,46 +307,89 @@ int main (int argc, char** argv)
         for (int k = 0; k < r.wet.getNumSamples(); k += 4000) std::cout << k + r.wetOffset << ": " << r.wet.getMagnitude (k, juce::jmin (4000, r.wet.getNumSamples() - k)) << "\n";
         return 0;
     }
-    // Captura de LUDDY: LastBarFXTests <voces> <png> --luddy <voz> [vacio|zonas|preset|live]
-    if (argc >= 5 && juce::String (argv[3]) == "--luddy")
+    // Captura de INSANE: LastBarFXTests <voces> <png> --insane <voz|todas> [vacio|maqueta|zonas|preset|live|consola|biblioteca|intro<seg>|zoom<n>] [escala]
+    if (argc >= 5 && juce::String (argv[3]) == "--insane")
     {
-        const Voice* v = &voices[0];
-        for (auto& vv : voices) if (vv.name == argv[4]) v = &vv;
         const juce::String mode = argc >= 6 ? argv[5] : "zonas";
+        juce::AudioBuffer<float> in (2, 0);
+        for (auto& vv : voices) if (vv.name == argv[4] || juce::String (argv[4]) == "todas")
+        {
+            const int at = in.getNumSamples(), n = vv.audio.getNumSamples();
+            in.setSize (2, at + (int) (0.4 * sr) + n, true, true, false);
+            for (int c = 0; c < 2; ++c) in.copyFrom (c, at + (int) (0.4 * sr), vv.audio, c, 0, n);
+        }
         LastBarFXProcessor p;
         MockHead head;
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
-        auto* le = dynamic_cast<luddy::Editor*> (ed.get());
-        if (le != nullptr && std::getenv ("LUDDY_STYLE") != nullptr) le->setStyleForTests (juce::String (std::getenv ("LUDDY_STYLE")).getIntValue());
-        if (le != nullptr) { if (mode.startsWith ("intro")) le->showIntroAtForTests (mode.fromFirstOccurrenceOf ("intro", false, false).getDoubleValue()); else le->skipIntroForTests(); }
+        auto* le = dynamic_cast<insane::Editor*> (ed.get());
+        if (le == nullptr) return 1;
+        le->setSize (insane::Editor::baseW, insane::Editor::baseH);
+        if (mode.startsWith ("intro")) le->showIntroAtForTests (mode.substring (5).getDoubleValue()); else le->skipIntroForTests();
         if (mode != "vacio")
         {
-            juce::AudioBuffer<float> in (2, v->audio.getNumSamples() + (int) (2 * sr)); in.clear();
-            for (int c = 0; c < 2; ++c) in.copyFrom (c, (int) (0.5 * sr), v->audio, c, 0, v->audio.getNumSamples());
             playTimeline (p, head, in, sr, 512);
             head.playing = false; juce::AudioBuffer<float> one (2, 512); one.clear(); juce::MidiBuffer m; p.processBlock (one, m);
-            juce::MessageManager::getInstance()->runDispatchLoopUntil (600);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (500);
             const auto ends = p.timeline.getEndings();
-            const char* order[] = { "reverse", "stutter", "throw", "phone", "demon" };
-            for (size_t i = 0; i < ends.size() && i < 5; ++i) p.timeline.addRegion (ends[i].start, ends[i].end, fx::makeCard (order[i]));
-            if (ends.size() > 1) p.timeline.addLayer (p.timeline.getRegions()[1].id, fx::makeCard ("reverb"));
-            waitRendered (p);
-            if (le != nullptr)
+            if (mode == "maqueta" || mode == "biblioteca" || mode.startsWith ("catalogo")) { const auto b = (juce::int64) le->barSamples(); le->setBars (b * 16, b * 24); }
+            else
             {
-                if (mode == "preset") le->setFxForTests ("preset");
-                else if (! p.timeline.getRegions().empty()) le->selectZone (p.timeline.getRegions()[1].id);
+                const char* order[] = { "reverse", "glitch", "throw", "phone", "demon" };
+                for (size_t i = 0; i < ends.size() && i < 5; ++i) p.timeline.addRegion (ends[i].start, ends[i].end, fx::makeCard (order[i]));
+                if (ends.size() > 1) p.timeline.addLayer (p.timeline.getRegions()[1].id, fx::makeCard ("reverb"));
+                waitRendered (p);
+                if (mode == "preset") le->setFxForTests ("preset"); else if (! p.timeline.getRegions().empty()) le->selectZone (p.timeline.getRegions()[1].id);
             }
-            // cabezal de FL sonando a mitad
-            head.playing = true; head.pos = (juce::int64) (in.getNumSamples() * 0.55);
-            p.timeline.uiPlaying.store (true); p.timeline.uiPlayPos.store (head.pos);
         }
-        if (le != nullptr) { le->tickForTests(); if (mode == "live") le->setLiveForTests (true); }
-        ed->setSize (luddy::Editor::baseW, luddy::Editor::baseH);
-        if (le != nullptr && mode.startsWith ("zoom")) { le->selectZone (0); for (int k = 0; k < mode.substring (4).getIntValue(); ++k) le->zoomStepForTests (1); le->tickForTests(); }
-        auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.5f);
+        if (mode == "live") le->setLiveForTests (true);
+        if (mode.startsWith ("dna"))
+        {
+            p.timeline.clearRegions(); le->selectZone (0); const auto b = le->barSamples(); const int k = mode.substring (3).getIntValue();
+            if (k > 0) { le->setVoice (k); } else for (int i = 0; i < 4; ++i) { le->setBars ((juce::int64) (b * 14 * i), (juce::int64) (b * 14 * (i + 1))); le->setVoice (i + 1); }
+            le->setBars ((juce::int64) (b * 16), (juce::int64) (b * 24));
+        }
+        if (mode.startsWith ("ola"))
+        {
+            p.timeline.clearRegions(); const auto b = le->barSamples(); const auto ids = juce::StringArray::fromTokens (mode.substring (4), "+", "");
+            for (int i = 0; i < ids.size(); ++i) p.timeline.addRegion ((juce::int64) (b * (10 + i * 2)), (juce::int64) (b * (11 + i * 2)), fx::makeCard (ids[i]));
+            waitRendered (p); le->selectZone (p.timeline.getRegions()[0].id); le->selectZone (0); le->setBars ((juce::int64) (b * 9.9), (juce::int64) (b * (10 + ids.size() * 2))); for (int q = 0; q < 2; ++q) le->zoomStepForTests (1); le->clearBarsForTests();
+        }
+        if (mode.startsWith ("subida")) { p.timeline.clearRegions(); const double at = mode == "subida1" ? 0.0 : 8.0 * le->barSamples(); const int z = p.timeline.addRegion ((juce::int64) at, (juce::int64) (at + le->barSamples()), fx::makeCard ("revverb")); waitRendered (p); le->selectZone (z); le->getPanelForTests().setView (mode == "subida2" ? insane::FxPanel::View::curve : insane::FxPanel::View::knobs); }
+        if (mode.startsWith ("fx-")) { p.timeline.clearRegions(); le->selectZone (0); le->setFxForTests (mode.substring (3)); }
+        if (mode.startsWith ("catalogo")) { le->previewCatalogueForTests(); le->getShelfForTests().jumpForTests (mode == "catalogo2" ? 9999.0f : 0.0f); }
+        // paneles de abajo con datos reales: curva | perillas | pasos | grabar
+        if (juce::StringArray { "curva", "perillas", "pasos", "grabar" }.contains (mode))
+        {
+            p.timeline.clearRegions(); const auto b = (juce::int64) le->barSamples(); int z = 0; using V = insane::FxPanel::View;
+            for (auto* id : { "reverb", "delay", "tremolo", "pitch" }) { auto l = enginetests::with (id); if (z == 0) z = p.timeline.addRegion (b * 6, b * 14, l); else p.timeline.addLayer (z, l); }
+            auto st = enginetests::with (mode == "pasos" ? "seq" : "stutter"); p.timeline.addLayer (z, st); waitRendered (p); le->selectZone (z); le->hostSelectLayer (mode == "curva" ? 2 : 4);
+            if (mode == "curva") le->hostChange ([] (FxLayer& l) { l.curve = Curve::make (Curve::wave, 32); l.curve.pts = { { 0, 0.27f }, { 0.2f, 0.92f }, { 0.46f, 0.3f }, { 0.7f, 0.91f }, { 0.86f, 0.47f }, { 1, 0.53f } }; l.curve.shape = Curve::wave; });
+            p.setManualTempo (127.83);
+            if (mode == "grabar") for (int k = 0; k < 2; ++k) { p.recorder.start (b * (15 + k)); juce::MidiBuffer m; for (int i = 0; i + 512 < 200000; i += 512) { juce::AudioBuffer<float> q (2, 512); for (int c = 0; c < 2; ++c) q.copyFrom (c, 0, in, c, i, 512); p.processBlock (q, m); } p.recorder.stop(); }
+            le->getPanelForTests().setView (mode == "perillas" ? V::knobs : mode == "pasos" ? V::steps : mode == "grabar" ? V::recorder : V::curve); juce::MessageManager::getInstance()->runDispatchLoopUntil (600);
+        }
+        if (mode.startsWith ("diseno")) { const insane::Layout ls[] = { { 1, 1.0f }, { 0, 1.0f }, { 0, 1.63f }, { 1, 1.3f } }; le->setLayout (ls[mode.getTrailingIntValue() & 3], false); }
+        if (mode.startsWith ("flex"))
+        {
+            p.timeline.clearRegions(); le->selectZone (0); const auto b = le->barSamples(); std::vector<SelRange> v; for (double x : { 9.0, 20.0, 28.5, 41.0 }) v.push_back ({ (juce::int64) (b * x), (juce::int64) (b * (x + 4 + std::fmod (x, 5.0))) }); p.timeline.selection.set (v); le->syncSelection(); le->setFxForTests ("tremolo"); le->applyFx(); waitRendered (p);
+            le->openFlex (true, mode.getTrailingIntValue()); p.timeline.saveMarker ("HOOKS");
+        }
+        if (mode == "consola") { le->setFxForTests ("stutter"); le->openConsoleForTests (true); }
+        if (mode == "biblioteca") { le->openLibraryForTests (true); le->getLibraryForTests().open ("f:Dark Trap Vibes"); }
+        if (mode == "cadena" || mode == "guardar") { le->openLibraryForTests (true); auto& lib = le->getLibraryForTests(); lib.open ("c:LAST WORD THROW"); if (mode == "guardar") { lib.canSave = true; lib.openSave(); } }
+        if (mode.startsWith ("zoom")) { le->selectZone (0); for (int k = 0; k < mode.substring (4).getIntValue(); ++k) le->zoomStepForTests (1); }
+        if (mode == "grid") { p.timeline.clearRegions(); le->selectZone (0); le->setGrid (4); const auto b = le->barSamples(); le->setBars ((juce::int64) (b * 9.375), (juce::int64) (b * 11.5)); for (int k = 0; k < 3; ++k) le->zoomStepForTests (1); }
+        if (mode == "rejilla") { std::cout << gridtests::run (p, *le, [] (const juce::String& s) { std::cout << s << "\n"; }) << " fallos\n"; return 0; }
+        const float scale = argc >= 7 ? juce::String (argv[6]).getFloatValue() : 1.0f;
+        for (int k = 0; k < 12; ++k) le->tickForTests();
+        if (mode.startsWith ("parpadeo")) { const float at[] = { 0.2f, 0.45f, 0.65f, 1.3f }; le->flickerForTests (0, at[mode.getTrailingIntValue() & 3]); }
+        auto img = le->createComponentSnapshot (le->getLocalBounds(), true, scale);
+        if (mode == "biblioteca" || mode == "cadena") { for (int k = 0; k < 60 && ! le->getLibraryForTests().wavesReady(); ++k) juce::MessageManager::getInstance()->runDispatchLoopUntil (50); le->tickForTests(); img = le->createComponentSnapshot (le->getLocalBounds(), true, scale); }
         juce::FileOutputStream os (out); os.setPosition (0); os.truncate();
         juce::PNGImageFormat().writeImageToStream (img, os);
-        std::cout << "captura guardada\n";
+        // coste de un cuadro completo (dibujar todo)
+        const auto t0 = juce::Time::getMillisecondCounterHiRes(); for (int k = 0; k < 20; ++k) { le->tickForTests(); }
+        const auto t1 = juce::Time::getMillisecondCounterHiRes(); std::cout << "captura guardada; calculo por cuadro " << (t1 - t0) / 20 << " ms\n";
         return 0;
     }
     // Captura de la interfaz con audio real pasando (para revisar el visualizador):
@@ -409,7 +420,7 @@ int main (int argc, char** argv)
     }
     const auto& factory = getFactoryPresets();
 
-    line ("# LAST BAR FX - Reporte de pruebas automaticas");
+    line ("# INSANE - Reporte de pruebas automaticas");
     line ("");
     line ("Fecha: " + juce::Time::getCurrentTime().toString (true, true) + "  ·  " + juce::String ((int) factory.size()) + " presets  ·  " + juce::String ((int) voices.size()) + " voces de prueba");
     line ("");
@@ -726,6 +737,7 @@ int main (int argc, char** argv)
                 head.playing = true;
                 return playTimeline (p, head, in, sr, 512, vary);
             };
+            std::vector<std::pair<juce::String, std::vector<double>>> sounds;
             for (auto& cardInfo : fx::cards())
             {
                 const juce::String id (cardInfo.id);
@@ -737,6 +749,7 @@ int main (int argc, char** argv)
                 for (int c = 0; c < 2; ++c) diff.addFrom (c, 0, in, c, 0, in.getNumSamples(), -1.0f);
                 bool nan = false; float pk = 0;
                 for (int c = 0; c < 2; ++c) for (int i = 0; i < out.getNumSamples(); ++i) { const float x = out.getSample (c, i); if (! std::isfinite (x)) nan = true; pk = juce::jmax (pk, std::abs (x)); }
+                sounds.push_back ({ cardInfo.name, fingerprint (out, { (double) e0.start / sr }, sr) });
                 const double lvl = momentaryMaxDb (diff, sr) - voiceDb;
                 const int clicks = countClicks (out) - countClicks (in);
                 juce::int64 firstDiff = -1;
@@ -745,9 +758,21 @@ int main (int argc, char** argv)
                 const double fd = (firstDiff - e0.start) / sr * 1000.0;
                 juce::String where; bool posOk = true;
                 const auto ms = [&] (double samples) { return juce::String (samples / sr * 1000.0, 1) + " ms"; };
-                if (id == "reverse") { posOk = firstDiff < e0.start - (juce::int64) (beat * 0.5); where = "crece desde " + ms ((double) (e0.start - firstDiff)) + " antes de la palabra"; }
-                else if (id == "revverb") { posOk = firstDiff >= e0.end - 1 && firstDiff < e0.end + (juce::int64) (0.02 * sr); where = "empieza al final de la parte (+" + ms ((double) (firstDiff - e0.end)) + ")"; }
-                else if (id == "stutter") { const auto sl = (juce::int64) (0.25 * beat); posOk = std::abs (firstDiff - (e0.start + sl)) < (juce::int64) (0.004 * sr); where = "1a repeticion a +" + juce::String (fd, 1) + " ms (1/16 = " + ms ((double) sl) + ")"; }
+                if (id == "reverse" || id == "revverb") { posOk = firstDiff < e0.start - (juce::int64) (beat * 0.5); where = "crece desde " + ms ((double) (e0.start - firstDiff)) + " antes de la palabra"; }
+                else if (const auto at = [&] () -> std::pair<double, const char*>
+                         {   // cuando debe empezar cada uno segun sus ajustes de fabrica (ms desde el inicio de la zona)
+                             const double st16 = beat / 4 / sr * 1000, len = (double) (e0.end - e0.start) / sr * 1000;
+                             if (id == "seq")     return { 2 * st16, "el primer corte del patron es el paso 3" };
+                             if (id == "freeze")  return { lay.values.at ("point") * len, "congela la vocal mas cercana a MOMENT" };
+                             if (id == "trail")   return { 2 * st16, "primer eco a 1/8" };
+                             if (id == "gate")    return { st16, "el paso 1 esta abierto; el 2 baja" };
+                             if (id == "shift")   return { 2 * st16, "la primera nota es la original; cambia a 1/8" };
+                             if (id == "bend")    return { (1.0 - lay.values.at ("time")) * len, "dobla el final" };
+                             if (id == "revtrem") return { 25, "pre-delay 25 ms" };
+                             if (id == "hall")    return { 45, "pre-delay 45 ms" };
+                             if (id == "halo")    return { 60, "pre-delay" };
+                             return { -1, "" };
+                         }(); at.first >= 0) { posOk = fd >= at.first - 1.0 && fd < at.first + (id == "seq" || id == "freeze" ? 124.0 : 70.0); where = juce::String (at.second) + " (esperado +" + juce::String (at.first, 1) + " ms, medido +" + juce::String (fd, 1) + " ms)"; }
                 else if (id == "tape") { const auto st = e0.start + (e0.end - e0.start) / 2; posOk = std::abs (firstDiff - st) < (juce::int64) (0.02 * sr); where = "frena desde la mitad de la parte (+" + juce::String (fd, 0) + " ms)"; }
                 else if (id == "throw" || id == "delay")
                 {
@@ -769,6 +794,11 @@ int main (int argc, char** argv)
                 check (ok, "efecto de linea de tiempo " + id);
             }
 
+            {   // efectos que se parecen demasiado entre si con sus ajustes de fabrica (0 = identicos)
+                std::vector<std::pair<double, juce::String>> near;
+                for (size_t a = 0; a < sounds.size(); ++a) for (size_t b = a + 1; b < sounds.size(); ++b) { double d = 0; const auto& x = sounds[a].second; const auto& y = sounds[b].second; for (size_t k = 0; k < x.size(); ++k) d += std::abs (x[k] - y[k]); near.push_back ({ d / (double) juce::jmax ((size_t) 1, x.size()), sounds[a].first + " ~ " + sounds[b].first }); }
+                std::sort (near.begin(), near.end()); line (""); line ("Efectos mas parecidos entre si:"); for (size_t k = 0; k < 10 && k < near.size(); ++k) line ("- " + near[k].second + " (" + juce::String (near[k].first, 3) + ")");
+            }
             // ---- capas: varios efectos a la vez en la misma parte + el mismo efecto dos veces + preset ----
             std::vector<FxLayer> stack;
             for (auto* id : { "stutter", "phone", "reverse", "throw", "reverb", "harmony" }) stack.push_back (fx::makeCard (id));
@@ -863,8 +893,9 @@ int main (int argc, char** argv)
         bool keepTabs = true, keepUndo = true, keepReopen = true, keepLong = true, zoomOk = false, trackpadOk = false;
         {
             std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor());
-            auto* le = dynamic_cast<luddy::Editor*> (ed.get());
+            auto* le = dynamic_cast<insane::Editor*> (ed.get());
             le->skipIntroForTests();
+            check (gridtests::run (p, *le, line) == 0, "rejilla libre y con iman");
             le->selectZone (zB);
             for (auto* fxId : { "throw", "reverse", "stutter", "preset", "phone", "delay", "reverb", "tape" })
             {
@@ -913,7 +944,7 @@ int main (int argc, char** argv)
         }
         {
             std::unique_ptr<juce::AudioProcessorEditor> ed2 (p.createEditor());   // FL cierra y abre la ventana
-            auto* le2 = dynamic_cast<luddy::Editor*> (ed2.get());
+            auto* le2 = dynamic_cast<insane::Editor*> (ed2.get());
             le2->skipIntroForTests();
             keepReopen = le2->getSelectedForTests() == zB;
         }
@@ -1028,6 +1059,8 @@ int main (int argc, char** argv)
             check (bpmOk, "bpm manual / sync");
         }
     }
+    flex();
+    screentests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, voices[1].audio);
     line ("");
     line ("---");
     line (failures == 0 ? "**Resultado: todas las comprobaciones pasaron.**" : "**Resultado: " + juce::String (failures) + " comprobaciones fallaron (ver ❌ arriba).**");

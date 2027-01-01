@@ -81,7 +81,8 @@ LastBarFXProcessor::LastBarFXProcessor()
     : AudioProcessor (BusesProperties()
                         .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "LastBarFX", createLayout())
+      apvts (*this, nullptr, "LastBarFX", createLayout()),
+      chains (presets.getPresetFolder().getSiblingFile ("Chains"))
 {
     for (auto& s : paramSpecs())
         raw.push_back (apvts.getRawParameterValue (s.id));
@@ -90,13 +91,15 @@ LastBarFXProcessor::LastBarFXProcessor()
     undo.clearUndoHistory();
     stable = takeSnapshot();
     timeline.renderFn = &LastBarFXProcessor::renderLayers;
-    timeline.tempoFn = [this] { return effectiveBpm(); };
+    timeline.tempoFn = [this] { return tempo(); };
+    timeline.onPrepared = [this] { recorder.placeAll(); };
     startTimerHz (5);
 }
 
 LastBarFXProcessor::~LastBarFXProcessor()
 {
     stopTimer();
+    alive->store (false);
     calibrator.removeAllJobs (true, 3000);
 }
 
@@ -129,6 +132,7 @@ void LastBarFXProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     tlGain.reset (sampleRate, 0.02);
     tlGain.setCurrentAndTargetValue (1.0f);
     timeline.prepare (sampleRate);
+    recorder.prepare (sampleRate);
     now = ringSize;
     detector.prepare (sampleRate);
     engine.prepare (sampleRate, maxBlock);
@@ -185,6 +189,9 @@ void LastBarFXProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
     // trozos de como mucho maxBlock: el host puede mandar bloques mas grandes de lo anunciado
     const int usable = juce::jmin (numIn, buffer.getNumChannels());
     float* chans[2] = { buffer.getWritePointer (0), buffer.getWritePointer (usable > 1 ? 1 : 0) };
+    recorder.process (chans[0], usable > 1 ? chans[1] : nullptr, n, tlPos, isPlaying && tlPos >= 0);
+    if (recorder.getState() == Recorder::State::recording && ! recorder.monitor.load (std::memory_order_relaxed)) { juce::FloatVectorOperations::clear (chans[0], n); if (chans[1] != chans[0]) juce::FloatVectorOperations::clear (chans[1], n); }
+    if (isPlaying && tlPos >= 0) recorder.addTakes (chans[0], usable > 1 ? chans[1] : nullptr, n, tlPos);
     for (int off = 0; off < n; off += maxBlock)
     {
         float* io[2] = { chans[0] + off, chans[1] + off };
@@ -462,8 +469,16 @@ void LastBarFXProcessor::timerCallback()
 {
     // linea de tiempo: el tempo de FL manda en los efectos (aunque la ventana este cerrada)
     {
-        const double b = effectiveBpm();
-        if (std::abs (b - timeline.bpm) > 0.01) { timeline.bpm = b; timeline.rerenderAll(); }
+        const auto now = tempo();
+        auto differs = [] (const Tempo& x, const Tempo& y) { return std::abs (x.bpm - y.bpm) > 0.004 || std::abs (x.offset - y.offset) > 2; };
+        // si el tempo se esta moviendo (automatizado en FL, o arrastrando), se espera a que pare para no rehacer todo sin fin
+        if (differs (now, seenTempo)) { seenTempo = now; if (! bpmManual.load()) hostMoves = juce::jmin (40, hostMoves + 4); }
+        else
+        {
+            hostMoves = juce::jmax (0, hostMoves - 1);
+            if (differs (now, usedTempo) || std::abs (now.bpm - timeline.bpm) > 0.004 || now.offset != timeline.gridOffset) { usedTempo = now; timeline.bpm = now.bpm; timeline.gridOffset = now.offset; timeline.rerenderAll(); }
+        }
+        if (const bool m = hostMoves > 10; m != hostTempoMoves.load()) { hostTempoMoves.store (m); if (onTempo) onTempo(); }
         timeline.maxWordMs = p ("wordMax");
         timeline.setDetection (p ("sens"), p ("gap"));
     }
@@ -512,6 +527,24 @@ const juce::String LastBarFXProcessor::getProgramName (int index)
     return juce::isPositiveAndBelow (index, (int) ps.size()) ? ps[(size_t) index].name : juce::String();
 }
 
+void LastBarFXProcessor::tagVoice (double a, double b, Voice kind)
+{
+    if (b <= a) { trackVoice = kind; voiceTags.clear(); return; }
+    std::vector<VoiceTag> keep;
+    for (auto& t : voiceTags)
+    {
+        if (t.end <= a || t.start >= b) { keep.push_back (t); continue; }
+        if (t.start < a) keep.push_back ({ t.start, a, t.kind });
+        if (t.end > b) keep.push_back ({ b, t.end, t.kind });
+    }
+    keep.push_back ({ a, b, kind }); voiceTags = std::move (keep);
+}
+LastBarFXProcessor::Voice LastBarFXProcessor::voiceAt (double s) const
+{
+    for (auto& t : voiceTags) if (s >= t.start && s < t.end) return t.kind;
+    return trackVoice;
+}
+
 void LastBarFXProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
@@ -525,8 +558,17 @@ void LastBarFXProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.removeChild (state.getChildWithName ("Timeline"), nullptr);
     state.appendChild (timeline.toValueTree(), nullptr);
     state.setProperty ("liveMode", liveMode.load(), nullptr);
+    state.removeChild (state.getChildWithName ("VoiceDNA"), nullptr);
+    juce::ValueTree vd ("VoiceDNA"); vd.setProperty ("track", (int) trackVoice, nullptr);
+    for (auto& v : voiceTags) { juce::ValueTree t ("Tag"); t.setProperty ("start", v.start, nullptr); t.setProperty ("end", v.end, nullptr); t.setProperty ("voice", (int) v.kind, nullptr); vd.appendChild (t, nullptr); }
+    state.appendChild (vd, nullptr);
     state.setProperty ("manualBpm", manualBpm, nullptr);
     state.setProperty ("bpmManual", bpmManual.load(), nullptr);
+    state.setProperty ("beatOffsetMs", beatOffsetMs.load(), nullptr);
+    state.setProperty ("tempoMult", tempoMult.load(), nullptr);
+    state.setProperty ("exportBits", exportBits, nullptr);
+    state.removeChild (state.getChildWithName ("Takes"), nullptr);
+    state.appendChild (recorder.toValueTree(), nullptr);
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -548,20 +590,32 @@ void LastBarFXProcessor::setStateInformation (const void* data, int sizeInBytes)
     }
     state.removeChild (s, nullptr);
     liveMode.store ((bool) state.getProperty ("liveMode", false));
+    {
+        auto vd = state.getChildWithName ("VoiceDNA"); auto kind = [] (const juce::var& v) { return (Voice) juce::jlimit (0, 4, (int) v); };
+        trackVoice = kind (vd.getProperty ("track", 0)); voiceTags.clear();
+        for (auto t : vd) voiceTags.push_back ({ (double) t.getProperty ("start", 0.0), (double) t.getProperty ("end", 0.0), kind (t.getProperty ("voice", 0)) });
+        state.removeChild (vd, nullptr);
+    }
     auto tlTree = state.getChildWithName ("Timeline").createCopy();
     state.removeChild (state.getChildWithName ("Timeline"), nullptr);
     state.removeProperty ("liveMode", nullptr);
     manualBpm = (double) state.getProperty ("manualBpm", 0.0);
     bpmManual.store ((bool) state.getProperty ("bpmManual", false));
+    beatOffsetMs.store (juce::jlimit (-4000.0, 4000.0, (double) state.getProperty ("beatOffsetMs", 0.0)));
+    { const double m = state.getProperty ("tempoMult", 1.0); tempoMult.store (m == 0.5 || m == 2.0 ? m : 1.0); }
+    exportBits = state.getProperty ("exportBits", 24);
+    auto takeTree = state.getChildWithName ("Takes").createCopy(); state.removeChild (state.getChildWithName ("Takes"), nullptr);
+    for (auto* k : { "beatOffsetMs", "tempoMult", "exportBits" }) state.removeProperty (k, nullptr);
     state.removeProperty ("manualBpm", nullptr);
     state.removeProperty ("bpmManual", nullptr);
     apvts.replaceState (state);
     timeline.fromValueTree (tlTree);
+    recorder.fromValueTree (takeTree);
     undo.clearUndoHistory();
     stable = takeSnapshot();
 }
 
-juce::AudioProcessorEditor* LastBarFXProcessor::createEditor() { return new luddy::Editor (*this); }
+juce::AudioProcessorEditor* LastBarFXProcessor::createEditor() { return new insane::Editor (*this); }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new LastBarFXProcessor(); }
 
@@ -577,12 +631,85 @@ FxLayer LastBarFXProcessor::makeLayer (const juce::String& key) const
 }
 
 // Hilo de fondo: renderiza la parte con todas sus capas (ver FxRender.cpp)
-void LastBarFXProcessor::renderLayers (const juce::AudioBuffer<float>& mono, const std::vector<FxLayer>& layers,
-                                       double sr, double tempo, Timeline::RenderOut& out)
+void LastBarFXProcessor::renderLayers (const Timeline::RenderIn& in, Timeline::RenderOut& out)
 {
     fx::Result r;
-    fx::render (mono, layers, sr, tempo, r);
+    fx::render (fx::Source { in.audio, in.sr, in.tempo.bpm, in.start, in.tempo.offset }, in.layers, r);
     out.wet = std::move (r.wet);
     out.wetOffset = r.wetOffset;
     out.dryGain = std::move (r.dryGain);
+}
+
+//==============================================================================
+// SMART BPM
+void LastBarFXProcessor::setManualTempo (double b)
+{
+    manualBpm = juce::jlimit (30.0, 300.0, std::round (b * 100.0) / 100.0);
+    bpmManual.store (true);
+    if (onTempo) onTempo();
+}
+
+void LastBarFXProcessor::followHost() { bpmManual.store (false); if (onTempo) onTempo(); }
+
+void LastBarFXProcessor::detectTempo (juce::int64 from, juce::int64 to)
+{
+    const double sr = timeline.getSampleRate(); if (sr <= 0 || detected.running) return;
+    if (to <= from) { from = 0; to = timeline.getMaxPos(); }
+    // se saltan los silencios largos del principio: el analisis empieza donde hay voz
+    while (from + 256 < to && timeline.getPeak ((int) (from >> Timeline::peakShift)) < 0.05f) from += 256;
+    auto x = std::make_shared<std::vector<float>> ((size_t) std::max<juce::int64> (0, to - from)); for (size_t i = 0; i < x->size(); ++i) (*x)[i] = timeline.getSampleAt (from + (juce::int64) i);
+    detected = {}; detected.running = true; detected.seconds = (double) x->size() / sr; detected.from = from; const int run = ++detectRun; if (onTempo) onTempo();
+    calibrator.addJob ([this, x, sr, from, run, a = alive, hint = hostBpm.load()]
+    {
+        auto e = tempotools::detect (tempotools::onsets (x->data(), (juce::int64) x->size(), sr), hint);
+        if (e.bpm > 0)
+        {
+            e.bpm = std::round (e.bpm * 100.0) / 100.0;                                                       // desfase respecto al inicio del proyecto
+            const double beat = 60000.0 / e.bpm; double o = std::fmod (e.offsetMs + (double) from * 1000.0 / sr, beat); if (o > beat / 2) o -= beat; if (o < -beat / 2) o += beat; e.offsetMs = o;
+        }
+        juce::MessageManager::callAsync ([this, a, e, run] { if (! a->load() || run != detectRun) return; detected.e = e; detected.running = false; detected.done = true; if (onTempo) onTempo(); });
+    });
+}
+
+void LastBarFXProcessor::useDetected (bool bpmToo)
+{
+    if (! detected.done || detected.e.bpm <= 0) return;
+    if (bpmToo)
+    {
+        if (hostBpm.load() > 0 && std::abs (hostBpm.load() - detected.e.bpm) < 0.06) bpmManual.store (false);      // es el de FL: seguirlo
+        else { manualBpm = juce::jlimit (30.0, 300.0, detected.e.bpm); bpmManual.store (true); }
+        tempoMult.store (1.0);
+    }
+    beatOffsetMs.store (detected.e.offsetMs);
+    if (onTempo) onTempo();
+}
+
+void LastBarFXProcessor::alignToTransients()
+{
+    const double sr = timeline.getSampleRate(); const auto n = timeline.getMaxPos(); if (sr <= 0 || n < (juce::int64) sr) return;
+    std::vector<float> x ((size_t) n); for (size_t i = 0; i < x.size(); ++i) x[i] = timeline.getSampleAt ((juce::int64) i);
+    beatOffsetMs.store (tempotools::alignOffsetMs (tempotools::onsets (x.data(), n, sr), effectiveBpm()));
+    if (onTempo) onTempo();
+}
+
+//==============================================================================
+juce::File LastBarFXProcessor::exportTo (const exporter::Options& o, const juce::File& folder)
+{
+    exporter::Audio a; if (! exporter::render (timeline, &recorder, o, exportClock(), a)) return {};
+    return exporter::write (a, folder, o.bits);
+}
+
+ChainPreset LastBarFXProcessor::chainFromZone (int region, const juce::String& name, const juce::String& genre, const juce::String& description) const
+{
+    ChainPreset p; p.name = name; p.genre = genre; p.description = description; p.tempoMult = tempoMult.load(); p.bpm = effectiveBpm();
+    if (auto* r = timeline.findRegion (region)) { p.layers = r->layers; if (! r->macros.empty()) p.macros = macros::toValueTree (r->macros); }
+    return p;
+}
+
+bool LastBarFXProcessor::loadChain (const juce::String& key, int region)
+{
+    auto* p = chains.find (key); if (p == nullptr || timeline.findRegion (region) == nullptr) return false;
+    timeline.pushUndo(); timeline.setLayers (region, p->layers); timeline.setMacros (region, macros::fromValueTree (p->macros));
+    if (std::abs (p->tempoMult - tempoMult.load()) > 0.01) { tempoMult.store (p->tempoMult); if (onTempo) onTempo(); }
+    return true;
 }

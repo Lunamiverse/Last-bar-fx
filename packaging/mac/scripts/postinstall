@@ -1,10 +1,11 @@
 #!/bin/bash
-# Quita la version vieja (Last Bar FX) para que FL no la muestre dos veces: LUDDY es el mismo plugin
-# (mismo identificador), asi tus proyectos viejos abren con LUDDY.
-rm -rf "/Library/Audio/Plug-Ins/VST3/Last Bar FX.vst3" "/Library/Audio/Plug-Ins/Components/Last Bar FX.component"
-for h in /Users/*; do
-  rm -rf "$h/Library/Audio/Plug-Ins/VST3/Last Bar FX.vst3" "$h/Library/Audio/Plug-Ins/Components/Last Bar FX.component" 2>/dev/null || true
-done
+# Quita las versiones viejas (Last Bar FX, LUDDY) para que FL no muestre el plugin varias veces: INSANE es el mismo
+# (mismo identificador), asi tus proyectos viejos abren con INSANE. Tus presets y ajustes no se tocan.
+clean() {
+  for n in "Last Bar FX" "LUDDY"; do rm -rf "$1/Library/Audio/Plug-Ins/VST3/$n.vst3" "$1/Library/Audio/Plug-Ins/Components/$n.component" 2>/dev/null || true; done
+}
+clean ""
+for h in /Users/*; do clean "$h"; done
 # Hace que macOS vuelva a escanear los Audio Units recien instalados.
 killall -9 AudioComponentRegistrar 2>/dev/null || true
 exit 0
