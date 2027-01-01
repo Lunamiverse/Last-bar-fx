@@ -76,12 +76,12 @@ Library::Library (LastBarFXProcessor& p) : proc (p)
 Library::~Library() { proc.presets.removeChangeListener (this); pool.removeAllJobs (true, 4000); }
 
 //==============================================================================
-juce::Rectangle<float> Library::panel() const { return { 112, 2, 868, 438 }; }
+juce::Rectangle<float> Library::panel() const { return { 112, 2, 1084, 438 }; }
 juce::Rectangle<float> Library::genreBox() const { const auto p = panel(); return { p.getX() + 12, p.getY() + 92, 158, 334 }; }
-juce::Rectangle<float> Library::listBox() const { const auto p = panel(); return { p.getX() + 176, p.getY() + 97, 396, 329 }; }
-juce::Rectangle<float> Library::detailBox() const { const auto p = panel(); return { p.getX() + 580, p.getY() + 97, 276, 329 }; }
+juce::Rectangle<float> Library::listBox() const { const auto p = panel(); return { p.getX() + 176, p.getY() + 97, 540, 329 }; }
+juce::Rectangle<float> Library::detailBox() const { const auto p = panel(); return { p.getX() + 724, p.getY() + 97, 348, 329 }; }
 juce::Rectangle<float> Library::loadRect() const { const auto d = detailBox(); return { d.getRight() - 184, d.getBottom() - 52, 178, 46 }; }
-juce::Rectangle<float> Library::searchRect() const { const auto p = panel(); return { p.getX() + (search.isVisible() ? 676.0f : 766.0f), p.getY() + 46, search.isVisible() ? 180.0f : 84.0f, 42 }; }
+juce::Rectangle<float> Library::searchRect() const { const auto p = panel(); return { p.getRight() - (search.isVisible() ? 192.0f : 102.0f), p.getY() + 46, search.isVisible() ? 180.0f : 84.0f, 42 }; }
 juce::Rectangle<float> Library::tabRect (int i) const { static const float c[] = { 211, 299, 390, 493, 612 }, w[] = { 64, 84, 76, 112, 104 }; const auto p = panel(); return { p.getX() + c[i] - w[i] * 0.5f, p.getY() + 50, w[i], 35 }; }
 juce::Rectangle<float> Library::genreRect (int i) const { const auto b = genreBox(); return { b.getX(), b.getY() + 4 + (float) i * 36.0f - gScroll, b.getWidth(), 35 }; }
 juce::Rectangle<float> Library::rowRect (int i) const { const auto b = listBox(); return { b.getX() + 7, b.getY() + 6 + (float) i * 39.6f - scroll, b.getWidth() - 14, 39.6f }; }
@@ -201,7 +201,7 @@ bool Library::tick (float)
 }
 
 //==============================================================================
-void Library::resized() { const auto s = searchRect(); juce::ignoreUnused (s); search.setBounds (juce::Rectangle<float> (panel().getX() + 684, panel().getY() + 52, 128, 30).toNearestInt()); }
+void Library::resized() { const auto s = searchRect(); juce::ignoreUnused (s); search.setBounds (juce::Rectangle<float> (panel().getRight() - 184, panel().getY() + 52, 128, 30).toNearestInt()); }
 
 void Library::paint (juce::Graphics& g)
 {

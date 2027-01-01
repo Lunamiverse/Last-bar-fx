@@ -44,9 +44,9 @@ namespace insane
         juce::String selectedKey() const { return current; }
         void loadSelected();
         bool wavesReady() const;
-        static juce::Rectangle<int> area() { return { 0, 0, 984, 444 }; }          // en el lienzo de la maqueta
+        static juce::Rectangle<int> area() { return { 0, 0, 1200, 444 }; }          // en el lienzo de la maqueta
         static juce::Rectangle<int> knobArea() { return { 54 - 62, 300 - 62, 124, 124 }; }
-        static juce::AffineTransform place() { return juce::AffineTransform::scale (1.26f).translated (116, 412); }      // del dibujo propio al lienzo
+        static juce::AffineTransform place() { return juce::AffineTransform::scale (1.09f).translated (98, 384); }      // del dibujo propio al lienzo
         struct Genre { juce::String label, icon; juce::StringArray names; int special = 0; };
         const std::vector<Genre>& getGenres() const { return genres; }
 
