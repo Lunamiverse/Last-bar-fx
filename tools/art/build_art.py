@@ -91,6 +91,7 @@ yy, xx = np.mgrid[0:H, 0:W].astype(np.float32); u = np.clip((yy - 742) / 112, 0,
 cv = rrect(106, 612, 892, 852, 16) * (xx > 106 + 110 * (1 - np.sqrt(np.clip(1 - u * u, 0, 1))))
 cv = np.maximum(cv, rrect(124, 806, 166, 832, 3))
 for m in (cv, rrect(927, 617, 1188, 842, 12), rrect(1212, 617, 1408, 846, 12)): fill(m, decay=.0016, feather=2)
+fill(rrect(163, 840, 197, 853, 4), decay=.0016, feather=1.5)          # restos del pie del eje de la curva
 
 big = np.clip(cv2.resize(plate, (W * 2, H * 2), interpolation=cv2.INTER_CUBIC), 0, 1)
 def enhance(a):

@@ -995,8 +995,25 @@ bool Shelf::tick (float dt)
 }
 void Shelf::Edge::paint (juce::Graphics& g)
 {
-    const auto r = getLocalBounds().toFloat(); const auto ink = juce::Colour (0xff030206); const float a = right ? r.getRight() : 0, b = right ? 0.0f : r.getRight();
-    g.setGradientFill (juce::ColourGradient (ink, right ? a - 14 : a + 14, 0, ink.withAlpha (0.0f), b, 0, false)); g.fillRect (r);
+    const auto r = getLocalBounds().toFloat();
+    if (back != nullptr && back->isValid())
+    {
+        // el trozo de carcasa que hay debajo, opaco en el borde y transparente hacia las casillas; se prepara una vez por tamano
+        const float k = (float) back->getWidth() / (float) art::baseW; const auto at = getPosition() + getParentComponent()->getPosition();
+        const int w = juce::roundToInt (r.getWidth() * k), h = juce::roundToInt (r.getHeight() * k);
+        if (cover.getWidth() != w || cover.getHeight() != h)
+        {
+            cover = juce::Image (juce::Image::ARGB, juce::jmax (1, w), juce::jmax (1, h), true, juce::SoftwareImageType());
+            { juce::Graphics c (cover); c.drawImageAt (*back, -juce::roundToInt ((float) at.x * k), -juce::roundToInt ((float) at.y * k)); }
+            juce::Image::BitmapData d (cover, juce::Image::BitmapData::readWrite);
+            for (int x = 0; x < d.width; ++x)
+            {
+                const float in = (float) (right ? d.width - 1 - x : x) / (float) d.width, t = juce::jlimit (0.0f, 1.0f, (1.0f - in) / 0.65f), a = t * t * (3.0f - 2.0f * t);
+                for (int y = 0; y < d.height; ++y) reinterpret_cast<juce::PixelARGB*> (d.getPixelPointer (x, y))->multiplyAlpha (a);
+            }
+        }
+        g.drawImage (cover, r);
+    }
     const auto c = isMouseOver() ? juce::Colours::white : art::lime; const float x = right ? r.getRight() - 13 : 13, d = right ? -1.0f : 1.0f; juce::Path p; p.startNewSubPath (x + d * 7, r.getCentreY() - 13); p.lineTo (x, r.getCentreY()); p.lineTo (x + d * 7, r.getCentreY() + 13);
     art::neonPath (g, p, c, art::green, 2.6f, 1.2f);
 }
