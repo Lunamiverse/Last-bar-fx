@@ -351,13 +351,13 @@ int main (int argc, char** argv)
         }
         if (mode.startsWith ("fx-")) { p.timeline.clearRegions(); le->selectZone (0); le->setFxForTests (mode.substring (3)); }
         if (mode.startsWith ("catalogo")) { le->previewCatalogueForTests(); le->getShelfForTests().jumpForTests (mode == "catalogo2" ? 9999.0f : 0.0f); }
-        // paneles de abajo con datos reales: cadena | perillas | pasos | grabar
-        if (juce::StringArray { "cadena", "perillas", "pasos", "grabar" }.contains (mode))
+        // paneles de abajo con datos reales: curva | perillas | pasos | grabar
+        if (juce::StringArray { "curva", "perillas", "pasos", "grabar" }.contains (mode))
         {
             p.timeline.clearRegions(); const auto b = (juce::int64) le->barSamples(); int z = 0; using V = insane::FxPanel::View;
             for (auto* id : { "reverb", "delay", "tremolo", "pitch" }) { auto l = enginetests::with (id); if (z == 0) z = p.timeline.addRegion (b * 6, b * 14, l); else p.timeline.addLayer (z, l); }
-            auto st = enginetests::with (mode == "pasos" ? "seq" : "stutter"); p.timeline.addLayer (z, st); waitRendered (p); le->selectZone (z); le->hostSelectLayer (mode == "cadena" ? 2 : 4);
-            if (mode == "cadena") le->hostChange ([] (FxLayer& l) { l.curve = Curve::make (Curve::wave, 32); l.curve.pts = { { 0, 0.27f }, { 0.2f, 0.92f }, { 0.46f, 0.3f }, { 0.7f, 0.91f }, { 0.86f, 0.47f }, { 1, 0.53f } }; l.curve.shape = Curve::wave; });
+            auto st = enginetests::with (mode == "pasos" ? "seq" : "stutter"); p.timeline.addLayer (z, st); waitRendered (p); le->selectZone (z); le->hostSelectLayer (mode == "curva" ? 2 : 4);
+            if (mode == "curva") le->hostChange ([] (FxLayer& l) { l.curve = Curve::make (Curve::wave, 32); l.curve.pts = { { 0, 0.27f }, { 0.2f, 0.92f }, { 0.46f, 0.3f }, { 0.7f, 0.91f }, { 0.86f, 0.47f }, { 1, 0.53f } }; l.curve.shape = Curve::wave; });
             p.setManualTempo (127.83);
             if (mode == "grabar") for (int k = 0; k < 2; ++k) { p.recorder.start (b * (15 + k)); juce::MidiBuffer m; for (int i = 0; i + 512 < 200000; i += 512) { juce::AudioBuffer<float> q (2, 512); for (int c = 0; c < 2; ++c) q.copyFrom (c, 0, in, c, i, 512); p.processBlock (q, m); } p.recorder.stop(); }
             le->getPanelForTests().setView (mode == "perillas" ? V::knobs : mode == "pasos" ? V::steps : mode == "grabar" ? V::recorder : V::curve); juce::MessageManager::getInstance()->runDispatchLoopUntil (600);
@@ -724,6 +724,7 @@ int main (int argc, char** argv)
                 head.playing = true;
                 return playTimeline (p, head, in, sr, 512, vary);
             };
+            std::vector<std::pair<juce::String, std::vector<double>>> sounds;
             for (auto& cardInfo : fx::cards())
             {
                 const juce::String id (cardInfo.id);
@@ -735,6 +736,7 @@ int main (int argc, char** argv)
                 for (int c = 0; c < 2; ++c) diff.addFrom (c, 0, in, c, 0, in.getNumSamples(), -1.0f);
                 bool nan = false; float pk = 0;
                 for (int c = 0; c < 2; ++c) for (int i = 0; i < out.getNumSamples(); ++i) { const float x = out.getSample (c, i); if (! std::isfinite (x)) nan = true; pk = juce::jmax (pk, std::abs (x)); }
+                sounds.push_back ({ cardInfo.name, fingerprint (out, { (double) e0.start / sr }, sr) });
                 const double lvl = momentaryMaxDb (diff, sr) - voiceDb;
                 const int clicks = countClicks (out) - countClicks (in);
                 juce::int64 firstDiff = -1;
@@ -780,6 +782,11 @@ int main (int argc, char** argv)
                 check (ok, "efecto de linea de tiempo " + id);
             }
 
+            {   // efectos que se parecen demasiado entre si con sus ajustes de fabrica (0 = identicos)
+                std::vector<std::pair<double, juce::String>> near;
+                for (size_t a = 0; a < sounds.size(); ++a) for (size_t b = a + 1; b < sounds.size(); ++b) { double d = 0; const auto& x = sounds[a].second; const auto& y = sounds[b].second; for (size_t k = 0; k < x.size(); ++k) d += std::abs (x[k] - y[k]); near.push_back ({ d / (double) juce::jmax ((size_t) 1, x.size()), sounds[a].first + " ~ " + sounds[b].first }); }
+                std::sort (near.begin(), near.end()); line (""); line ("Efectos mas parecidos entre si:"); for (size_t k = 0; k < 10 && k < near.size(); ++k) line ("- " + near[k].second + " (" + juce::String (near[k].first, 3) + ")");
+            }
             // ---- capas: varios efectos a la vez en la misma parte + el mismo efecto dos veces + preset ----
             std::vector<FxLayer> stack;
             for (auto* id : { "stutter", "phone", "reverse", "throw", "reverb", "harmony" }) stack.push_back (fx::makeCard (id));
