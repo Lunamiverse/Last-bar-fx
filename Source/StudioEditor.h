@@ -337,6 +337,7 @@ namespace insane
         void macroChanged (int k);
         bool macroInfo (int k, juce::String& id, float& v, juce::String& txt, juce::String& label) const;     // false = este efecto no lo usa
         FxLayer shownNew() const;
+        void loadChain (const juce::String& key);
         void modeClicked (int m);
         void stepClicked (int k);
         void applyToTargets (const std::function<void (FxLayer&)>& change);

@@ -311,6 +311,10 @@ namespace
         add (P ("Piano House Lift", "Vocal FX").gen ("House").desc ("Classic shiny plate with a quick 1/8 answer.").rev (0.62f, 0.5f, 0.1f, 12).echo (2, 0.3f).etone (11000).harm (12, 0.18f).tail (3.4f));
         add (P ("Festival Drop", "Vocal FX").gen ("Dance, Pop").desc ("Reversed build that explodes wide.").rvs().rev (0.95f, 0.7f, 0.2f).filt (2, 90, 2600, 1.3f).open (0.6f, 2.0f).tail (4.5f).trim (-2));
         add (P ("Chopped Dancer", "Vocal FX").gen ("Dance, House").desc ("Fast 1/16 chops with a robotic shine.").stutS (1, 16).dirt (0.3f, 0.12f).echo (2, 0.4f, true).tail (2.4f));
+        add (P ("Neon Circuit", "Vocal FX").gen ("Electronic").desc ("Metallic ring and crushed echoes that bounce in 1/16.").ring (220).dirt (0.25f, 0.28f).echo (1, 0.5f, true).etone (6500).rev (0.4f, 0.2f).tail (3.0f));
+        add (P ("Supersaw Choir", "Vocal FX").gen ("Electronic, Dance").desc ("Stacked octaves and fifths that open like a synth.").harm (12, 0.4f).harm2v (7, 0.32f).chor (0.6f).rev (0.85f, 0.5f, 0.15f).filt (1, 1200, 14000).open (0.8f, 2.0f).tail (5.0f).trim (-2));
+        add (P ("Acid Sweep", "Vocal FX").gen ("Electronic, House").desc ("Resonant filter that squelches down over dotted echoes.").filt (1, 7000, 260, 4.5f).echo (3, 0.5f).dirt (0.3f).rev (0.35f, 0.18f).tail (3.4f));
+        add (P ("Zero Gravity", "Vocal FX").gen ("Electronic, Experimental").desc ("The word freezes and floats an octave up.").frz().pitch (0, 12).rev (1.0f, 0.8f, 0.1f).wide (2.0f).tail (7.0f).trim (-3));
 
         return v;
     }
@@ -327,7 +331,7 @@ const juce::StringArray& allGenres()
     static const juce::StringArray g = [] {
         juce::StringArray a;
         for (auto* s : { "Trap", "Melodic Trap", "Drill", "UK Drill", "NY Drill", "Hip-Hop", "Boom Bap", "R&B", "Alternative R&B", "Soul",
-                         "Reggaetón", "Latin Trap", "Dembow", "Pop", "Hyperpop", "Afrobeats", "Dancehall", "Afrobeat", "Experimental", "Detroit", "House", "Dance" })
+                         "Reggaetón", "Latin Trap", "Dembow", "Pop", "Hyperpop", "Afrobeats", "Dancehall", "Afrobeat", "Experimental", "Detroit", "House", "Dance", "Electronic" })
             a.add (juce::String::fromUTF8 (s));
         return a;
     }();
@@ -355,7 +359,7 @@ juce::Colour getGenreColour (const juce::String& g)
     if (g.startsWith ("Reggae") || g == "Latin Trap" || g == "Dembow") return juce::Colour (0xff3dffd0);
     if (g == "Pop" || g == "Hyperpop")                          return juce::Colour (0xffff7af2);
     if (g.startsWith ("Afro") || g == "Dancehall")              return juce::Colour (0xffffa23d);
-    if (g == "House" || g == "Dance")                           return juce::Colour (0xffb6ff5c);
+    if (g == "House" || g == "Dance" || g == "Electronic")                           return juce::Colour (0xffb6ff5c);
     if (g == "Detroit")                                         return juce::Colour (0xff4da3ff);
     if (g == "Experimental")                                    return juce::Colour (0xff7ad7ff);
     if (g == "Favoritos")                                       return juce::Colour (0xffffd75e);

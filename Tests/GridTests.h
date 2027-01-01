@@ -1,6 +1,7 @@
 #pragma once
 // La rejilla: FREE deja la muestra exacta; con iman todo cae en la division elegida, al tempo de FL y con su desfase.
 #include "../Source/StudioEditor.h"
+#include "../Source/FxEngines.h"
 
 namespace gridtests
 {
@@ -57,7 +58,27 @@ namespace gridtests
             for (auto b = b0; b < b1; ++b) if (b < (juce::int64) mix.size() && mix[(size_t) b] >= 0) { ++seen; worst = juce::jmax (worst, (double) std::abs (mix[(size_t) b] * mix[(size_t) b] - juce::jmin (1.0f, out.getMagnitude ((int) ((b - b0) << Timeline::peakShift), 1 << Timeline::peakShift)))); }
             expect (seen > 0 && worst < 1e-4, "la onda sigue al audio procesado (" + juce::String (seen) + " bloques)");
         }
-        if (keepZone != 0) ed.selectZone (keepZone);
+
+        // BIBLIOTECA: generos, y guardar / cargar una cadena entera
+        {
+            auto& lib = ed.getLibraryForTests(); ed.openLibraryForTests (true);
+            juce::StringArray empty; for (int i = 0; i < (int) lib.getGenres().size(); ++i) if (lib.getGenres()[(size_t) i].special == 0) { lib.setGenre (i); if (lib.rowCount() == 0) empty.add (lib.getGenres()[(size_t) i].label); }
+            expect (empty.isEmpty(), "todos los generos de la biblioteca tienen presets " + empty.joinIntoString (", "));
+            lib.setGenre (0);
+            if (! tl.getRegions().empty())
+            {
+                const int z = tl.getRegions()[0].id; const auto before = tl.getRegions()[0].layers; tl.pushUndo();
+                auto a = fx::makeCard ("tremolo"), b = fx::makeCard ("hall"); a.values["depth"] = 0.37f; b.values["decay"] = 0.81f; a.curve = Curve::make (Curve::buildUp, 8); tl.setLayers (z, { a, b });
+                ed.selectZone (z); lib.openSave(); lib.fillSaveForTests ("PRUEBA CADENA", "Electronic", "solo para la prueba"); const auto key = lib.selectedKey();
+                expect (key.startsWith ("c:PRUEBA CADENA") && lib.shown().contains (key), "SAVE CHAIN la guarda y la ensena en la lista");
+                tl.setLayers (z, { fx::makeCard ("reverb") }); lib.loadSelected(); const auto* r = tl.findRegion (z);
+                expect (r != nullptr && r->layers.size() == 2 && r->layers[0].presetKey == "fx:tremolo" && r->layers[1].presetKey == "fx:hall" && std::abs (r->layers[0].values.at ("depth") - 0.37f) < 1e-5f && std::abs (r->layers[1].values.at ("decay") - 0.81f) < 1e-5f && r->layers[0].curve == a.curve, "LOAD devuelve efectos, orden, perillas y curva");
+                const int shown = lib.rowCount(); lib.setSearch ("prueba cadena"); expect (lib.rowCount() == 1 && shown > 1, "la busqueda la encuentra"); lib.setSearch ({});
+                expect (p.chains.remove (key), "la cadena propia se puede borrar"); tl.setLayers (z, before);
+            }
+            ed.openLibraryForTests (false);
+        }
+        ed.selectZone (keepZone);
         return bad;
     }
 }

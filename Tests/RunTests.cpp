@@ -341,13 +341,14 @@ int main (int argc, char** argv)
         if (mode.startsWith ("catalogo")) { le->previewCatalogueForTests(); le->getShelfForTests().jumpForTests (mode == "catalogo2" ? 9999.0f : 0.0f); }
         if (mode == "consola") { le->setFxForTests ("stutter"); le->openConsoleForTests (true); }
         if (mode == "biblioteca") { le->openLibraryForTests (true); le->getLibraryForTests().open ("f:Dark Trap Vibes"); }
+        if (mode == "cadena" || mode == "guardar") { le->openLibraryForTests (true); auto& lib = le->getLibraryForTests(); lib.open ("c:LAST WORD THROW"); if (mode == "guardar") { lib.canSave = true; lib.openSave(); } }
         if (mode.startsWith ("zoom")) { le->selectZone (0); for (int k = 0; k < mode.substring (4).getIntValue(); ++k) le->zoomStepForTests (1); }
         if (mode == "grid") { p.timeline.clearRegions(); le->selectZone (0); le->setGrid (4); const auto b = le->barSamples(); le->setBars ((juce::int64) (b * 9.375), (juce::int64) (b * 11.5)); for (int k = 0; k < 3; ++k) le->zoomStepForTests (1); }
         if (mode == "rejilla") { std::cout << gridtests::run (p, *le, [] (const juce::String& s) { std::cout << s << "\n"; }) << " fallos\n"; return 0; }
         const float scale = argc >= 7 ? juce::String (argv[6]).getFloatValue() : 1.0f;
         for (int k = 0; k < 12; ++k) le->tickForTests();
         auto img = le->createComponentSnapshot (le->getLocalBounds(), true, scale);
-        if (mode == "biblioteca") { for (int k = 0; k < 60 && ! le->getLibraryForTests().wavesReady(); ++k) juce::MessageManager::getInstance()->runDispatchLoopUntil (50); le->tickForTests(); img = le->createComponentSnapshot (le->getLocalBounds(), true, scale); }
+        if (mode == "biblioteca" || mode == "cadena") { for (int k = 0; k < 60 && ! le->getLibraryForTests().wavesReady(); ++k) juce::MessageManager::getInstance()->runDispatchLoopUntil (50); le->tickForTests(); img = le->createComponentSnapshot (le->getLocalBounds(), true, scale); }
         juce::FileOutputStream os (out); os.setPosition (0); os.truncate();
         juce::PNGImageFormat().writeImageToStream (img, os);
         // coste de un cuadro completo (dibujar todo)

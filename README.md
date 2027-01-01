@@ -32,9 +32,9 @@ Botón redondo = PLAY / STOP. Ranuras de la izquierda = zoom (también dos dedos
 | **REVERB** | de cuarto a catedral |
 | **REV REVERB** | la cola al revés crece después de la zona y se corta en tiempo |
 | **CHORUS**, **PITCH** (con formante), **HARMONY** | |
-| **PRESET** | cualquiera de los 139 presets de la librería (Genre DNA) como zona |
+| **PRESET** | cualquiera de los 143 presets de la librería (Genre DNA) como zona |
 
-Cada zona se prepara de antemano a partir de la voz capturada (en segundo plano, nunca en el hilo de audio) y se suma en su posición exacta. Latencia **0**. El modo anterior (detección automática en vivo con los 139 presets, A/B, Smart Mix…) sigue en el menú: *Modo en vivo*.
+Cada zona se prepara de antemano a partir de la voz capturada (en segundo plano, nunca en el hilo de audio) y se suma en su posición exacta. Latencia **0**. El modo anterior (detección automática en vivo con los 143 presets, A/B, Smart Mix…) sigue en el menú: *Modo en vivo*.
 
 ![Librería](docs/02-libreria.png)
 

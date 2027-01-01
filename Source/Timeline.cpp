@@ -236,7 +236,6 @@ void Timeline::renderMixdown (juce::int64 a, juce::int64 b, juce::AudioBuffer<fl
     }
 }
 
-<<<<<<< HEAD
 juce::uint32 Timeline::mixVersion() const
 {
     juce::uint32 h = (juce::uint32) rendered.size();
@@ -263,7 +262,8 @@ void Timeline::mixPeaks (std::vector<float>& out) const
         renderMixdown (a << peakShift, b << peakShift, buf); done = b;
         for (auto k = a; k < b; ++k) out[(size_t) k] = std::sqrt (juce::jmin (1.0f, buf.getMagnitude ((int) ((k - a) << peakShift), 1 << peakShift)));
     }
-=======
+}
+
 juce::Range<juce::int64> Timeline::soundingRange (juce::int64 a, juce::int64 b) const
 {
     juce::Range<juce::int64> r (a, b);
@@ -299,7 +299,6 @@ void Timeline::addAudio (juce::int64 pos, const juce::AudioBuffer<float>& in, fl
     captureVersion.fetch_add (1);
     if (mode != Write::fillEmpty) for (auto& z : regions) if (z.start < pos + n && z.end > pos) { copySource (z); requestRender (z.id); }
     if (onChange) onChange();
->>>>>>> origin/claude/project-thread-mm48a8
 }
 
 void Timeline::playRange (juce::int64 a, juce::int64 b, bool loop)
