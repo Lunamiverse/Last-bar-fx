@@ -183,7 +183,7 @@ const juce::Image* Library::wave (const juce::String& key, bool big)
     for (int x = 0; x < W; ++x)
     {
         const float u = (float) x / W; const int i = juce::jmin (239, (int) (u * 240)); auto& c = w.cols[(size_t) x]; c.h = e.h[(size_t) i] * 0.95f;
-        c.bright = juce::jlimit (0.0f, 1.0f, 0.35f * e.b[(size_t) i] + 0.5f + 0.5f * std::sin (tint * 6.28f + u * (3.0f + 2.5f * tint)) - 0.15f);
+        c.bright = tint + 0.42f * u + 0.16f * e.b[(size_t) i];
     }
     juce::Image im; for (int k = 0; k < 8; ++k) im = w.render (tint * 9.0, 0.03f, -1, 0, 0);
     im = im.createCopy();
@@ -209,14 +209,12 @@ void Library::paint (juce::Graphics& g)
 
     // columna izquierda: la casilla encendida y su perilla, como en la maqueta
     {
-        juce::Path c; c.startNewSubPath (4, 50); c.lineTo (P.getX() + 20, 50); c.lineTo (P.getX() + 20, 408); c.quadraticTo (46, 404, 20, 356); c.quadraticTo (4, 320, 4, 290); c.closeSubPath();
-        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff07050a), 0, 50, juce::Colour (0xff050307), 0, 400, false)); g.fillPath (c);
         art::drawTile (g, tileRect(), false, 1.0f); art::drawTile (g, tileRect(), true, 1.0f);
-        const auto t = tileRect(); art::drawFxIcon (g, tileFx, { t.getCentreX() - 17, t.getY() + 11, 34, 34 }, art::lime, art::green, 1.6f);
+        const auto t = tileRect(); art::drawFxIcon (g, tileFx, { t.getCentreX() - 17, t.getY() + 11, 34, 34 }, art::fxColours (tileFx).a, art::fxColours (tileFx).b, 1.6f);
         g.setFont (lab (tileName.length() > 8 ? 14.0f : 17.0f)); art::neonText (g, tileName, t.withTrimmedTop (48).withHeight (22), juce::Colour (0xffd4ff9a), juce::Justification::centred, 0.6f);
         // cuerpo de la perilla: el mismo de la foto
         const auto k = knobArea().translated (-area().getX(), -area().getY()).toFloat(); const float f = k.getWidth() / 170.0f; const juce::Point<float> kc = k.getCentre();
-        { juce::Graphics::ScopedSaveState ss (g); juce::Path e; e.addEllipse (kc.x - 57 * f, kc.y - 57 * f, 114 * f, 114 * f); g.reduceClipRegion (e); const auto& sh = art::shell(); g.drawImage (sh, (int) k.getX(), (int) k.getY(), (int) k.getWidth(), (int) k.getHeight(), (231 - 85) * 2, (890 - 85) * 2, 340, 340); }
+        juce::ignoreUnused (f);
         g.setFont (lab (17.0f)); art::neonText (g, "INTENSITY", { kc.x - 50, kc.y + 62, 100, 20 }, art::text, juce::Justification::centred, 0.2f);
         g.setColour (art::dim); g.setFont (lab (19.0f)); g.drawText ("-", juce::Rectangle<float> (kc.x - 52, kc.y + 42, 14, 18), juce::Justification::centred); g.drawText ("+", juce::Rectangle<float> (kc.x + 38, kc.y + 42, 14, 18), juce::Justification::centred);
     }

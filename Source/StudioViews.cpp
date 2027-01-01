@@ -256,7 +256,7 @@ void WaveView::fillColumns()
     }
     if (colsVersion == ver && juce::exactlyEqual (colsV0, v0) && juce::exactlyEqual (colsV1, v1) && (int) heat.cols.size() == n) return;
     colsVersion = ver; colsV0 = v0; colsV1 = v1;
-    const double spp = (v1 - v0) / n;
+    const double spp = (v1 - v0) / n, tot = juce::jmax (1.0, (double) tl.getMaxPos());
     heat.soft = juce::jlimit (0, 5, (int) std::round (std::log2 (juce::jmax (1.0, spp / 1200.0)) * 1.6));
     for (int x = 0; x < n; ++x)
     {
@@ -275,7 +275,8 @@ void WaveView::fillColumns()
             pk = pk * 0.55f + 0.45f * juce::jmin (pk, 1.5f * sum / (float) juce::jmax (1, cnt));         // de lejos: cuerpo ademas de pico
         }
         auto& c = heat.cols[(size_t) x];
-        c.h = juce::jmin (0.96f, std::pow (juce::jmin (1.0f, pk * displayGain), 0.85f) * 0.95f); c.bright = juce::jlimit (0.0f, 1.0f, (br / w - brLo) / (brHi - brLo));
+        c.h = juce::jmin (0.96f, std::pow (juce::jmin (1.0f, pk * displayGain), 0.85f) * 0.95f); // el tono recorre la cancion y el timbre de la voz lo empuja: grave hacia atras, agudo hacia delante
+        c.bright = (float) (s0 / tot) + 0.22f * (juce::jlimit (0.0f, 1.0f, (br / w - brLo) / (brHi - brLo)) - 0.4f);
     }
 }
 
@@ -390,7 +391,7 @@ void WaveView::paint (juce::Graphics& g)
         }
     }
 
-    art::scanlines (g, getLocalBounds().toFloat(), 0.20f);
+    art::scanlines (g, getLocalBounds().toFloat(), 0.05f);
     if (hint.isNotEmpty() && near)
     {
         g.setFont (lab (15.0f, false, 0.01f)); const float tw = juce::jmin (W.getWidth() - 30, (float) juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), hint) + 20);
@@ -626,6 +627,11 @@ void StripView::rebuild()
         c.addColour (0.07, juce::Colour (0xffff3cb0)); c.addColour (0.16, juce::Colour (0xff8a4dff)); c.addColour (0.24, juce::Colour (0xff3a6cff)); c.addColour (0.31, juce::Colour (0xff25b4e0)); c.addColour (0.37, juce::Colour (0xff3ad878));
         c.addColour (0.46, juce::Colour (0xffb4f03a)); c.addColour (0.55, juce::Colour (0xffffb03a)); c.addColour (0.61, juce::Colour (0xffff4a3a)); c.addColour (0.68, juce::Colour (0xffff2f9a)); c.addColour (0.76, juce::Colour (0xff7a48ff)); c.addColour (0.84, juce::Colour (0xff4a50ff)); c.addColour (0.92, juce::Colour (0xffb03cff)); return c; }();
     float mx = 0.02f; const int nb = tl.getNumPeakBlocks(); for (int b = 0; b < nb; ++b) mx = juce::jmax (mx, tl.getPeak (b));
+    for (int k = 0; k < 2; ++k)
+    {   // la luz de la franja, mas viva abajo
+        juce::Graphics::ScopedSaveState ss (g); juce::ColourGradient lg (hue); lg.point1 = { 0, 0 }; lg.point2 = { W, 0 }; lg.multiplyOpacity (0.07f); g.setGradientFill (lg);
+        for (int i = 0; i < 8; ++i) g.fillRect (0.0f, H * (0.45f + 0.065f * (float) i) + (float) k * 3, W, H);
+    }
     juce::Random rnd (7);
     const int n = (int) (W / 3.1f);
     for (int i = 0; i < n; ++i)

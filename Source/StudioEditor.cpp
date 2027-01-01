@@ -464,9 +464,9 @@ void Editor::placePanels()
 {
     const float c = consoleT * consoleT * (3 - 2 * consoleT), l = libraryT * libraryT * (3 - 2 * libraryT);
     console.setVisible (c > 0.01f); console.setAlpha (c); console.setBounds (consoleArea.translated (0, juce::roundToInt ((1 - c) * 26)));
-    library.setVisible (l > 0.01f); library.setAlpha (l); library.setBounds (Library::area().translated (0, juce::roundToInt ((1 - l) * 30)));
+    library.setVisible (l > 0.01f); library.setAlpha (l); library.setBounds (Library::area()); library.setTransform (Library::place().translated (0, (1 - l) * 30));
     auto& m = macros[0]; const bool small = l > 0.5f;                  // INTENSITY sigue a mano al lado de la biblioteca
-    m.setBounds (small ? Library::knobArea() : juce::Rectangle<int> (120, 120).withCentre (knobAt[0]));
+    m.setBounds (small ? Library::knobArea().toFloat().transformedBy (Library::place()).toNearestInt() : juce::Rectangle<int> (120, 120).withCentre (knobAt[0]));
     if (small) m.toFront (false); m.setAlpha (small ? l : 1.0f);
     for (auto& t : tiles) t->setVisible (l < 0.99f);
     for (int i = 1; i < 3; ++i) macros[(size_t) i].setVisible (l < 0.99f && c < 0.99f);

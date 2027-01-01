@@ -94,20 +94,19 @@ void drawTitle (juce::Graphics& g, const juce::String& t, juce::Rectangle<float>
 void drawTile (juce::Graphics& g, juce::Rectangle<float> r, bool lit, float alpha, juce::Colour colour)
 {
     if (alpha <= 0.004f) return;
-    const auto& m = tileImage (lit, colour);
-    const int w = m.getWidth(), h = m.getHeight(), c = 96;                  // esquina (px de la imagen, 2x)
-    const float k = 0.40f, q = (float) c * k, mg = 44.0f * k;                // margen de luz alrededor del marco
-    const auto o = r.expanded (mg);
-    const float xs[] = { o.getX(), o.getX() + q, o.getRight() - q, o.getRight() }, ys[] = { o.getY(), o.getY() + q, o.getBottom() - q, o.getBottom() };
-    const int sx[] = { 0, c, w - c, w }, sy[] = { 0, c, h - c, h };
-    // a una imagen intermedia exacta no hace falta: las piezas caen en pixeles enteros del lienzo
-    g.setOpacity (juce::jmin (1.0f, alpha));
-    for (int y = 0; y < 3; ++y) for (int x = 0; x < 3; ++x)
+    // se monta entera una vez (2x) y se guarda: dibujada a trozos se verian las juntas al escalar la ventana
+    const float mg = 18.0f; const auto o = r.expanded (mg); const int W = juce::roundToInt (o.getWidth() * 2), H = juce::roundToInt (o.getHeight() * 2);
+    static std::map<juce::uint64, juce::Image> cache; if (cache.size() > 160) cache.clear();
+    auto& im = cache[((juce::uint64) colour.getARGB() << 32) ^ ((juce::uint64) W << 17) ^ ((juce::uint64) H << 2) ^ (lit ? 1u : 0u)];
+    if (! im.isValid())
     {
-        const int dx = juce::roundToInt (xs[x]), dy = juce::roundToInt (ys[y]), dw = juce::roundToInt (xs[x + 1]) - dx, dh = juce::roundToInt (ys[y + 1]) - dy;
-        if (dw > 0 && dh > 0) g.drawImage (m, dx, dy, dw, dh, sx[x], sy[y], sx[x + 1] - sx[x], sy[y + 1] - sy[y]);
+        const auto& m = tileImage (lit, colour); const int w = m.getWidth(), h = m.getHeight(), c = 96, q = juce::roundToInt ((float) c * 0.40f * 2.0f);
+        const int xs[] = { 0, q, W - q, W }, ys[] = { 0, q, H - q, H }, sx[] = { 0, c, w - c, w }, sy[] = { 0, c, h - c, h };
+        im = juce::Image (juce::Image::ARGB, W, H, true, juce::SoftwareImageType()); juce::Graphics t (im); t.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        for (int y = 0; y < 3; ++y) for (int x = 0; x < 3; ++x)
+            if (xs[x + 1] > xs[x] && ys[y + 1] > ys[y]) t.drawImage (m, xs[x], ys[y], xs[x + 1] - xs[x], ys[y + 1] - ys[y], sx[x], sy[y], sx[x + 1] - sx[x], sy[y + 1] - sy[y]);
     }
-    g.setOpacity (1.0f);
+    g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality); g.setOpacity (juce::jmin (1.0f, alpha)); g.drawImage (im, o); g.setOpacity (1.0f);
 }
 
 // Un icono por efecto, del mismo trazo que los de la maqueta. Caja de 24 x 24.
