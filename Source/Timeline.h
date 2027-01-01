@@ -103,7 +103,13 @@ public:
     bool canRedo() const { return ! redoStack.empty(); }
     // PLAY / REPETIR dentro del plugin (con FL parado): voz capturada + zonas
     void playRange (juce::int64 a, juce::int64 b, bool loop);
-    void renderMixdown (juce::int64 a, juce::int64 b, juce::AudioBuffer<float>& out) const;   // voz + zonas
+    void renderMixdown (juce::int64 a, juce::int64 b, juce::AudioBuffer<float>& out, bool withDry = true, bool withWet = true) const;   // voz + zonas
+    // hasta donde llega el sonido de las zonas que empiezan dentro de [a, b) (colas), y desde donde (efectos que suenan antes)
+    juce::Range<juce::int64> soundingRange (juce::int64 a, juce::int64 b) const;
+    // tomas grabadas dentro del plugin: se escriben en la voz; las zonas que tocan se vuelven a preparar
+    enum class Write { add, replace, fillEmpty };
+    void addAudio (juce::int64 pos, const juce::AudioBuffer<float>& audio, float gain, Write mode);
+    std::function<void()> onPrepared;        // tras cambiar de frecuencia (la voz capturada se vacio)
     void clearCapture();
     juce::int64 getAuditionPos() const;     // -1 si no suena
     bool isRendered (int regionId) const;
@@ -140,6 +146,8 @@ public:
     std::map<juce::String, FxLayer> defaults;
     juce::String libraryKey;
 
+    static juce::ValueTree layerToTree (const FxLayer&);
+    static FxLayer layerFromTree (const juce::ValueTree&);
     juce::ValueTree toValueTree() const;
     void fromValueTree (const juce::ValueTree&);
 
