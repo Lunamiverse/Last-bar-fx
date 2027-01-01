@@ -197,6 +197,29 @@ namespace insane
         juce::Component row; Edge edges[2]; float pos = 0, target = 0, span = 0;
     };
 
+    // El letrero INSANE falla de vez en cuando, como un neon con mal contacto: uno o dos bajones suaves y otra vez quieto un buen rato
+    struct LogoFlicker
+    {
+        float dim = 0;                                         // 0 = encendido
+        bool active() const { return t >= 0; }
+        bool tick (float dt)                                   // true = hay que repintar
+        {
+            if (t < 0) { if ((wait -= dt) > 0) return false; t = 0; kind = rnd.nextInt (4); }
+            t += dt; const float was = dim; dim = shape (kind, t); if (t > 1.4f) { t = -1; dim = 0; wait = 9.0f + 15.0f * rnd.nextFloat(); }
+            return ! juce::approximatelyEqual (was, dim);
+        }
+        void start (int k) { t = 0; kind = k; }
+        static float shape (int kind, float t)
+        {
+            auto dip = [t] (float at, float down, float hold, float up, float depth) { const float q = t - at; return depth * (q <= 0 ? 0.0f : q < down ? q / down : q < down + hold ? 1.0f : juce::jmax (0.0f, 1 - (q - down - hold) / up)); };
+            if (kind == 0) return dip (0, 0.07f, 0.28f, 0.55f, 0.95f);                                               // se va y vuelve
+            if (kind == 1) return dip (0, 0.08f, 0.04f, 0.35f, 0.55f);                                               // un solo bajon
+            return juce::jmax (dip (0, 0.07f, 0.06f, 0.22f, 0.7f), dip (0.5f, 0.07f, 0.12f, 0.5f, kind == 2 ? 0.9f : 0.45f));      // dos: nunca mas, para que no canse la vista
+        }
+    private:
+        juce::Random rnd; float t = -1, wait = 5.0f; int kind = 0;
+    };
+
     // INTENSITY / MIX / SPEED: el cuerpo es la foto; el arco de neon, la marca y el valor son vivos
     class Macro : public juce::Slider
     {
@@ -327,7 +350,7 @@ namespace insane
         int getSelectedForTests() const { return selected; }
         void openLibraryForTests (bool on) { setLibrary (on); libraryT = on ? 1.0f : 0.0f; placePanels(); }
         Library& getLibraryForTests() { return library; }
-        void tickForTests() { frame (1.0f / 30.0f); }
+        void tickForTests() { frame (1.0f / 30.0f); } void flickerForTests (int kind, float t) { flicker.start (kind); flicker.tick (t); logoDim.repaint(); }
         void previewCatalogueForTests();
         Shelf& getShelfForTests() { return shelf; }
         void setFxForTests (const juce::String& id) { selectFx (id); }
@@ -424,7 +447,7 @@ namespace insane
         juce::Image plate;                                // carcasa al tamano exacto de la pantalla
         float plateScale = 0;
 
-        Painted content, edges[2], livePanel, scratches;
+        Painted content, edges[2], livePanel, scratches, logoDim; LogoFlicker flicker;
         float edgeAlpha[2] { -1, -1 };
         WaveView wave;
         StripView strip;
@@ -453,7 +476,6 @@ namespace insane
         FlexPanel flex { proc }; bool flexOpen = false; KeyMap keys; ZoneClip clip;
         int layerSel = 0;                                 // que efecto de la cadena se esta editando
         std::unique_ptr<juce::AlertWindow> askName;
-        float logoGlow = 0;
 
         Library library; bool libraryOpen = false; float libraryT = 0;
 

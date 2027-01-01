@@ -22,6 +22,12 @@ namespace screentests
     {
         const double sr = 48000; line (""); line ("## Pantalla flexible: varios tramos, atajos, panel y diseno");
         auto ok = [&] (bool b, const juce::String& s) { line ("- " + s + (b ? " ✅" : " ❌")); check (b, s); };
+        {   // el parpadeo del letrero: a veces, suave y sin destellos seguidos
+            insane::LogoFlicker f; const float dt = 1.0f / 30; int lit = 0, n = 30 * 600, events = 0, worst = 0; float gap = 0, maxGap = 0, was = 0, rise = 0; std::vector<int> dips; bool down = false;
+            for (int i = 0; i < n; ++i) { f.tick (dt); const float d = f.dim; if (d <= 0) { ++lit; gap += dt; } else { if (was <= 0 && gap > 2) { ++events; maxGap = juce::jmax (maxGap, gap); } gap = 0; } rise = juce::jmax (rise, was - d); if (! down && d > 0.3f) { down = true; dips.push_back (i); } if (d < 0.15f) down = false; was = d; }
+            for (size_t a = 0; a < dips.size(); ++a) { int c = 0; for (size_t b = a; b < dips.size() && dips[b] - dips[a] < 30; ++b) ++c; worst = juce::jmax (worst, c); }
+            ok (events >= 20 && events <= 65 && maxGap < 26, "INSANE parpadea a veces: " + juce::String (events) + " en 10 minutos, a ratos distintos"); ok (worst <= 2 && rise < 0.3f && lit > n * 9 / 10, "nunca mas de 2 bajones por segundo, vuelve suave y casi siempre esta quieto");
+        }
         LastBarFXProcessor p; MockHead h; h.bpm = 120; juce::AudioBuffer<float> in (2, (int) (sr * 16)); for (int c = 0; c < 2; ++c) for (int i = 0; i < in.getNumSamples(); ++i) in.setSample (c, i, voice.getSample (c, i % voice.getNumSamples()));
         playTimeline (p, h, in, sr, 512); h.playing = false; { juce::AudioBuffer<float> one (2, 512); one.clear(); juce::MidiBuffer m; p.processBlock (one, m); }
         std::unique_ptr<juce::AudioProcessorEditor> ed (p.createEditor()); auto& e = *dynamic_cast<insane::Editor*> (ed.get()); e.skipIntroForTests(); auto& tl = p.timeline; e.keysForTests().reset(); e.setLayout ({}); e.showAllForTests();

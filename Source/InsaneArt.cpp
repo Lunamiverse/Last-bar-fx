@@ -201,6 +201,18 @@ void drawLamp (juce::Graphics& g, Lamp l, float alpha)
 
 // las puntas de las letras cuelgan por delante del cristal
 void drawLogoTips (juce::Graphics& g) { static const auto t = load (BinaryData::letras_punta_png, BinaryData::letras_punta_pngSize); g.setOpacity (1.0f); g.drawImage (t, { 150, 114, 340, 44 }); }
+// el letrero sin luz: la misma forma de las letras, a oscuras
+void dimLogo (juce::Graphics& g, float v)
+{
+    if (v <= 0.004f) return;
+    static const auto mask = []      // la luz de las letras, mas llena: asi se apaga tambien el centro
+    {
+        auto o = lamp (Lamp::logo).createCopy(); juce::Image::BitmapData d (o, juce::Image::BitmapData::readWrite);
+        for (int y = 0; y < o.getHeight(); ++y) for (int x = 0; x < o.getWidth(); ++x) { auto* q = (juce::PixelARGB*) d.getPixelPointer (x, y); const int a = juce::jmin (255, q->getAlpha() * 5 / 2); q->setARGB ((juce::uint8) a, (juce::uint8) (a * 7 / 255), (juce::uint8) (a * 11 / 255), (juce::uint8) (a * 5 / 255)); }
+        return o;
+    }();
+    g.setOpacity (juce::jmin (0.8f, v * 0.8f)); g.drawImage (mask, lampArea (Lamp::logo));
+}
 void drawScratches (juce::Graphics& g, juce::Rectangle<float> area, float alpha)
 {
     static const auto im = []

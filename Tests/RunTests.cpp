@@ -381,6 +381,7 @@ int main (int argc, char** argv)
         if (mode == "rejilla") { std::cout << gridtests::run (p, *le, [] (const juce::String& s) { std::cout << s << "\n"; }) << " fallos\n"; return 0; }
         const float scale = argc >= 7 ? juce::String (argv[6]).getFloatValue() : 1.0f;
         for (int k = 0; k < 12; ++k) le->tickForTests();
+        if (mode.startsWith ("parpadeo")) { const float at[] = { 0.2f, 0.45f, 0.65f, 1.3f }; le->flickerForTests (0, at[mode.getTrailingIntValue() & 3]); }
         auto img = le->createComponentSnapshot (le->getLocalBounds(), true, scale);
         if (mode == "biblioteca" || mode == "cadena") { for (int k = 0; k < 60 && ! le->getLibraryForTests().wavesReady(); ++k) juce::MessageManager::getInstance()->runDispatchLoopUntil (50); le->tickForTests(); img = le->createComponentSnapshot (le->getLocalBounds(), true, scale); }
         juce::FileOutputStream os (out); os.setPosition (0); os.truncate();

@@ -90,6 +90,7 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
 
     intensity.core = art::lime; intensity.halo = art::green; intensity.label = "INTENSITY"; intensity.onValueChange = [this] { intensityChanged(); }; intensity.onDragStart = [this] { hostBegin(); }; content.addChildComponent (intensity);
     for (auto* c : std::initializer_list<juce::Component*> { &fxPanel, &smartBpm, &fxChain }) content.addAndMakeVisible (c);
+    content.addAndMakeVisible (logoDim); logoDim.setInterceptsMouseClicks (false, false); logoDim.painter = [this] (juce::Graphics& g) { g.setOrigin (-logoDim.getX(), -logoDim.getY()); art::dimLogo (g, flicker.dim); };
     content.addAndMakeVisible (scratches); scratches.setInterceptsMouseClicks (false, false);       // el cristal gastado de la maqueta: por encima de la onda y de la curva
     scratches.painter = [this] (juce::Graphics& g)
     {
@@ -97,6 +98,7 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
         if (! fxPanel.isVisible() || fxPanel.getView() != FxPanel::View::curve) return;
         juce::Graphics::ScopedSaveState ss (g); g.addTransform (fxPanel.getTransform()); const auto r = FxPanel::plot() + fxPanel.getPosition().toFloat(); if (g.clipRegionIntersects (r.toNearestInt())) art::drawScratches (g, r, 0.75f);
     };
+    logoDim.toFront (false);      // las puntas que cuelgan se apagan con las demas
     for (int i = 0; i < 2; ++i) { auto& sp = splitters[i]; sp.ed = this; sp.index = i; sp.setMouseCursor (juce::MouseCursor::UpDownResizeCursor); sp.setTooltip (i == 0 ? "Arrastra: mas onda o mas filas de efectos. Doble clic: pantalla normal" : "Arrastra: curva mas grande. Doble clic: pantalla normal"); content.addAndMakeVisible (sp); }
     content.addChildComponent (flex); flex.onClose = [this] { openFlex (false); }; flex.onZones = [this] { zonesChanged(); if (selected != 0) selectZone (selected); }; flex.onSelection = [this] { syncSelection(); }; flex.pasteAt = [this] { return wave.cursor; };
     flex.keys = &keys; flex.onKeys = [this] { if (settings != nullptr) { settings->setValue ("keys", keys.toString()); settings->saveIfNeeded(); } };
@@ -906,7 +908,7 @@ void Editor::timerCallback()
 {
     const double now = juce::Time::getMillisecondCounterHiRes() * 0.001; const float dt = lastFrameMs > 0 ? (float) juce::jlimit (0.005, 0.1, now - lastFrameMs) : 0.033f; lastFrameMs = now;
     auto& tl = proc.timeline;
-    const bool live = tl.uiPlaying.load() || proc.recorder.isRecording() || tl.isAuditioning() || wave.anim < 1 || wave.drag != WaveView::Drag::none;
+    const bool live = tl.uiPlaying.load() || proc.recorder.isRecording() || tl.isAuditioning() || wave.anim < 1 || wave.drag != WaveView::Drag::none || flicker.active();
     ++frameCount; if (! live && (frameCount & 1)) { return; }              // en reposo, la mitad de cuadros: la luz solo respira
     frame (live ? dt : dt * 2);
 }
@@ -923,6 +925,7 @@ void Editor::frame (float dt)
     if (hasBars() != ! parts().empty() || (hasBars() && (selA != parts().front().a || selB != parts().back().b))) syncSelection();      // otro proyecto u otra frecuencia
     updateStatus();
     if (livePanel.isVisible()) return;
+    if (! intro.isVisible() && flicker.tick (dt)) logoDim.repaint();
     wave.tick (clock, dt); strip.tick (clock);
     for (auto* l : lamps) l->tick (clock, dt, liveLevel * 0.6f);
     shelf.tick (dt);
@@ -959,7 +962,7 @@ void Editor::resized()
     content.setBounds (0, 0, baseW, baseH); content.setTransform (juce::AffineTransform::scale (s)); intro.setBounds (getLocalBounds());
     edges[0].setBounds (art::lampArea (art::Lamp::edgeGreen).toNearestInt()); edges[1].setBounds (art::lampArea (art::Lamp::edgePink).toNearestInt());
     gridSwitch.setBounds (800, 60, 150, 33); voiceChip.setBounds (1217, 47, 84, 33);
-    status.setBounds (640, 57, 158, 38); scratches.setBounds (content.getLocalBounds());
+    status.setBounds (640, 57, 158, 38); scratches.setBounds (content.getLocalBounds()); logoDim.setBounds (art::lampArea (art::Lamp::logo).toNearestInt());
     libraryB.setBounds (art::lampArea (art::Lamp::bars).toNearestInt()); gearB.setBounds (art::lampArea (art::Lamp::gear).toNearestInt());
     selectB.setBounds (art::lampArea (art::Lamp::select).toNearestInt()); applyB.setBounds (art::lampArea (art::Lamp::apply).toNearestInt()); starB.setBounds (art::lampArea (art::Lamp::star).toNearestInt());
     undoL.setBounds (610, 836, 100, 50); redoL.setBounds (808, 836, 100, 50);
