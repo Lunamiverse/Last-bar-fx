@@ -255,6 +255,7 @@ FxLayer card (const char* id, float a, float mix) { FxLayer l; l.presetKey = juc
 #include "EngineTests.h"
 #include "ToolTests.h"
 #include "PanelTests.h"
+#include "ScreenTests.h"
 #include "FlexTests.h"
 #include "GridTests.h"
 
@@ -284,6 +285,10 @@ int main (int argc, char** argv)
     {
         tooltests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, voices, argc >= 6 ? juce::String (argv[4]).getIntValue() : 0, argc >= 6 ? juce::String (argv[5]).getIntValue() : 1);
         out.replaceWithText (report); return failures > 0 ? 1 : 0;
+    }
+    if (argc >= 4 && juce::String (argv[3]) == "--screen")
+    {
+        screentests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, voices[1].audio); out.replaceWithText (report); return failures > 0 ? 1 : 0;
     }
     if (argc >= 4 && juce::String (argv[3]) == "--panels")
     {
@@ -361,6 +366,12 @@ int main (int argc, char** argv)
             p.setManualTempo (127.83);
             if (mode == "grabar") for (int k = 0; k < 2; ++k) { p.recorder.start (b * (15 + k)); juce::MidiBuffer m; for (int i = 0; i + 512 < 200000; i += 512) { juce::AudioBuffer<float> q (2, 512); for (int c = 0; c < 2; ++c) q.copyFrom (c, 0, in, c, i, 512); p.processBlock (q, m); } p.recorder.stop(); }
             le->getPanelForTests().setView (mode == "perillas" ? V::knobs : mode == "pasos" ? V::steps : mode == "grabar" ? V::recorder : V::curve); juce::MessageManager::getInstance()->runDispatchLoopUntil (600);
+        }
+        if (mode.startsWith ("diseno")) { const insane::Layout ls[] = { { 1, 1.0f }, { 0, 1.0f }, { 0, 1.63f }, { 1, 1.3f } }; le->setLayout (ls[mode.getTrailingIntValue() & 3], false); }
+        if (mode.startsWith ("flex"))
+        {
+            p.timeline.clearRegions(); le->selectZone (0); const auto b = le->barSamples(); std::vector<SelRange> v; for (double x : { 9.0, 20.0, 28.5, 41.0 }) v.push_back ({ (juce::int64) (b * x), (juce::int64) (b * (x + 4 + std::fmod (x, 5.0))) }); p.timeline.selection.set (v); le->syncSelection(); le->setFxForTests ("tremolo"); le->applyFx(); waitRendered (p);
+            le->openFlex (true, mode.getTrailingIntValue()); p.timeline.saveMarker ("HOOKS");
         }
         if (mode == "consola") { le->setFxForTests ("stutter"); le->openConsoleForTests (true); }
         if (mode == "biblioteca") { le->openLibraryForTests (true); le->getLibraryForTests().open ("f:Dark Trap Vibes"); }
@@ -1041,6 +1052,7 @@ int main (int argc, char** argv)
         }
     }
     flex();
+    screentests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, voices[1].audio);
     line ("");
     line ("---");
     line (failures == 0 ? "**Resultado: todas las comprobaciones pasaron.**" : "**Resultado: " + juce::String (failures) + " comprobaciones fallaron (ver ❌ arriba).**");

@@ -6,6 +6,8 @@
 #include "HeatWave.h"
 #include "Library.h"
 #include "Panels.h"
+#include "FlexPanel.h"
+#include "KeyMap.h"
 
 class LastBarFXEditor;
 
@@ -76,8 +78,8 @@ namespace insane
         double xToS (float x) const;
         float sToX (double s) const;
         juce::int64 snap (juce::int64 s, int dir = 0) const;     // LIBRE: no toca nada. Con rejilla: 0 la linea mas cercana, -1 la de antes, +1 la de despues
-        bool draggingSelection() const { return drag == Drag::bars || drag == Drag::selLeft || drag == Drag::selRight; }
-        int selEdgeAt (float x) const;                      // 1 / 2 = borde izquierdo / derecho de lo elegido
+        bool draggingSelection() const { return drag == Drag::bars || drag == Drag::add || drag == Drag::selLeft || drag == Drag::selRight; }
+        int selEdgeAt (float x, int* part = nullptr) const;  // 1 / 2 = borde izquierdo / derecho de un tramo elegido
         void showAll();
         bool userZoomed = false;
         juce::int64 cursor = 0;                 // donde empieza PLAY (clic en la regla)
@@ -105,9 +107,9 @@ namespace insane
         float displayGain = 1.0f, brLo = 0, brHi = 1, level = 0, prevLevel = 0, flash = 0;
         juce::uint32 gainVersion = 0xffffffffu, colsVersion = 0xffffffffu;
         double colsV0 = -1, colsV1 = -1, lastT = 0;
-        enum class Drag { none, create, bars, erase, moveZone, startEdge, endEdge, ruler, selLeft, selRight } drag = Drag::none;
+        enum class Drag { none, create, bars, erase, moveZone, startEdge, endEdge, ruler, selLeft, selRight, add } drag = Drag::none;
         juce::int64 dragA = 0, dragB = 0, moveOrigS = 0, moveOrigE = 0;
-        int dragZone = 0;
+        int dragZone = 0, dragPart = 0, heatH = 0;
         bool undoPushed = false;
         juce::Point<float> hover { -1, -1 };
     };
@@ -136,8 +138,8 @@ namespace insane
         void rebuild();
         LastBarFXProcessor& proc; Editor& ed; WaveView& wave; VoiceMap map;
         juce::Image cache; juce::uint32 cacheVersion = 0xffffffffu; double cacheTotal = -1, cacheBar = -1, cacheT = -10;
-        enum class Drag { none, left, right, move, create, pan } drag = Drag::none;
-        double dragS = 0, origA = 0, origB = 0; bool undoPushed = false; float pulse = 0, hoverH = 0; int overHandle = 0;
+        enum class Drag { none, left, right, move, create, pan, add } drag = Drag::none;
+        double dragS = 0, origA = 0, origB = 0; std::vector<SelRange> origParts; juce::int64 addA = 0, addB = 0; bool undoPushed = false; float pulse = 0, hoverH = 0; int overHandle = 0;
     };
 
     // Boton-luz de la carcasa: el dibujo ya esta en la foto, aqui solo se encienden sus estados
@@ -181,7 +183,7 @@ namespace insane
         void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
         bool tick (float dt);
         void reveal (const juce::String& id);
-        void setBackdrop (const juce::Image& plate) { for (auto& e : edges) e.back = &plate; }   // las casillas se desvanecen sobre la propia carcasa
+        void setBackdrop (const juce::Image& plate) { for (auto& e : edges) { e.back = &plate; e.cover = {}; } }   // las casillas se desvanecen sobre la propia carcasa
         void slide (int dir) { target = juce::jlimit (0.0f, maxScroll(), target + (float) dir * 640.0f); }
         void jumpForTests (float x) { target = pos = juce::jlimit (0.0f, maxScroll(), x); layout(); }
         float maxScroll() const { return juce::jmax (0.0f, span - (float) getWidth() + 2 * pad); }
@@ -249,6 +251,23 @@ namespace insane
         void mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w) override { if (wheel) wheel (e, w); }
     };
 
+    #define INSANE_LAYOUTS 1
+    // Diseno de la pantalla: cuantas filas de efectos se ven y que tan grande es la curva. La onda se queda con lo que sobra.
+    struct Layout
+    {
+        int rows = 2; float curve = 1;                    // 0..2 filas; 1..1.63 veces
+        static constexpr float maxCurve = 1.63f;
+        bool operator== (const Layout& o) const { return rows == o.rows && std::abs (curve - o.curve) < 0.001f; }
+        static Layout fit (int rows, float curve);        // lo mas parecido que cabe (la onda nunca baja de su minimo)
+        bool showsBpm() const { return curve < 1.001f; }  // la curva grande ocupa primero el sitio del BPM y luego el de la cadena
+        bool showsChain() const { return curve < 1.355f; }
+        int shelfH() const { return rows * 108; }
+        int curveY() const { return 860 - juce::roundToInt (256.0f * curve); }
+        int shelfY() const { return curveY() - 7 - shelfH(); }
+        juce::String toString() const { return juce::String (rows) + "," + juce::String (curve, 3); }
+        static Layout fromString (const juce::String& s) { return s.isEmpty() ? Layout() : fit (s.upToFirstOccurrenceOf (",", false, false).getIntValue(), s.fromFirstOccurrenceOf (",", false, false).getFloatValue()); }
+    };
+
     class Editor : public juce::AudioProcessorEditor, public juce::DragAndDropContainer, public PanelHost, private juce::Timer
     {
     public:
@@ -267,6 +286,13 @@ namespace insane
         juce::int64 selA = 0, selB = 0;                   // compases elegidos (selB > selA = hay seleccion)
         bool hasBars() const { return selB > selA; }
         void setBars (juce::int64 a, juce::int64 b);
+        // Varios tramos a la vez: la lista vive en timeline.selection. selA / selB son su principio y su final (con un solo tramo, el tramo)
+        const std::vector<SelRange>& parts() const { return proc.timeline.selection.ranges(); }
+        void syncSelection();                             // tras cambiar timeline.selection
+        void addPart (juce::int64 a, juce::int64 b);      // Cmd + arrastrar
+        void togglePart (juce::int64 at);                 // Cmd + clic: pone o quita el paso, la zona o el tramo de ahi
+        void dragPartEdge (int part, bool left, juce::int64 to);
+        std::vector<int> group() const;                   // con varios tramos elegidos: sus zonas que tienen el efecto encendido
         void clearBars();
         // Rejilla: siempre arranca LIBRE (no se guarda con el proyecto). 0 libre, 1 = 1/1 (compas) ... 7 = 1/64
         int gridIndex = 0, lastGrid = 3;
@@ -309,20 +335,28 @@ namespace insane
         double viewSpanForTests() const { return wave.v1 - wave.v0; }
         double viewStartForTests() const { return wave.v0; }
         void wheelForTests (float dx, float dy);
-        juce::Range<juce::int64> dragForTests (bool onWave, double from, double to);      // arrastre de raton de verdad; devuelve donde cayo el raton
+        juce::Range<juce::int64> dragForTests (bool onWave, double from, double to, int mods = juce::ModifierKeys::leftButtonModifier);      // arrastre de raton de verdad; devuelve donde cayo el raton
         void zoomStepForTests (int d) { wave.zoomStep (d); }
         void clearBarsForTests() { clearBars(); }
         void showAllForTests() { wave.showAll(); }
         void skipIntroForTests() { intro.skip(); intro.setVisible (false); }
         void showIntroAtForTests (double t) { intro.setTimeForTests (t); }
         void setBpmManual (bool on);
+        void openFlex (bool on, int tab = -1);
+        FlexPanel& getFlexForTests() { return flex; } bool flexOpenForTests() const { return flexOpen; }
+        void setLayout (Layout, bool keep = true);        // keep = recordarlo en esta computadora
+        Layout getLayout() const { return layout; }
+        juce::StringPairArray savedLayouts() const; void saveLayout (const juce::String& name); void removeLayout (const juce::String& name);
+        juce::Component& splitterForTests (int i) { return splitters[i]; } WaveView& waveForTests() { return wave; }
+        KeyMap& keysForTests() { return keys; }
+        bool run (const juce::String& command);           // los comandos de KeyMap: lo mismo que su boton
 
         //==== PanelHost ====
         LastBarFXProcessor& processor() override { return proc; }
         int hostZone() const override { return selected; }
         int hostLayer() const override;
         FxLayer hostShown() const override { return shownNew(); }
-        void hostBegin() override { if (editTarget() != 0) proc.timeline.pushUndo(); }
+        void hostBegin() override { if (editTarget() != 0 || ! group().empty()) proc.timeline.pushUndo(); }
         void hostChange (const std::function<void (FxLayer&)>& f) override { applyToTargets (f); loadPanel(); }
         void hostSelectLayer (int index) override;
         juce::Range<double> hostRange() const override;
@@ -375,6 +409,16 @@ namespace insane
         LastBarFXProcessor& proc;
         Look look;
         juce::TooltipWindow tips { this, 650 };
+        // el borde entre la onda y los efectos, y el de arriba de la curva: se arrastran para repartir la pantalla
+        struct Splitter : public juce::Component, public juce::SettableTooltipClient
+        {
+            void paint (juce::Graphics&) override; void mouseDown (const juce::MouseEvent&) override; void mouseDrag (const juce::MouseEvent&) override; void mouseUp (const juce::MouseEvent&) override;
+            void mouseDoubleClick (const juce::MouseEvent&) override { ed->setLayout ({}); } void mouseEnter (const juce::MouseEvent&) override { repaint(); } void mouseExit (const juce::MouseEvent&) override { repaint(); }
+            Editor* ed = nullptr; int index = 0; Layout from; float y0 = 0;
+        };
+        Splitter splitters[2]; Layout layout, shown;      // el elegido, y el que se ve (con la biblioteca o la consola abiertas, el normal)
+        void arrange(); void drawDeck (juce::Graphics&) const;
+        juce::Image plateBase;                            // la carcasa sola
         juce::Image plate;                                // carcasa al tamano exacto de la pantalla
         float plateScale = 0;
 
@@ -404,6 +448,7 @@ namespace insane
         Shelf shelf;
         Macro intensity;
         FxPanel fxPanel { *this }; SmartBpm smartBpm { *this }; FxChain fxChain { *this };
+        FlexPanel flex { proc }; bool flexOpen = false; KeyMap keys; ZoneClip clip;
         int layerSel = 0;                                 // que efecto de la cadena se esta editando
         std::unique_ptr<juce::AlertWindow> askName;
         float logoGlow = 0;
