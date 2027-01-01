@@ -1,4 +1,5 @@
 #include "FxEngines.h"
+#include "LayerMeta.h"
 #include "DSP.h"
 #include <juce_dsp/juce_dsp.h>
 #include <cmath>
@@ -259,7 +260,7 @@ void upgradeLayer (FxLayer& l)
 
 bool needsChain (const std::vector<FxLayer>& layers)
 {
-    for (auto& l : layers) if (isNew (l) || isOff (l) || ! l.curve.empty() || l.values.count ("out")) return true;
+    for (auto& l : layers) if (isNew (l) || isOff (l) || ! l.curve.empty() || l.values.count ("out") || l.values.count ("wet") || l.values.count ("lane")) return true;
     return false;
 }
 
@@ -1311,16 +1312,24 @@ void renderChain (const Source& src, const std::vector<FxLayer>& layers, Result&
 
     Vec dl ((size_t) n), dr ((size_t) n);
     { auto* m = src.audio.getReadPointer (0); auto* s = src.audio.getNumChannels() > 1 ? src.audio.getReadPointer (1) : nullptr; for (int i = 0; i < n; ++i) { const float q = s != nullptr ? s[i] : 0.0f; dl[(size_t) i] = m[i] + q; dr[(size_t) i] = m[i] - q; } }
-    Stereo acc; acc.resize (total);            // lo que ya produjeron los efectos
-    Vec& dry = out.dryGain;                    // cuanto queda de la voz en vivo, intacta
-    int u0 = pre, u1 = pre + n;
+    // estado de la cadena: lo que ya produjeron los efectos, cuanto queda de la voz en vivo intacta, y el tramo usado
+    struct State { Stereo acc; Vec dry; int u0, u1; };
+    State main { {}, out.dryGain, pre, pre + n }; main.acc.resize (total);
 
-    for (auto& l : layers)
+    auto step = [&] (State& state, const FxLayer& l)
     {
-        if (isOff (l)) continue;
+        if (isOff (l)) return;
+        const float wet = meta::wet (l);
+        if (wet <= 0.0001f) return;
+        State before; if (wet < 0.9999f) before = state;
+        auto& acc = state.acc; auto& dry = state.dry; int& u0 = state.u0; int& u1 = state.u1;
         Stereo x; const int N = u1 - u0, z0 = pre - u0;
         x.L.assign (acc.L.begin() + u0, acc.L.begin() + u1); x.R.assign (acc.R.begin() + u0, acc.R.begin() + u1);
-        for (int i = 0; i < n; ++i) { x.L[(size_t) (z0 + i)] += dl[(size_t) i] * dry[(size_t) i]; x.R[(size_t) (z0 + i)] += dr[(size_t) i] * dry[(size_t) i]; }
+        // Si un efecto anterior dejo cola mas alla de la zona, la voz entra con fundido en ese borde: si no, se cortaria de golpe
+        // dentro del efecto y ese corte se oiria (en cada eco de un delay, por ejemplo).
+        const bool across = ! zoneOnly (idOf (l)), tailIn = across && u0 < pre, tailOut = across && u1 > pre + n;
+        auto ramp = [n, edge] (int z, bool start, bool end) { float e = 1.0f; if (z >= 0 && z < n) { if (start) e = juce::jmin (e, (float) z / (float) edge); if (end) e = juce::jmin (e, (float) (n - 1 - z) / (float) edge); } return e; };
+        for (int i = 0; i < n; ++i) { const float q = dry[(size_t) i] * ramp (i, tailIn, tailOut); x.L[(size_t) (z0 + i)] += dl[(size_t) i] * q; x.R[(size_t) (z0 + i)] += dr[(size_t) i] * q; }
         Vec amt ((size_t) N, 1.0f);
         if (! l.curve.empty())
         {
@@ -1340,17 +1349,18 @@ void renderChain (const Source& src, const std::vector<FxLayer>& layers, Result&
         const bool has = ! o.w.empty();
         for (int i = 0; i < N; ++i)
         {
-            const int z = i - z0; float w = has ? juce::jlimit (0.0f, 1.0f, o.w[(size_t) i]) * mix : 0.0f;
+            const int z = i - z0; const float raw = has ? juce::jlimit (0.0f, 1.0f, o.w[(size_t) i]) * mix : 0.0f, am = amt[(size_t) i];
             const bool inZone = z >= 0 && z < n;
-            // en los bordes de la zona la voz procesada se cruza con la voz en vivo que sigue afuera
-            const float e = inZone ? juce::jmin (1.0f, (float) juce::jmin (z, n - 1 - z) / (float) edge) : 1.0f; w *= e;
-            const float kd = 1.0f - (1.0f - keepDry) * amt[(size_t) i] * e, g = 1.0f + (og - 1.0f) * e;
+            // en los bordes la voz procesada se cruza con la voz en vivo que sigue afuera; las colas que cruzan el borde, no
+            auto kdAt = [&] (float e) { return 1.0f - (1.0f - keepDry) * am * e; };
+            auto gAt = [&] (float e) { return 1.0f + (og - 1.0f) * e; };
             // con OUTPUT distinto de 0 dB tambien cambia el nivel de la voz que queda
-            const float base = (1.0f - w) * kd * (has ? 1.0f + (g - 1.0f) * (o.add.size() > 0 ? 0.0f : 1.0f) : 1.0f);
+            auto baseAt = [&] (float e) { return (1.0f - raw * e) * kdAt (e) * (has ? 1.0f + (gAt (e) - 1.0f) * (o.add.size() > 0 ? 0.0f : 1.0f) : 1.0f); };
+            const float e = ramp (z, ! tailIn, ! tailOut), base = baseAt (e), g = raw * e * kdAt (e) * gAt (e);
             auto& al = acc.L[(size_t) (u0 + i)]; auto& ar = acc.R[(size_t) (u0 + i)];
             al *= base; ar *= base;
-            if (w > 0) { al += o.fx.L[(size_t) i] * w * kd * g; ar += o.fx.R[(size_t) i] * w * kd * g; }
-            if (inZone) dry[(size_t) z] *= base;
+            if (g > 0) { al += o.fx.L[(size_t) i] * g; ar += o.fx.R[(size_t) i] * g; }
+            if (inZone) dry[(size_t) z] *= baseAt (ramp (z, true, true));
         }
         if (o.add.size() > 0)
         {
@@ -1367,10 +1377,46 @@ void renderChain (const Source& src, const std::vector<FxLayer>& layers, Result&
         const int was = u1; while (u1 > pre + n && std::abs (acc.L[(size_t) (u1 - 1)]) < pk * 0.0004f && std::abs (acc.R[(size_t) (u1 - 1)]) < pk * 0.0004f) --u1;
         for (int i = u1; i < was; ++i) acc.L[(size_t) i] = acc.R[(size_t) i] = 0;
         for (int i = u0; i < u1; ++i) if (! std::isfinite (acc.L[(size_t) i]) || ! std::isfinite (acc.R[(size_t) i])) acc.L[(size_t) i] = acc.R[(size_t) i] = 0;
+        if (wet < 0.9999f)          // DRY/WET del efecto: cruza lo que entro con lo que salio, muestra a muestra
+        {
+            u0 = juce::jmin (u0, before.u0); u1 = juce::jmax (u1, before.u1);
+            for (int i = u0; i < u1; ++i) { const auto q = (size_t) i; acc.L[q] = before.acc.L[q] + (acc.L[q] - before.acc.L[q]) * wet; acc.R[q] = before.acc.R[q] + (acc.R[q] - before.acc.R[q]) * wet; }
+            for (size_t i = 0; i < (size_t) n; ++i) dry[i] = before.dry[i] + (dry[i] - before.dry[i]) * wet;
+        }
+    };
+
+    for (size_t k = 0; k < layers.size();)
+    {
+        if (meta::lane (layers[k]) == 0) { step (main, layers[k]); ++k; continue; }
+        // BLOQUE EN PARALELO: cada rama recibe lo mismo y corre sus efectos en serie; al final se promedian con
+        // su nivel. Asi abrir ramas no sube el volumen, y una rama sin efectos activos es la voz tal como entro.
+        size_t end = k; std::vector<int> lanes;
+        for (; end < layers.size() && meta::lane (layers[end]) > 0; ++end) if (std::find (lanes.begin(), lanes.end(), meta::lane (layers[end])) == lanes.end()) lanes.push_back (meta::lane (layers[end]));
+        State sum { {}, Vec ((size_t) n, 0.0f), main.u0, main.u1 }; sum.acc.resize (total); float level = 0;
+        for (int ln : lanes)
+        {
+            State b = main; float g = 1.0f; bool first = true;
+            for (size_t i = k; i < end; ++i) if (meta::lane (layers[i]) == ln) { if (first) { g = meta::laneGain (layers[i]); first = false; } step (b, layers[i]); }
+            g /= (float) lanes.size(); level += g;
+            for (int i = b.u0; i < b.u1; ++i) { sum.acc.L[(size_t) i] += b.acc.L[(size_t) i] * g; sum.acc.R[(size_t) i] += b.acc.R[(size_t) i] * g; }
+            for (size_t i = 0; i < (size_t) n; ++i) sum.dry[i] += b.dry[i] * g;
+            sum.u0 = juce::jmin (sum.u0, b.u0); sum.u1 = juce::jmax (sum.u1, b.u1);
+        }
+        for (int i = 0; i < n; ++i)
+        {
+            const auto q = (size_t) i;
+            const float e = juce::jmin (1.0f, (float) juce::jmin (i, n - 1 - i) / (float) edge);
+            float d = sum.dry[q] + (1.0f - level) * (1.0f - e) * main.dry[q];          // en los bordes vuelve a la voz en vivo, sin escalon
+            if (d > 1.0f) { sum.acc.L[(size_t) pre + q] += dl[q] * (d - 1.0f); sum.acc.R[(size_t) pre + q] += dr[q] * (d - 1.0f); d = 1.0f; }
+            sum.dry[q] = d;
+        }
+        main = std::move (sum); k = end;
     }
 
+    const int u0 = main.u0, u1 = main.u1;
+    out.dryGain = std::move (main.dry);
     out.wet.setSize (2, u1 - u0);
-    out.wet.copyFrom (0, 0, acc.L.data() + u0, u1 - u0); out.wet.copyFrom (1, 0, acc.R.data() + u0, u1 - u0);
+    out.wet.copyFrom (0, 0, main.acc.L.data() + u0, u1 - u0); out.wet.copyFrom (1, 0, main.acc.R.data() + u0, u1 - u0);
     out.wetOffset = u0 - pre;
 }
 }

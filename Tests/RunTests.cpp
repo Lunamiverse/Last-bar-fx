@@ -253,6 +253,7 @@ FxLayer card (const char* id, float a, float mix) { FxLayer l; l.presetKey = juc
 } // namespace
 
 #include "EngineTests.h"
+#include "FlexTests.h"
 
 int main (int argc, char** argv)
 {
@@ -271,6 +272,10 @@ int main (int argc, char** argv)
                           argc >= 7 ? juce::String (argv[5]).getIntValue() : 0, argc >= 7 ? juce::String (argv[6]).getIntValue() : 1);      // parte i de n, para correr en paralelo
         out.replaceWithText (report); return failures > 0 ? 1 : 0;
     }
+    // Solo el sistema de flexibilidad: LastBarFXTests <voces> <reporte.md> --flex
+    const Voice* fv = &voices[0]; for (auto& v : voices) if (v.name == "fem_melodica") fv = &v;
+    auto flex = [&] { flextests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, fv->audio); };
+    if (argc >= 4 && juce::String (argv[3]) == "--flex") { flex(); out.replaceWithText (report); return failures > 0 ? 1 : 0; }
     if (argc >= 4 && juce::String (argv[3]) == "--fxdebug")
     {
         const int n = 24000;

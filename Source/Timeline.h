@@ -7,6 +7,8 @@
 #include <vector>
 #include "PhraseDetector.h"
 #include "Curve.h"
+#include "Macros.h"
+#include "Selection.h"
 
 //==============================================================================
 // LINEA DE TIEMPO
@@ -34,9 +36,18 @@ struct TimelineRegion
     int id = 0;
     juce::int64 start = 0, end = 0;          // muestras del proyecto
     std::vector<FxLayer> layers;
+    MacroList macros;                        // perillas que mueven varios parametros de esta zona
     juce::AudioBuffer<float> source;         // la voz de esa parte, copiada al crearla: canal 0 centro; canal 1 (si hay) lados
     int renderVersion = 0;                    // sube con cada cambio
 };
+
+// zonas copiadas (posiciones relativas): sus efectos, curvas y macros. La voz no se copia: la pone FL en cada sitio.
+struct ZoneClip { struct Item { juce::int64 offset = 0, length = 0; std::vector<FxLayer> layers; MacroList macros; }; std::vector<Item> items; juce::int64 length = 0; bool empty() const { return items.empty(); } };
+
+// una variacion guardada como favorita: viaja con el proyecto
+struct FavouriteChain { juce::String name; juce::uint32 seed = 0; float amount = 0; std::vector<FxLayer> layers; MacroList macros; };
+
+namespace history { struct Snap; }
 
 struct TimelineEnding { juce::int64 start = 0, end = 0; };
 
@@ -99,8 +110,40 @@ public:
     void pushUndo();
     bool undo();
     bool redo();
-    bool canUndo() const { return ! undoStack.empty(); }
-    bool canRedo() const { return ! redoStack.empty(); }
+    bool canUndo() const;
+    bool canRedo() const;
+
+    //==== HISTORIAL (Zones.cpp) ====
+    struct HistoryStep { juce::String text; juce::int64 timeMs = 0; bool applied = true; };    // applied = false: esta deshecho (REDO)
+    std::vector<HistoryStep> historySteps() const;            // del mas viejo al mas nuevo
+    bool historyGoTo (int stepsApplied);                      // 0 = como estaba al principio; n = tras el paso n
+    bool historyRemoveStep (int step);                        // quita solo ese cambio y conserva los de despues (se puede deshacer)
+
+    //==== VARIAS ZONAS A LA VEZ (Zones.cpp). Como el resto: llamar pushUndo antes ====
+    Selection selection;
+    std::vector<SelectionMarker> markers;                     // selecciones guardadas con nombre
+    void saveMarker (const juce::String& name);               // mismo nombre = se reemplaza
+    bool recallMarker (int index);
+    std::vector<int> zonesIn (const std::vector<SelRange>&) const;
+    std::vector<int> applyToRanges (const std::vector<SelRange>&, const std::vector<FxLayer>& layers, const MacroList& = {});   // una zona por tramo; si ya hay una exacta, se suma a su cadena
+    bool moveZones (const std::vector<int>& ids, juce::int64 delta);           // juntas; nunca cambia distancias ni largos
+    bool scaleZones (const std::vector<int>& ids, double factor);              // desde el inicio de la primera
+    std::vector<int> duplicateZones (const std::vector<int>& ids, juce::int64 delta);
+    void removeZones (const std::vector<int>& ids);
+    ZoneClip copyZones (const std::vector<SelRange>&) const;                   // lo que cae dentro de la seleccion (recortado a ella)
+    std::vector<int> pasteZones (const ZoneClip&, juce::int64 at);
+    void editLayers (int regionId, const std::function<void (std::vector<FxLayer>&)>&);
+    void setMacros (int regionId, const MacroList&);
+    void setMacroValue (int regionId, int macro, float value);                 // mueve el macro: escribe en sus destinos
+
+    //==== ESCUCHAR SIN APLICAR ====
+    // Suena esta cadena en la zona (con FL o con PLAY) sin tocar la zona ni el historial. Vacia = volver a lo aplicado.
+    void setPreview (int regionId, const std::vector<FxLayer>& layers);
+    void clearPreview() { setPreview (0, {}); }
+    int previewRegion() const { return previewId; }
+    bool previewReady() const { return previewId != 0 && previewOut != nullptr; }
+    std::atomic<bool> listenDry { false };                    // A/B: true = la voz limpia, sin efectos
+    std::vector<FavouriteChain> favouriteChains;
     // PLAY / REPETIR dentro del plugin (con FL parado): voz capturada + zonas
     void playRange (juce::int64 a, juce::int64 b, bool loop);
     void renderMixdown (juce::int64 a, juce::int64 b, juce::AudioBuffer<float>& out) const;   // voz + zonas
@@ -163,6 +206,8 @@ private:
         using Ptr = juce::ReferenceCountedObjectPtr<Audition>;
         juce::AudioBuffer<float> audio;
         std::atomic<int> pos { 0 };
+        juce::AudioBuffer<float> dry;    // lo mismo sin efectos, para el A/B
+        bool follow = false;             // relevo de la que sonaba: sigue en su misma posicion
         juce::int64 origin = -1;     // muestra del proyecto donde empieza (-1 = audicion de una zona)
         bool loop = false;
     };
@@ -188,7 +233,15 @@ private:
     juce::int64 lastAnalysisMs = 0;
 
     std::vector<TimelineRegion> regions;
-    std::vector<std::vector<TimelineRegion>> undoStack, redoStack;
+    std::vector<history::Snap> undoStack, redoStack;
+    std::vector<history::Snap> historyStates (int& current) const;
+    void fillPlayback (Audition&, juce::int64 a, juce::int64 b);
+    int addZone (juce::int64 a, juce::int64 b, const std::vector<FxLayer>& layers, const MacroList&);
+    static std::vector<FxLayer> slicedLayers (const std::vector<FxLayer>&, double from, double to);     // la parte de cada curva que toca
+    Rendered::Ptr sounding (int regionId, bool withPreview) const;
+    void refreshPlayback();                                   // PLAY dentro del plugin sigue los cambios sin parar
+    int previewId = 0, previewVersion = 0; bool mixPreview = false; Rendered::Ptr previewOut;
+    Audition* heardAud = nullptr; Audition* fadeAud = nullptr; int audFade = 0; float audDry = 0;      // solo hilo de audio
     void restoreRegions (std::vector<TimelineRegion>&& r);
     std::vector<juce::uint8> restored;    // bloques que vienen del proyecto guardado (una captura nueva los reemplaza)
     bool heardFromCapture (size_t b) const { return b < restored.size() && restored[b] == 0; }
