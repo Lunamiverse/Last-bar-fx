@@ -347,7 +347,6 @@ namespace insane
         void loadChain (const juce::String& key);
         void exportFiles (int what);
         FxLayer shownNew() const;
-        void loadChain (const juce::String& key);
         void modeClicked (int m);
         void stepClicked (int k);
         void applyToTargets (const std::function<void (FxLayer&)>& change);

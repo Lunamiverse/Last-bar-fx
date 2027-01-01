@@ -466,7 +466,7 @@ void Editor::choosePreset (const juce::String& key)
 void Editor::loadChain (const juce::String& key)
 {
     auto& tl = proc.timeline; auto* c = proc.chains.find (key); if (c == nullptr || c->layers.empty()) return;
-    if (tl.findRegion (selected) != nullptr) { proc.loadChain (key, selected); selectZone (selected); }
+    if (tl.findRegion (selected) != nullptr) { proc.loadChain (key, selected); layerSel = 0; selectZone (selected); }
     else if (hasBars())
     {
         if (! tl.hasAudio (selA, selB)) { say ("NO VOICE THERE YET"); return; }
@@ -552,17 +552,6 @@ void Editor::hostChainMenu (juce::Component& from)
         if (c >= 10 && c <= 13) exportFiles (c - 10); if (c > 30 && c < 60) proc.exportBits = c - 20;
         if (c >= 3000) { proc.chains.remove (keys[c - 3000]); say ("CHAIN DELETED"); } else if (c >= 1000) loadChain (keys[c - 1000]);
     });
-}
-void Editor::loadChain (const juce::String& key)
-{
-    auto& tl = proc.timeline; auto* p = proc.chains.find (key); if (p == nullptr) return;
-    if (tl.findRegion (selected) == nullptr)
-    {
-        if (! hasBars()) { setBarsMode (true); say ("SELECT BARS FIRST"); return; } if (! tl.hasAudio (selA, selB)) { say ("NO VOICE THERE YET"); return; }
-        tl.pushUndo(); selectZone (tl.addRegion (selA, selB, p->layers[0])); setBarsMode (false); tl.setLayers (selected, p->layers);
-    }
-    else proc.loadChain (key, selected);
-    layerSel = 0; selectZone (selected); zonesChanged(); say (p->name);
 }
 void Editor::saveChain()
 {

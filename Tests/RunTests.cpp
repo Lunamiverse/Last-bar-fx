@@ -255,6 +255,7 @@ FxLayer card (const char* id, float a, float mix) { FxLayer l; l.presetKey = juc
 #include "EngineTests.h"
 #include "ToolTests.h"
 #include "PanelTests.h"
+#include "FlexTests.h"
 #include "GridTests.h"
 
 int main (int argc, char** argv)
@@ -274,6 +275,10 @@ int main (int argc, char** argv)
                           argc >= 7 ? juce::String (argv[5]).getIntValue() : 0, argc >= 7 ? juce::String (argv[6]).getIntValue() : 1);      // parte i de n, para correr en paralelo
         out.replaceWithText (report); return failures > 0 ? 1 : 0;
     }
+    // Solo el sistema de flexibilidad: LastBarFXTests <voces> <reporte.md> --flex
+    const Voice* fv = &voices[0]; for (auto& v : voices) if (v.name == "fem_melodica") fv = &v;
+    auto flex = [&] { flextests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, fv->audio); };
+    if (argc >= 4 && juce::String (argv[3]) == "--flex") { flex(); out.replaceWithText (report); return failures > 0 ? 1 : 0; }
     // Smart BPM, grabadora, sacar audio y cadenas: --tools [parte] [partes]
     if (argc >= 4 && juce::String (argv[3]) == "--tools")
     {
@@ -284,6 +289,8 @@ int main (int argc, char** argv)
     {
         paneltests::run ([] (const juce::String& t) { line (t); }, [] (bool b, const juce::String& t) { check (b, t); }, voices[1].audio); out.replaceWithText (report); return failures > 0 ? 1 : 0;
     }
+    // Capturas del panel de flexibilidad: LastBarFXTests <voces> <prefijo> --flexpanel
+    if (argc >= 4 && juce::String (argv[3]) == "--flexpanel") { flextests::shots (fv->audio, out); return 0; }
     if (argc >= 4 && juce::String (argv[3]) == "--fxdebug")
     {
         const int n = 24000;
@@ -1033,6 +1040,7 @@ int main (int argc, char** argv)
             check (bpmOk, "bpm manual / sync");
         }
     }
+    flex();
     line ("");
     line ("---");
     line (failures == 0 ? "**Resultado: todas las comprobaciones pasaron.**" : "**Resultado: " + juce::String (failures) + " comprobaciones fallaron (ver ❌ arriba).**");
