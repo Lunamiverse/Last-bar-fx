@@ -129,7 +129,7 @@ namespace insane
         double total() const;
     private:
         friend class Editor;
-        static constexpr float x0 = 34.0f, x1 = 1242.0f, yTop = 44.0f, yBot = 87.0f;    // relativas al componente
+        static constexpr float x0 = 14.0f, x1 = 1188.0f, yTop = 22.0f, yBot = 62.0f;    // relativas al componente
         float sToX (double s) const { return x0 + (float) (s / total()) * (x1 - x0); }
         double xToS (float x) const { return juce::jlimit (0.0, total(), (double) (x - x0) / (x1 - x0) * total()); }
         bool box (double& a, double& b) const;
@@ -182,12 +182,14 @@ namespace insane
         bool tick (float dt);
         void reveal (const juce::String& id);
         void setBackdrop (const juce::Image& plate) { for (auto& e : edges) e.back = &plate; }   // las casillas se desvanecen sobre la propia carcasa
-        void slide (int dir) { target = juce::jlimit (0.0f, maxScroll(), target + (float) dir * 640.0f); }
+        void slide (int dir) { target = juce::jlimit (0.0f, maxScroll(), snapped (target) + (float) dir * pitch * 8.0f); }
         void jumpForTests (float x) { target = pos = juce::jlimit (0.0f, maxScroll(), x); layout(); }
         float maxScroll() const { return juce::jmax (0.0f, span - (float) getWidth() + 2 * pad); }
         std::vector<std::unique_ptr<FxTile>> tiles;
     private:
-        static constexpr float pad = 6.0f;
+        static constexpr float pad = 28.0f, tileW = 68.0f, tileH = 82.0f, pitch = 77.27f, rowPitch = 95.0f;     // las medidas de la maqueta
+        static float snapped (float x) { return std::round (x / pitch) * pitch; }
+        float wheel = 0; double wheelT = 0;
         struct Edge : public juce::Component { const juce::Image* back = nullptr; juce::Image cover; void paint (juce::Graphics&) override; void mouseDown (const juce::MouseEvent&) override { if (click) click(); } void mouseEnter (const juce::MouseEvent&) override { repaint(); } void mouseExit (const juce::MouseEvent&) override { repaint(); } bool right = false; std::function<void()> click; };
         void layout();
         juce::Component row; Edge edges[2]; float pos = 0, target = 0, span = 0;
@@ -378,7 +380,7 @@ namespace insane
         juce::Image plate;                                // carcasa al tamano exacto de la pantalla
         float plateScale = 0;
 
-        Painted content, edges[2], livePanel;
+        Painted content, edges[2], livePanel, scratches;
         float edgeAlpha[2] { -1, -1 };
         WaveView wave;
         StripView strip;

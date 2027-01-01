@@ -49,7 +49,7 @@ namespace insane
         void mouseDoubleClick (const juce::MouseEvent&) override;
         void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
         juce::String getTooltip() override;
-        static juce::Rectangle<float> plot() { return { 96, 64, 618, 156 }; }
+        static juce::Rectangle<float> plot() { return { 86, 66, 584, 141 }; }
         void toggleRecord();
         juce::int64 recordAt() const;
 
@@ -121,6 +121,6 @@ namespace insane
         Hit hitAt (juce::Point<float>) const; juce::Rectangle<float> rowRect (int) const; const std::vector<FxLayer>* layers() const;
         void dragOut (int row);
         PanelHost& host; Hit hover, pressed; std::set<int> multi; int multiZone = 0; float scroll = 0, dragY = 0; int from = -1, to = -1; bool outside = false; double t = 0; float lv = 0;
-        static constexpr float top = 46, rowH = 38, listH = 156;
+        static constexpr float top = 54, rowH = 35, listH = 142;
     };
 }

@@ -11,7 +11,7 @@ namespace
 {
     juce::Font lab (float h, bool bold = true, float kern = 0.04f) { return art::font (h, bold, kern); }
     // donde va cada luz, en pixeles de la maqueta
-    const juce::Rectangle<int> consoleArea { 262, 606, 982, 248 }, panelArea { 80, 604, 820, 256 }, bpmArea { 918, 610, 278, 240 }, chainArea { 1205, 610, 211, 245 }, tilesArea { 97, 381, 1314, 216 };
+    const juce::Rectangle<int> consoleArea { 262, 548, 982, 248 }, panelArea { 118, 550, 776, 250 }, bpmArea { 918, 554, 272, 236 }, chainArea { 1205, 554, 190, 232 }, tilesArea { 106, 350, 1283, 192 };
     // los de la maqueta, en su orden; los demas detras
     const juce::StringArray order { "seq", "stretch", "rec", "stutter", "rhythm", "pitch", "funky", "riser", "freeze", "angel", "slice", "abyss", "twin", "trail", "tremolo", "revtrem",
                                     "deepvox", "chop", "highvox", "hall", "gate", "pan", "warp", "demon", "aura", "shift", "bend", "lift", "halo", "space", "reverb", "delay",
@@ -90,6 +90,12 @@ Editor::Editor (LastBarFXProcessor& p) : AudioProcessorEditor (&p), proc (p), wa
 
     intensity.core = art::lime; intensity.halo = art::green; intensity.label = "INTENSITY"; intensity.onValueChange = [this] { intensityChanged(); }; intensity.onDragStart = [this] { hostBegin(); }; content.addChildComponent (intensity);
     for (auto* c : std::initializer_list<juce::Component*> { &fxPanel, &smartBpm, &fxChain }) content.addAndMakeVisible (c);
+    content.addAndMakeVisible (scratches); scratches.setInterceptsMouseClicks (false, false);       // el cristal gastado de la maqueta: por encima de la onda y de la curva
+    scratches.painter = [this] (juce::Graphics& g)
+    {
+        if (const juce::Rectangle<float> r (156, 112, 1184, 236); g.clipRegionIntersects (r.toNearestInt())) art::drawScratches (g, r, 0.9f);
+        const auto r = FxPanel::plot() + panelArea.getPosition().toFloat(); if (fxPanel.isVisible() && fxPanel.getView() == FxPanel::View::curve && g.clipRegionIntersects (r.toNearestInt())) art::drawScratches (g, r, 0.75f);
+    };
     proc.onTempo = [this] { smartBpm.repaint(); fxPanel.repaint(); wave.repaint(); strip.repaint(); console.repaint(); };
     proc.recorder.onChange = [this] { fxPanel.repaint(); zonesChanged(); };
 
@@ -255,7 +261,7 @@ void Editor::VoiceChip::paint (juce::Graphics& g)
 {
     const int k = ed.shownVoice(); const auto col = voiceColour (k); auto r = getLocalBounds().toFloat().reduced (3);
     g.setColour (juce::Colour (0xff07060c)); g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
-    if (k > 0) art::neonRect (g, r, r.getHeight() * 0.5f, col.brighter (0.2f), col, 1.2f, 0.45f); else { g.setColour (art::violet.withAlpha (0.45f)); g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.0f); }
+    if (k > 0) art::neonRect (g, r, r.getHeight() * 0.5f, col.brighter (0.2f), col, 1.2f, 0.45f); else { g.setColour (art::rimC); g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.0f); }
     g.setColour (k > 0 ? col.brighter (0.35f) : art::dim); g.setFont (lab (14.0f, true, 0.04f)); g.drawFittedText (voiceName (k), r.reduced (7, 0).toNearestInt(), juce::Justification::centred, 1, 0.8f);
 }
 void Editor::VoiceChip::mouseDown (const juce::MouseEvent&)
@@ -298,10 +304,9 @@ juce::Range<juce::int64> Editor::dragForTests (bool onWave, double from, double 
 void Editor::GridSwitch::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat().reduced (3); const bool on = ed.gridIndex > 0;
-    auto left = r.withWidth (r.getWidth() * 0.44f), right = r.withTrimmedLeft (r.getWidth() * 0.44f);
-    g.setColour (juce::Colour (0xff07060c)); g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
-    g.setColour (art::violet.withAlpha (0.45f)); g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.0f);
-    const auto lit = (on ? right : left).reduced (1.5f); const auto col = on ? art::cyan : art::lime;
+    auto left = r.withWidth (58), right = r.withTrimmedLeft (76);                                  // dos pastillas sueltas, como en la maqueta
+    for (auto q : { left, right }) { g.setColour (juce::Colour (0xff070709)); g.fillRoundedRectangle (q, q.getHeight() * 0.5f); g.setColour (art::rimC); g.drawRoundedRectangle (q.reduced (0.5f), q.getHeight() * 0.5f, 1.0f); }
+    const auto lit = on ? right : left; const auto col = on ? art::cyan : art::lime;
     g.setColour (col.withAlpha (0.16f)); g.fillRoundedRectangle (lit, lit.getHeight() * 0.5f); art::neonRect (g, lit, lit.getHeight() * 0.5f, col, col, 1.2f, 0.45f);
     g.setFont (lab (14.5f, true, 0.05f));
     g.setColour (on ? art::dim : art::lime); g.drawText ("FREE", left, juce::Justification::centred);
@@ -311,7 +316,7 @@ void Editor::GridSwitch::paint (juce::Graphics& g)
 void Editor::GridSwitch::mouseDown (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu()) { showMenu(); return; }
-    if (e.position.x < (float) getWidth() * 0.44f) ed.setGrid (0);
+    if (e.position.x < 70) ed.setGrid (0);
     else if (ed.gridIndex == 0 && e.position.x < (float) getWidth() - 28) ed.setGrid (ed.lastGrid);
     else showMenu();
 }
@@ -767,13 +772,13 @@ void Editor::resized()
     const float s = (float) getWidth() / (float) baseW;
     content.setBounds (0, 0, baseW, baseH); content.setTransform (juce::AffineTransform::scale (s)); intro.setBounds (getLocalBounds());
     edges[0].setBounds (art::lampArea (art::Lamp::edgeGreen).toNearestInt()); edges[1].setBounds (art::lampArea (art::Lamp::edgePink).toNearestInt());
-    wave.setBounds (112, 108, 1264, 206); strip.setBounds (108, 282, 1268, 98); gridSwitch.setBounds (800, 62, 138, 35); voiceChip.setBounds (1232, 42, 92, 32);
-    status.setBounds (615, 60, 300, 40);
+    wave.setBounds (146, 110, 1202, 190); strip.setBounds (146, 283, 1202, 66); gridSwitch.setBounds (800, 60, 150, 33); voiceChip.setBounds (1217, 47, 84, 33);
+    status.setBounds (640, 57, 158, 38); scratches.setBounds (content.getLocalBounds());
     libraryB.setBounds (art::lampArea (art::Lamp::bars).toNearestInt()); gearB.setBounds (art::lampArea (art::Lamp::gear).toNearestInt());
     selectB.setBounds (art::lampArea (art::Lamp::select).toNearestInt()); applyB.setBounds (art::lampArea (art::Lamp::apply).toNearestInt()); starB.setBounds (art::lampArea (art::Lamp::star).toNearestInt());
-    undoL.setBounds (626, 904, 108, 50); redoL.setBounds (834, 904, 104, 50);
-    playL.setBounds (juce::Rectangle<int> (102, 102).withCentre ({ 1410, 84 }));
-    zoomInL.setBounds (48, 112, 44, 110); zoomOutL.setBounds (36, 246, 38, 106);
+    undoL.setBounds (610, 836, 100, 50); redoL.setBounds (808, 836, 100, 50);
+    playL.setBounds (juce::Rectangle<int> (102, 102).withCentre ({ 1396, 84 }));
+    zoomInL.setBounds (44, 106, 42, 98); zoomOutL.setBounds (42, 232, 40, 96);
     shelf.setBounds (tilesArea); fxPanel.setBounds (panelArea); smartBpm.setBounds (bpmArea); fxChain.setBounds (chainArea);
 
     // consola (coordenadas propias)
@@ -787,7 +792,7 @@ void Editor::resized()
     bpmBox = { 256, 196, 92, 42 }; sigBox = { 354, 196, 74, 42 };
     presetPrev.setBounds (440, 198, 38, 36); presetName.setBounds (482, 198, 300, 36); presetNext.setBounds (786, 198, 38, 36); presetFav.setBounds (830, 198, 42, 36);
 
-    livePanel.setBounds (106, 108, 1284, 758);
+    livePanel.setBounds (120, 40, 1236, 758);
     backFromLive.setBounds (livePanel.getWidth() / 2 - 120, 16, 240, 42);
     if (liveEditor != nullptr) liveEditor->setBounds (juce::Rectangle<int> (1040, 680).withCentre ({ livePanel.getWidth() / 2, 64 + 344 }));
     placePanels();
@@ -801,7 +806,7 @@ void Editor::paint (juce::Graphics& g)
     {
         plate = art::plate (w, h); juce::Graphics pg (plate);
         pg.addTransform (juce::AffineTransform::scale ((float) w / (float) baseW)); pg.setColour (art::dim.withAlpha (0.8f)); pg.setFont (lab (13.0f, false, 0.03f));
-        pg.drawText (juce::String ("v") + INSANE_VERSION, 682, 961, 200, 15, juce::Justification::centred);
+        pg.drawText (juce::String ("v") + INSANE_VERSION, 1100, 905, 200, 14, juce::Justification::centred);
     }
     g.drawImageTransformed (plate, juce::AffineTransform::scale ((float) getWidth() / (float) w, (float) getHeight() / (float) h));
 }

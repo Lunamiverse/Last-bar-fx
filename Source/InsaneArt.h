@@ -2,16 +2,16 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 //==============================================================================
-// Identidad INSANE: carcasa fotografica (salida de tools/art/build_art.py, a partir de la maqueta),
+// Identidad INSANE: carcasa fotografica (salida de tools/art/build_metal.py, a partir de la maqueta),
 // tipografia y pinceles de neon. Las imagenes se cargan una vez por proceso.
 //==============================================================================
 namespace insane::art
 {
-    constexpr int baseW = 1536, baseH = 1024;              // lienzo = pixeles de la maqueta
+    constexpr int baseW = 1536, baseH = 928;               // lienzo = pixeles de la maqueta, sin la franja de arriba ni la mesa
 
-    const juce::Colour lime (0xffb6ff5c), green (0xff39ff14), pink (0xffff5ae0), magenta (0xffff2bd6), violet (0xffa04dff),
+    const juce::Colour lime (0xffaef03c), green (0xff62ee1c), pink (0xffff5ae0), magenta (0xffff2bd6), violet (0xffa04dff),
                        blue (0xff3d5cff), cyan (0xff35e0ff), mint (0xff6dffb0), text (0xfff3f0ff), dim (0xff9a94ab), faint (0xff5d5770),
-                       ink (0xff040307), glassC (0xff0a080f), lineC (0xff3a3348), red (0xffff3d55);
+                       ink (0xff040307), glassC (0xff0a080f), lineC (0xff3a3348), rimC (0xff5c5a60), red (0xffff3d55);
 
     const juce::Image& shell();                             // carcasa (2x)
     juce::Image plate (int w, int h);                       // carcasa a ese tamano exacto, transparente fuera de la silueta
@@ -29,6 +29,7 @@ namespace insane::art
 
     juce::Font font (float height, bool bold = true, float kern = 0.04f);
     void drawLamp (juce::Graphics&, Lamp, float alpha);
+    void drawScratches (juce::Graphics&, juce::Rectangle<float> area, float alpha);      // rayones del cristal, encima de lo vivo; area en el lienzo base
 
     // texto / trazo con halo de neon (el halo es una capa difusa, no una sombra dura)
     void neonText (juce::Graphics&, const juce::String&, juce::Rectangle<float>, juce::Colour, juce::Justification, float glow = 0.35f);

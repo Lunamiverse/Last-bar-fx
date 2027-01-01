@@ -154,12 +154,13 @@ WaveView::WaveView (LastBarFXProcessor& p, Editor& e) : proc (p), ed (e) { setRe
 void WaveView::showAll()
 {
     const double sr = juce::jmax (1.0, proc.timeline.getSampleRate()), m = (double) proc.timeline.getMaxPos();
-    v0 = 0; v1 = juce::jmax (m * 1.02, 8.0 * sr); hasView = true; userZoomed = false; anim = 1;
+    v0 = 0; v1 = juce::jmax (m, ed.barSamples() * 8.0, 4.0 * sr);          // lo mismo que la franja de abajo: las dos selecciones caen alineadas
+    hasView = true; userZoomed = false; anim = 1;
 }
 void WaveView::ensureView()
 {
     const double sr = juce::jmax (1.0, proc.timeline.getSampleRate());
-    if (! hasView || v1 <= v0) { v0 = 0; v1 = juce::jmax (8.0 * sr, (double) proc.timeline.getMaxPos() * 1.02); hasView = true; }
+    if (! hasView || v1 <= v0) { v0 = 0; v1 = juce::jmax ((double) proc.timeline.getMaxPos(), ed.barSamples() * 8.0, 4.0 * sr); hasView = true; }
 }
 double WaveView::xToS (float x) const { const auto w = waveArea(); return v0 + (double) (x - w.getX()) / (double) w.getWidth() * (v1 - v0); }
 float WaveView::sToX (double s) const { const auto w = waveArea(); return w.getX() + (float) ((s - v0) / (v1 - v0) * (double) w.getWidth()); }
@@ -211,7 +212,7 @@ void WaveView::tick (double t, float dt)
     if (anim < 1) { anim = juce::jmin (1.0, anim + dt * 3.2); const double k = ease ((float) anim); v0 = a0 + (f0 - a0) * k; v1 = a1 + (f1 - a1) * k; }
     // sin zoom se ve siempre todo lo que hay; mientras entra voz nueva la vista crece con ella
     const double sr = juce::jmax (1.0, tl.getSampleRate()), mx = (double) tl.getMaxPos();
-    if (! userZoomed && anim >= 1) { v0 = 0; const double w = juce::jmax (mx * 1.02, 8.0 * sr); v1 = tl.uiPlaying.load() && w > v1 ? w * 1.12 : (tl.uiPlaying.load() ? v1 : w); }
+    if (! userZoomed && anim >= 1) { v0 = 0; const double w = juce::jmax (mx, ed.barSamples() * 8.0, 4.0 * sr); v1 = tl.uiPlaying.load() && w > v1 ? w * 1.12 : (tl.uiPlaying.load() ? v1 : w); }
     const auto ph = tl.uiPlaying.load() ? tl.uiPlayPos.load() : tl.getAuditionPos();
     if (ph >= 0 && drag == Drag::none && anim >= 1)
     {
@@ -435,8 +436,8 @@ void WaveView::paint (juce::Graphics& g)
         const float a = juce::jmax (-4.0f, sToX ((double) ed.selA)), b = juce::jmin ((float) getWidth() + 4, sToX ((double) ed.selB));
         if (b > a && (ed.selA > v0 || ed.selB < v1 || ed.barsMode))
         {
-            g.setGradientFill (juce::ColourGradient (art::green.withAlpha (0.02f), 0, W.getY(), art::green.withAlpha (0.16f), 0, W.getBottom(), false)); g.fillRect (juce::Rectangle<float>::leftTopRightBottom (a, 0, b, (float) getHeight()));
-            for (float x : { a, b }) { juce::Path l; l.startNewSubPath (x, 2); l.lineTo (x, (float) getHeight() - 2); art::neonPath (g, l, art::lime, art::green, 1.6f, 0.7f); }
+            g.setGradientFill (juce::ColourGradient (art::green.withAlpha (0.02f), 0, W.getY(), art::green.withAlpha (0.06f), 0, W.getBottom(), false)); g.fillRect (juce::Rectangle<float>::leftTopRightBottom (a, 0, b, (float) getHeight()));
+            for (float x : { a, b }) { juce::Path l; l.startNewSubPath (x, 7); l.lineTo (x, (float) getHeight() - 7); art::neonPath (g, l, juce::Colour (0xffb2f05a), art::green, 1.5f, 0.35f); }
         }
     }
     if (drag == Drag::create || drag == Drag::erase || drag == Drag::bars)
@@ -685,7 +686,7 @@ bool StripView::box (double& a, double& b) const
 }
 bool StripView::hitTest (int x, int y)
 {
-    if (y >= 30) return true;
+    if (y >= 12) return true;
     double a, b; return box (a, b) && std::abs ((float) x - (sToX (a) + sToX (b)) * 0.5f) < 80;       // solo la pastilla sale de la franja
 }
 
@@ -702,7 +703,7 @@ void StripView::rebuild()
     float mx = 0.02f; const int nb = tl.getNumPeakBlocks(); for (int b = 0; b < nb; ++b) mx = juce::jmax (mx, tl.getPeak (b));
     for (int k = 0; k < 2; ++k)
     {   // la luz de la franja, mas viva abajo
-        juce::Graphics::ScopedSaveState ss (g); juce::ColourGradient lg (hue); lg.point1 = { 0, 0 }; lg.point2 = { W, 0 }; lg.multiplyOpacity (0.07f); g.setGradientFill (lg);
+        juce::Graphics::ScopedSaveState ss (g); juce::ColourGradient lg (hue); lg.point1 = { 0, 0 }; lg.point2 = { W, 0 }; lg.multiplyOpacity (0.035f); g.setGradientFill (lg);
         for (int i = 0; i < 8; ++i) g.fillRect (0.0f, H * (0.45f + 0.065f * (float) i) + (float) k * 3, W, H);
     }
     juce::Random rnd (7);
@@ -712,8 +713,8 @@ void StripView::rebuild()
         const float u = ((float) i + 0.5f) / (float) n, x = u * W; const auto c = hue.getColourAtPosition (u);
         const int b0 = (int) ((juce::int64) (T * i / n) >> Timeline::peakShift), b1 = juce::jmax (b0, (int) ((juce::int64) (T * (i + 1) / n) >> Timeline::peakShift));
         float pk = 0; bool heard = false; for (int b = b0; b <= b1; ++b) { pk = juce::jmax (pk, tl.getPeak (b)); heard = heard || tl.isHeard (b); }
-        const float lv = heard ? std::pow (juce::jmin (1.0f, pk / mx), 1.5f) : 0.0f, hh = H * (0.10f + 0.84f * lv);
-        g.setGradientFill (juce::ColourGradient (c.withAlpha (0.05f), x, H - hh * 1.06f, c.withAlpha (heard ? 0.62f : 0.18f), x, H, false)); g.fillRect (x - 1.5f, H - hh, 3.0f, hh);
+        const float lv = heard ? std::pow (juce::jmin (1.0f, pk / mx), 1.5f) : 0.0f, hh = H * (0.08f + 0.80f * lv) * (0.25f + 0.75f * std::pow (rnd.nextFloat(), 1.7f));      // rayitas sueltas, unas altas y otras no
+        g.setGradientFill (juce::ColourGradient (c.withAlpha (0.05f), x, H - hh * 1.06f, c.withAlpha (heard ? 0.16f : 0.06f), x, H, false)); g.fillRect (x - 1.5f, H - hh, 3.0f, hh);
         g.setColour (c.brighter (0.45f).withAlpha ((0.35f + 0.5f * rnd.nextFloat()) * (heard ? 1.0f : 0.35f))); g.fillRect (x - 0.5f, H - hh * (0.7f + 0.3f * rnd.nextFloat()), 1.0f, hh);
     }
     // compases
@@ -722,8 +723,8 @@ void StripView::rebuild()
     for (int b = 0; (double) b * bar + off <= T; b += ev)
     {
         const float x = (float) ((b * bar + off) / T) * W; if (x < 0) continue; const auto c = hue.getColourAtPosition (juce::jlimit (0.0f, 1.0f, x / W)).brighter (0.5f); const bool big = b % (ev * 4) == 0;
-        if (big) { g.setColour (c.withAlpha (0.25f)); g.fillRect (x - 2, 0.0f, 4.0f, H + 2); }
-        g.setColour (c.withAlpha (big ? 0.95f : 0.55f)); g.fillRect (x - (big ? 1.1f : 0.5f), big ? 0.0f : H * 0.16f, big ? 2.2f : 1.0f, big ? H + 1 : H * 0.84f);
+        if (big) { g.setColour (c.withAlpha (0.12f)); g.fillRect (x - 1.5f, H * 0.18f, 3.0f, H); }
+        g.setColour (c.withAlpha (big ? 0.80f : 0.45f)); g.fillRect (x - 0.5f, big ? H * 0.18f : H * 0.42f, 1.0f, H);
     }
     { juce::ColourGradient lg (hue); lg.point1 = { 0, 0 }; lg.point2 = { W, 0 }; g.setGradientFill (lg); g.fillRect (0.0f, H - 1, W, 1.8f); }
     // donde ya hay zonas: una linea con el color del efecto
@@ -748,47 +749,49 @@ void StripView::paint (juce::Graphics& g)
     auto& tl = proc.timeline; const double T = total(), sr = juce::jmax (1.0, tl.getSampleRate());
     if (! cache.isValid()) rebuild();
     g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-    g.drawImage (cache, { x0 - 2, yTop - 2, x1 - x0 + 4, yBot - yTop + 4 });
+    { juce::Graphics::ScopedSaveState ss (g); juce::Path q; q.addRoundedRectangle (x0 - 1, -20.0f, x1 - x0 + 2, yBot + 21, 26.0f); g.reduceClipRegion (q);       // sigue las esquinas de la pantalla
+      g.drawImage (cache, { x0 - 2, yTop - 2, x1 - x0 + 4, yBot - yTop + 4 }); }
     g.setFont (lab (18.0f, true, 0.02f)); g.setColour (art::text);
-    g.drawText ("0:00", juce::Rectangle<float> (x0 - 1, 34, 60, 20), juce::Justification::centredLeft);
-    g.drawText (clockText (tl.getMaxPos() > 0 ? (double) tl.getMaxPos() / sr : 0.0), juce::Rectangle<float> (x1 - 59, 34, 60, 20), juce::Justification::centredRight);
+    g.drawText ("0:00", juce::Rectangle<float> (x0 + 7, 18, 60, 20), juce::Justification::centredLeft);
+    g.drawText (clockText (tl.getMaxPos() > 0 ? (double) tl.getMaxPos() / sr : 0.0), juce::Rectangle<float> (x1 - 69, 18, 60, 20), juce::Justification::centredRight);
 
+    g.setColour (juce::Colour (0xffb9b4bd).withAlpha (0.38f)); g.fillRect (x0, 9.5f, x1 - x0, 1.0f);      // separa la onda de la regla, como en la maqueta
     // que tramo ves arriba cuando hay zoom
     if (wave.userZoomed && (wave.v0 > 0 || wave.v1 < T))
     {
         const float a = juce::jlimit (x0, x1, sToX (wave.v0)), b = juce::jmax (a + 3, juce::jlimit (x0, x1, sToX (wave.v1)));
-        g.setColour (art::text.withAlpha (0.85f)); g.fillRoundedRectangle (a, yBot + 5, b - a, 2.6f, 1.3f);
+        g.setColour (art::text.withAlpha (0.85f)); g.fillRoundedRectangle (a, 11.0f, b - a, 2.4f, 1.2f);
     }
     double a, b;
     if (box (a, b))
     {
-        const float xa = sToX (a), xb = juce::jmax (xa + 6, sToX (b)); const auto r = juce::Rectangle<float>::leftTopRightBottom (xa, yTop - 13, xb, yBot + 4);
-        for (int i = 5; i > 0; --i) { g.setColour (art::green.withAlpha (0.045f * pulse)); g.fillRoundedRectangle (r.expanded ((float) i * 4.5f), 5 + i * 4.0f); }
-        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0c2a06).withAlpha (0.55f), 0, r.getY(), art::green.withAlpha (0.55f * pulse), 0, r.getBottom(), false)); g.fillRect (r);
+        const float xa = sToX (a), xb = juce::jmax (xa + 6, sToX (b)); const auto r = juce::Rectangle<float>::leftTopRightBottom (xa, 10, xb, yBot + 1);
+        for (int i = 5; i > 0; --i) { g.setColour (art::green.withAlpha (0.018f * pulse)); g.fillRoundedRectangle (r.expanded ((float) i * 3.0f), 3 + i * 3.0f); }
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff0c2a06).withAlpha (0.50f), 0, r.getY(), juce::Colour (0xff3f9a1c).withAlpha (0.55f * pulse), 0, r.getBottom(), false)); g.fillRect (r);
         // las rayitas de dentro se ven encendidas en verde
         { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (r.toNearestInt());
-          for (float x = xa + 3; x < xb; x += 3.1f) { const auto s0 = (juce::int64) xToS (x), s1 = (juce::int64) xToS (x + 3.1f); float pk = 0; const int e1 = (int) (s1 >> Timeline::peakShift); for (int k = (int) (s0 >> Timeline::peakShift); k <= e1; ++k) pk = juce::jmax (pk, tl.getPeak (k));
-              const float hh = (yBot - yTop) * (0.25f + 0.72f * pk); g.setGradientFill (juce::ColourGradient (art::lime.withAlpha (0.10f), x, yBot - hh, art::lime.withAlpha (0.75f), x, yBot, false)); g.fillRect (x, yBot - hh, 1.3f, hh); }
-          const double bar = ed.barSamples(); g.setColour (art::lime.withAlpha (0.55f)); const double o = ed.gridOffset(); for (double s = std::ceil ((a - o) / bar) * bar + o; s < b; s += bar) if (sToX (s) > xa + 2) g.fillRect (sToX (s) - 0.6f, r.getY(), 1.2f, r.getHeight()); }
-        art::neonRect (g, r, 2.5f, juce::Colour (0xffd2ff8c), art::green, 2.8f, pulse);
+          for (float x = xa + 3; x < xb; x += 4.3f) { const auto s0 = (juce::int64) xToS (x), s1 = (juce::int64) xToS (x + 3.1f); float pk = 0; const int e1 = (int) (s1 >> Timeline::peakShift); for (int k = (int) (s0 >> Timeline::peakShift); k <= e1; ++k) pk = juce::jmax (pk, tl.getPeak (k));
+              const float hh = (yBot - yTop) * (0.12f + 0.66f * pk) * (0.3f + 0.7f * std::abs (std::sin (x * 12.9898f))); g.setGradientFill (juce::ColourGradient (art::lime.withAlpha (0.08f), x, yBot - hh, art::lime.withAlpha (0.5f), x, yBot, false)); g.fillRect (x, yBot - hh, 1.0f, hh); }
+          const double bar = ed.barSamples(); g.setColour (art::lime.withAlpha (0.55f)); const double o = ed.gridOffset(); for (double s = std::ceil ((a - o) / bar) * bar + o; s < b; s += bar) if (sToX (s) > xa + 2) g.fillRect (sToX (s) - 0.5f, r.getY() + 24, 1.0f, r.getHeight()); }
+        art::neonRect (g, r, 2.5f, juce::Colour (0xffb2f05a), art::green, 1.7f, 0.5f * pulse);
         // asas
-        const float my = (yTop + yBot) * 0.5f - 2;
+        const float my = (yTop + yBot) * 0.5f + 1;
         for (int k = 0; k < 2; ++k)
         {
-            const float d = k ? 1.0f : -1.0f, hx = (k ? xb : xa) + d * 7.0f, o = overHandle == k + 1 ? 1.35f : 1.0f; juce::Path t; t.addTriangle (hx, my - 15 * o, hx, my + 15 * o, hx + d * 21 * o, my);
-            g.setColour (art::green.withAlpha (0.18f)); g.strokePath (t, juce::PathStrokeType (9)); g.setColour (art::green.withAlpha (0.3f)); g.strokePath (t, juce::PathStrokeType (4));
-            g.setGradientFill (juce::ColourGradient (juce::Colour (0xfff2ffd8), hx, my - 10, juce::Colour (0xffc4ff80), hx, my + 12, false)); g.fillPath (t);
+            const float d = k ? 1.0f : -1.0f, hx = (k ? xb : xa) + d * 5.0f, o = overHandle == k + 1 ? 1.35f : 1.0f; juce::Path t; t.addTriangle (hx, my - 11 * o, hx, my + 11 * o, hx + d * 15 * o, my);
+            g.setColour (art::green.withAlpha (0.12f)); g.strokePath (t, juce::PathStrokeType (6));
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xffe3f5c8), hx, my - 10, juce::Colour (0xffa9dc78), hx, my + 12, false)); g.fillPath (t);
         }
         // pastilla con los compases
-        const auto txt = drag == Drag::left || drag == Drag::right || drag == Drag::move || wave.draggingSelection() ? ed.exactText (a, b) : ed.barsText (a, b); g.setFont (lab (19.5f, true, 0.06f));
-        const float tw = juce::jmax (150.0f, (float) juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), txt) + 36);
-        auto pr = juce::Rectangle<float> (juce::jlimit (6.0f, (float) getWidth() - tw - 6, (xa + xb) * 0.5f - tw * 0.5f), 4, tw, 31);
-        g.setColour (juce::Colour (0xf0050805)); g.fillRoundedRectangle (pr, 13); art::neonRect (g, pr, 13, art::lime, art::green, 1.5f, 0.45f);
+        const auto txt = drag == Drag::left || drag == Drag::right || drag == Drag::move || wave.draggingSelection() ? ed.exactText (a, b) : ed.barsText (a, b); g.setFont (lab (18.5f, true, 0.03f));
+        const float tw = juce::jmax (145.0f, (float) juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), txt) + 32);
+        auto pr = juce::Rectangle<float> (juce::jlimit (6.0f, (float) getWidth() - tw - 6, (xa + xb) * 0.5f - tw * 0.5f), 4, tw, 28);
+        g.setColour (juce::Colour (0xf0050805)); g.fillRoundedRectangle (pr, 9); art::neonRect (g, pr, 9, art::lime, art::green, 1.3f, 0.35f);
         art::neonText (g, txt, pr, art::lime, juce::Justification::centred, 0.4f);
     }
     // cabezal
     const auto ph = tl.uiPlaying.load() ? tl.uiPlayPos.load() : tl.getAuditionPos();
-    if (ph >= 0 && (double) ph <= T) { const float x = sToX ((double) ph); g.setColour (juce::Colours::white.withAlpha (0.25f)); g.fillRect (x - 3, yTop - 4, 6.0f, yBot - yTop + 8); g.setColour (juce::Colours::white); g.fillRect (x - 0.8f, yTop - 5, 1.6f, yBot - yTop + 10); }
+    if (ph >= 0 && (double) ph <= T) { const float x = sToX ((double) ph); g.setColour (juce::Colours::white.withAlpha (0.25f)); g.fillRect (x - 3, 10.0f, 6.0f, yBot - 10); g.setColour (juce::Colours::white); g.fillRect (x - 0.8f, 10.0f, 1.6f, yBot - 10); }
 }
 
 void StripView::mouseMove (const juce::MouseEvent& e)
@@ -884,11 +887,11 @@ void LampButton::paintButton (juce::Graphics& g, bool, bool)
         }
         case Kind::status:
         {
-            const auto c = led; const juce::Point<float> p (17, r.getCentreY()); const float k = 0.75f + 0.25f * juce::jmin (1.3f, breath);
+            const auto c = led; const juce::Point<float> p (16, r.getCentreY()); const float k = 0.75f + 0.25f * juce::jmin (1.3f, breath);
             g.setGradientFill (juce::ColourGradient (c.withAlpha (0.55f * k), p, c.withAlpha (0.0f), p.translated (17, 0), true)); g.fillEllipse (p.x - 17, p.y - 17, 34, 34);
             g.setGradientFill (juce::ColourGradient (c.brighter (0.9f), p.translated (-2, -2), c, p.translated (6, 6), true)); g.fillEllipse (p.x - 7.5f, p.y - 7.5f, 15, 15);
-            g.setFont (lab (19.0f, true, 0.03f));
-            art::neonText (g, label, r.withTrimmedLeft (46), c.interpolatedWith (juce::Colours::white, 0.12f + 0.3f * over01), juce::Justification::centredLeft, 0.5f);
+            g.setFont (lab (17.5f, true, 0.02f));
+            art::neonText (g, label, r.withTrimmedLeft (38), c.interpolatedWith (juce::Colours::white, 0.12f + 0.3f * over01), juce::Justification::centredLeft, 0.5f);
             break;
         }
         case Kind::undo: case Kind::redo:
@@ -900,7 +903,7 @@ void LampButton::paintButton (juce::Graphics& g, bool, bool)
         }
         case Kind::play:
         {
-            const float a = juce::jmax (0.34f, over01, lit01); const auto c = lit ? art::lime : art::pink.interpolatedWith (juce::Colours::white, 0.2f);
+            const float a = juce::jmax (over01, lit01);  /* en reposo, solo el metal de la maqueta */ const auto c = lit ? art::lime : art::pink.interpolatedWith (juce::Colours::white, 0.2f);
             const float rad = r.getWidth() * 0.5f - 7;
             if (lit01 > 0.01f || over01 > 0.01f) { juce::Path p; p.addEllipse (r.getCentreX() - rad, r.getCentreY() - rad, rad * 2, rad * 2); art::neonPath (g, p, c.withAlpha (juce::jmax (lit01, over01 * 0.7f)), c.withAlpha (juce::jmax (lit01, over01 * 0.7f)), 1.8f, 0.8f); }
             const auto ir = r.withSizeKeepingCentre (30 - 3 * down01, 30 - 3 * down01);
@@ -909,7 +912,7 @@ void LampButton::paintButton (juce::Graphics& g, bool, bool)
         }
         case Kind::zoomIn: case Kind::zoomOut:
         {
-            const float a = 0.30f + 0.70f * over01; const auto c = art::lime;
+            const float a = 0.22f + 0.78f * over01; const auto c = art::lime;
             if (over01 > 0.01f) { g.setGradientFill (juce::ColourGradient (art::green.withAlpha (0.35f * over01), r.getCentre(), art::green.withAlpha (0.0f), { r.getCentreX(), r.getY() }, true)); g.fillRoundedRectangle (r, 12); }
             art::drawIcon (g, kind == Kind::zoomIn ? "plus" : "minus", r.withSizeKeepingCentre (19 + 3 * down01, 19 + 3 * down01), c.withAlpha (a)); break;
         }
@@ -933,8 +936,8 @@ void FxTile::paintButton (juce::Graphics& g, bool, bool)
     art::drawTile (g, r, false, 1.0f, fc.a); art::drawTile (g, r, true, lit, on01 > 0.5f ? art::green : fc.a); if (pop > 0.01f) art::drawTile (g, r, true, pop * 0.6f, frame);
     const auto halo = fc.a;
     const auto lines = juce::StringArray::fromTokens (name, " ", ""); const bool two = lines.size() > 1;
-    const float ih = juce::jmin (46.0f, r.getHeight() * 0.44f, r.getWidth() * 0.56f); float lh = juce::jlimit (11.0f, 17.5f, r.getHeight() * 0.19f);
-    const juce::Rectangle<float> ir (r.getCentreX() - ih * 0.5f, r.getY() + r.getHeight() * (two ? 0.10f : 0.15f), ih, ih);
+    const float ih = juce::jmin (46.0f, r.getHeight() * 0.42f, r.getWidth() * 0.52f); float lh = juce::jlimit (11.0f, 17.5f, r.getHeight() * 0.204f);
+    const juce::Rectangle<float> ir (r.getCentreX() - ih * 0.5f, r.getY() + r.getHeight() * (two ? 0.13f : 0.16f), ih, ih);
     const auto up = [over = over01] (juce::Colour c) { return c.interpolatedWith (juce::Colours::white, 0.22f * over); };
     if (fc.b == fc.a) art::drawFxIcon (g, id, ir, up (fc.a), halo, 0.9f + 0.9f * lit);
     else
@@ -943,13 +946,13 @@ void FxTile::paintButton (juce::Graphics& g, bool, bool)
         { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (L.withRight (r.getCentreX()).toNearestInt()); art::drawFxIcon (g, id, ir, up (fc.a), fc.a, 0.9f + 0.9f * lit); }
         { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (L.withLeft (r.getCentreX()).toNearestInt()); art::drawFxIcon (g, id, ir, up (fc.b), fc.b, 0.9f + 0.9f * lit); }
     }
-    const auto tc = fc.a.interpolatedWith (juce::Colours::white, 0.72f + 0.2f * lit); const float maxW = r.getWidth() - 8;
-    auto line = [&] (const juce::String& t, float y) { g.setFont (lab (lh, true, 0.02f)); const float need = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), t); if (need > maxW) g.setFont (lab (lh * maxW / need, true, 0.0f));
+    const auto tc = fc.a.interpolatedWith (juce::Colour (0xffe9e6ea), 0.93f + 0.05f * lit); const float maxW = r.getWidth() - 8;
+    auto line = [&] (const juce::String& t, float y) { g.setFont (lab (lh, true, 0.01f).withHorizontalScale (0.9f)); const float need = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), t); if (need > maxW) g.setFont (lab (lh, true, 0.0f).withHorizontalScale (0.9f * maxW / need));
         art::neonText (g, t, { r.getX() + 2, y, r.getWidth() - 4, lh + 2 }, tc, juce::Justification::centred, 0.15f + 0.3f * lit); };
     if (two)
     {
-        const auto last = lines[lines.size() - 1], first = lines.joinIntoString (" ", 0, lines.size() - 1); const float y = r.getBottom() - lh * 2 - r.getHeight() * 0.075f;
-        line (first, y); line (last, y + lh);
+        const auto last = lines[lines.size() - 1], first = lines.joinIntoString (" ", 0, lines.size() - 1); const float y = r.getBottom() - lh * 1.84f - r.getHeight() * 0.085f;
+        line (first, y); line (last, y + lh * 0.84f);
     }
     else line (name, r.getBottom() - lh - r.getHeight() * 0.13f);
     if (zones > 0) { g.setColour (halo); for (int i = 0; i < juce::jmin (3, zones); ++i) g.fillEllipse (r.getRight() - 11.0f - 6.0f * (float) i, r.getY() + 7, 3.8f, 3.8f); }       // zonas que lo usan
@@ -964,27 +967,27 @@ void Shelf::add (std::unique_ptr<FxTile> t) { row.addAndMakeVisible (*t); t->add
 void Shelf::layout()
 {
     if (getWidth() <= 0) return;
-    const int n = (int) tiles.size(), M = FxTile::margin; const float H = 95.0f, gy = 12.0f, top = 6.0f, W = (float) getWidth() - 2 * pad;
-    const bool pages = n > 32; const int cols = pages ? 16 + (n - 32 + 1) / 2 : juce::jmax (1, (n + 1) / 2); const float gap = pages || cols > 13 ? 8.0f : 11.0f;
-    const float w = pages ? 72.0f : (W - gap * (float) (cols - 1)) / (float) cols; span = (float) cols * (w + gap) - gap; pos = juce::jlimit (0.0f, maxScroll(), pos); target = juce::jlimit (0.0f, maxScroll(), target);
-    row.setBounds (juce::roundToInt (pad - pos), 0, (int) std::ceil (span) + 2 * M, getHeight());
+    const int n = (int) tiles.size(), M = FxTile::margin; const bool pages = n > 32; const int cols = pages ? 16 + (n - 32 + 1) / 2 : 16;
+    span = (float) cols * pitch - (pitch - tileW); pos = juce::jlimit (0.0f, maxScroll(), pos); target = juce::jlimit (0.0f, maxScroll(), target);
+    row.setBounds (juce::roundToInt (pad - pos) - M, 0, (int) std::ceil (span) + 2 * M, getHeight());
     for (int i = 0; i < n; ++i)
     {
-        int c, r; if (! pages) { c = i % cols; r = i / cols; } else if (i < 32) { c = i % 16; r = i / 16; } else { const int half = (n - 32 + 1) / 2, k = i - 32; r = k / half; c = 16 + k % half; }      // la primera pantalla es la de la maqueta
-        tiles[(size_t) i]->setBounds (juce::Rectangle<float> ((float) c * (w + gap), top + (float) r * (H + gy), w, H).toNearestInt().expanded (M));
+        int c, r; if (i < 32) { c = i % 16; r = i / 16; } else { const int half = (n - 32 + 1) / 2, k = i - 32; r = k / half; c = 16 + k % half; }      // la primera pantalla es la de la maqueta
+        tiles[(size_t) i]->setBounds (juce::Rectangle<float> ((float) c * pitch + (float) M, 8.0f + (float) r * rowPitch, tileW, tileH).toNearestInt().expanded (M));
     }
-    for (int i = 0; i < 2; ++i) { edges[i].setVisible (i ? pos < maxScroll() - 2 : pos > 2); edges[i].setBounds (i ? getWidth() - 40 : 0, 0, 40, getHeight()); }
+    for (int i = 0; i < 2; ++i) { edges[i].setVisible (i ? pos < maxScroll() - 2 : pos > 2); edges[i].setBounds (i ? getWidth() - 34 : 0, 0, 34, getHeight()); }
 }
 void Shelf::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& w)
-{
-    const float d = std::abs (w.deltaX) > std::abs (w.deltaY) ? w.deltaX : w.deltaY; target = juce::jlimit (0.0f, maxScroll(), target - d * 620.0f);
+{   // siempre para en una columna entera: ninguna casilla se queda a medias
+    const float d = std::abs (w.deltaX) > std::abs (w.deltaY) ? w.deltaX : w.deltaY; const double now = juce::Time::getMillisecondCounterHiRes();
+    if (now - wheelT > 250) wheel = target; wheelT = now; wheel = juce::jlimit (0.0f, maxScroll(), wheel - d * 620.0f); target = juce::jmin (maxScroll(), snapped (wheel));
 }
 void Shelf::reveal (const juce::String& id)
 {
     for (auto& t : tiles) if (t->id == id)
     {
-        const float a = (float) (t->getX() + FxTile::margin), b = (float) (t->getRight() - FxTile::margin), W = (float) getWidth() - 2 * pad;
-        if (a < target + 30) target = juce::jmax (0.0f, a - 50); else if (b > target + W - 30) target = juce::jmin (maxScroll(), b - W + 50);
+        const float a = (float) t->getX(), W = (float) getWidth() - 2 * pad;
+        if (a < target - 2) target = snapped (a); else if (a + tileW > target + W + 2) target = juce::jmin (maxScroll(), snapped (a - 15 * pitch));
     }
 }
 bool Shelf::tick (float dt)
@@ -1008,13 +1011,13 @@ void Shelf::Edge::paint (juce::Graphics& g)
             juce::Image::BitmapData d (cover, juce::Image::BitmapData::readWrite);
             for (int x = 0; x < d.width; ++x)
             {
-                const float in = (float) (right ? d.width - 1 - x : x) / (float) d.width, t = juce::jlimit (0.0f, 1.0f, (1.0f - in) / 0.65f), a = t * t * (3.0f - 2.0f * t);
+                const float in = (float) (right ? d.width - 1 - x : x) / (float) d.width, t = juce::jlimit (0.0f, 1.0f, (1.0f - in) / 0.16f), a = t * t * (3.0f - 2.0f * t);
                 for (int y = 0; y < d.height; ++y) reinterpret_cast<juce::PixelARGB*> (d.getPixelPointer (x, y))->multiplyAlpha (a);
             }
         }
         g.drawImage (cover, r);
     }
-    const auto c = isMouseOver() ? juce::Colours::white : art::lime; const float x = right ? r.getRight() - 13 : 13, d = right ? -1.0f : 1.0f; juce::Path p; p.startNewSubPath (x + d * 7, r.getCentreY() - 13); p.lineTo (x, r.getCentreY()); p.lineTo (x + d * 7, r.getCentreY() + 13);
+    const auto c = isMouseOver() ? juce::Colours::white : art::lime; const float x = right ? r.getRight() - 6 : 8, d = right ? -1.0f : 1.0f; juce::Path p; p.startNewSubPath (x + d * 7, r.getCentreY() - 13); p.lineTo (x, r.getCentreY()); p.lineTo (x + d * 7, r.getCentreY() + 13);
     art::neonPath (g, p, c, art::green, 2.6f, 1.2f);
 }
 

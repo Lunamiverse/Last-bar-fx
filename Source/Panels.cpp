@@ -3,13 +3,13 @@
 namespace insane
 {
 using R = juce::Rectangle<float>; using P = juce::Point<float>;
-static juce::Font F (float h, bool b = true, float k = 0.03f) { return art::font (h, b, k); }
+static juce::Font F (float h, bool b = true, float k = 0.03f) { return art::font (h * 1.08f, b, k * 0.5f).withHorizontalScale (0.91f); }      // la letra estrecha y alta de la maqueta
 static constexpr auto centred = juce::Justification::centred; static constexpr auto left = juce::Justification::centredLeft;
 
 static void drawPill (juce::Graphics& g, R r, const juce::String& s, juce::Colour c, bool on, bool over, float h = 15.0f)
 {
-    g.setColour (on ? c.withAlpha (0.17f) : juce::Colour (0xff08060d).withAlpha (0.85f)); g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
-    if (on) art::neonRect (g, r, r.getHeight() * 0.5f, c, c, 1.5f, 0.45f); else { g.setColour (c.withAlpha (over ? 0.8f : 0.42f)); g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.1f); }
+    g.setColour (on ? c.withAlpha (c == art::cyan ? 0.38f : 0.10f) : juce::Colour (0xff070709)); g.fillRoundedRectangle (r, r.getHeight() * 0.5f);
+    if (on) art::neonRect (g, r, r.getHeight() * 0.5f, c, c, 1.5f, 0.45f); else { g.setColour (over ? c.withAlpha (0.8f) : art::rimC); g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 1.1f); }
     g.setFont (F (h)); g.setColour (on ? c.brighter (0.55f) : art::text.withAlpha (over ? 1.0f : 0.8f)); g.drawText (s, r, centred);
 }
 
@@ -38,17 +38,17 @@ void FxPanel::refresh()
     page = juce::jmin (page, juce::jmax (0, ((int) spec.knobs.size() - 1) / 6)); repaint();
 }
 
-R FxPanel::tabRect (int i) const { return { 590.0f + (float) i * 75.0f, 17, 70, 30 }; }
-R FxPanel::shapeRect (int i) const { return { 158.0f + (float) i * 41.0f, 14, i < Curve::numShapes ? 39.0f : 54.0f, 36 }; }
-R FxPanel::sideRect (int i) const { return { 728, 76.0f + (float) i * 47.0f, 82, 33 }; }
-R FxPanel::gridArea() const { return spec.gridRows > 1 ? R (118, 62, 596, 166) : R (96, 72, 618, 138); }
-P FxPanel::knobAt (int s) const { return { 92.0f + (float) s * 127.0f, 148 }; }
+R FxPanel::tabRect (int i) const { return i == 0 ? R (566, 20, 76, 29) : i == 1 ? R (657, 20, 67, 29) : R (691, 204, 71, 31); }
+R FxPanel::shapeRect (int i) const { return { 149.0f + (float) i * 39.0f, 16, i < Curve::numShapes ? 38.0f : 52.0f, 37 }; }
+R FxPanel::sideRect (int i) const { return { 691, 73.0f + (float) i * 46.0f, 71, 31 }; }
+R FxPanel::gridArea() const { return spec.gridRows > 1 ? R (110, 62, 566, 152) : R (86, 72, 590, 128); }
+P FxPanel::knobAt (int s) const { return { 84.0f + (float) s * 108.0f, 142 }; }
 P FxPanel::pt (const Curve::Point& p) const { const auto b = plot(); return { b.getX() + p.x * b.getWidth(), b.getBottom() - p.y * b.getHeight() }; }
 R FxPanel::modeRect (int i) const
 {
-    float x = 218; const auto f = F (14.5f); for (int k = 0; k <= i; ++k) { const float w = (float) juce::GlyphArrangement::getStringWidthInt (f, spec.modes[k]) + 24.0f; if (k == i) return { x, 18, w, 28 }; x += w + 5; } return {};
+    float x = 200; const auto f = F (14.5f); for (int k = 0; k <= i; ++k) { const float w = (float) juce::GlyphArrangement::getStringWidthInt (f, spec.modes[k]) + 24.0f; if (k == i) return { x, 18, w, 28 }; x += w + 5; } return {};
 }
-R FxPanel::takeRect (int i) const { return { 516, 64.0f + (float) i * 31.0f, 294, 28 }; }
+R FxPanel::takeRect (int i) const { return { 468, 64.0f + (float) i * 31.0f, 294, 28 }; }
 
 FxPanel::Hit FxPanel::hitAt (P p) const
 {
@@ -64,8 +64,8 @@ FxPanel::Hit FxPanel::hitAt (P p) const
     if (view == View::knobs || view == View::steps) for (int i = 0; i < spec.modes.size(); ++i) if (modeRect (i).contains (p)) return { Hit::mode, i };
     if (view == View::knobs)
     {
-        for (int i = 0; i < 6; ++i) if (page * 6 + i < (int) spec.knobs.size()) if (R (118, 150).withCentre (knobAt (i)).contains (p)) return { Hit::knob, page * 6 + i };
-        if (spec.knobs.size() > 6 && R (770, 222, 44, 24).contains (p)) return { Hit::page };
+        for (int i = 0; i < 6; ++i) if (page * 6 + i < (int) spec.knobs.size()) if (R (106, 150).withCentre (knobAt (i)).contains (p)) return { Hit::knob, page * 6 + i };
+        if (spec.knobs.size() > 6 && R (691, 165, 71, 31).contains (p)) return { Hit::page };
     }
     if (view == View::steps)
     {
@@ -74,15 +74,15 @@ FxPanel::Hit FxPanel::hitAt (P p) const
     }
     if (view == View::recorder)
     {
-        if (P (88, 122).getDistanceFrom (p) < 46) return { Hit::rec };
-        if (R (34, 200, 108, 30).contains (p)) return { Hit::monitor };
+        if (P (82, 118).getDistanceFrom (p) < 46) return { Hit::rec };
+        if (R (28, 194, 108, 29).contains (p)) return { Hit::monitor };
         auto& tk = host.processor().recorder.getTakes(); const int n = (int) tk.size();
-        for (int i = 0; i < 5 && i + takeScroll < n; ++i) if (const auto r = takeRect (i); r.contains (p))
+        for (int i = 0; i < 4 && i + takeScroll < n; ++i) if (const auto r = takeRect (i); r.contains (p))
         {
             const int id = tk[(size_t) (n - 1 - i - takeScroll)].id; const float x = p.x - r.getX();
             return { x < 24 ? Hit::takeDrag : x > 268 ? Hit::takeDel : x > 240 ? Hit::takePlay : x > 196 ? Hit::takeNudge : Hit::take, id, x > 218 ? 1 : -1 };
         }
-        if (host.processor().recorder.canUndoRemove() && R (660, 222, 150, 24).contains (p)) return { Hit::recUndo };
+        if (host.processor().recorder.canUndoRemove() && R (468, 194, 150, 26).contains (p)) return { Hit::recUndo };
     }
     return {};
 }
@@ -118,7 +118,7 @@ void FxPanel::bars (juce::Graphics& g, R b)
     for (double k = std::ceil ((r.getStart() - off) / (bar / 4) - 1e-6); ; ++k)
     {
         const double s = off + k * bar / 4; if (s > r.getEnd() + 1) break; const auto q = (juce::int64) std::llround (k); const bool on = q % 4 == 0; if (! on && ! fine) { if (r.getLength() / bar > 12) continue; }
-        const float x = b.getX() + (float) ((s - r.getStart()) / r.getLength()) * b.getWidth(); g.setColour (art::violet.withAlpha (on ? 0.42f : 0.13f)); g.fillRect (x, b.getY(), 1.0f, b.getHeight());
+        const float x = b.getX() + (float) ((s - r.getStart()) / r.getLength()) * b.getWidth(); g.setColour (juce::Colour (0xffb8d8cc).withAlpha (on ? 0.30f : 0.10f)); g.fillRect (x, b.getY(), 1.0f, b.getHeight());
         if (on && (q / 4) % every == 0) { g.setColour (art::text.withAlpha (0.9f)); g.drawText (juce::String (q / 4 + 1), R (x - 24, b.getBottom() + 5, 48, 18), centred); }
         else if (fine && ! on && r.getLength() / bar < 2.2) { g.setColour (art::dim); g.setFont (F (12.5f, false)); g.drawText (juce::String (q / 4 + 1) + "." + juce::String (q % 4 + 1), R (x - 24, b.getBottom() + 5, 48, 18), centred); g.setFont (F (15.5f, false)); }
     }
@@ -138,34 +138,35 @@ void FxPanel::paint (juce::Graphics& g)
 
 void FxPanel::paintCurve (juce::Graphics& g)
 {
-    art::drawTitle (g, "FX", { 28, 14, 44, 38 }, art::lime); g.setFont (F (24.0f)); art::neonText (g, "CURVE", { 80, 14, 80, 38 }, art::lime, left, 0.3f);
-    { const auto s = shapeRect (0).getUnion (shapeRect (Curve::numShapes)); g.setColour (juce::Colour (0xff060409).withAlpha (0.8f)); g.fillRoundedRectangle (s, 12); g.setColour (art::violet.withAlpha (0.35f)); g.drawRoundedRectangle (s, 12, 1); }
+    art::drawTitle (g, "FX", { 20, 16, 43, 38 }, art::lime, 0.45f); g.setFont (F (20.0f)); art::neonText (g, "CURVE", { 71, 16, 76, 38 }, art::lime, left, 0.3f);
+    
     const int now = edit.empty() ? 0 : edit.shape;
     for (int i = 0; i <= Curve::numShapes; ++i)
     {
-        const auto r = shapeRect (i).reduced (2); const bool on = i == Curve::numShapes ? now < 0 : now == i, over = hover == Hit { Hit::shape, i }; const auto c = on ? art::lime : over ? art::text : art::mint.interpolatedWith (art::cyan, 0.6f).withAlpha (0.85f);
+        const auto r = shapeRect (i).reduced (2); const bool on = i == Curve::numShapes ? now < 0 : now == i, over = hover == Hit { Hit::shape, i }; const auto c = on ? art::lime : over ? art::text : juce::Colour (0xffb9bcb4).withAlpha (0.85f);
         if (on) { g.setColour (art::green.withAlpha (0.2f)); g.fillRoundedRectangle (r, 10); art::neonRect (g, r, 10, art::green, art::green, 1.3f, 0.4f); }
         if (i == Curve::numShapes) { g.setColour (c); g.setFont (F (12.5f, true, 0.01f)); g.drawText ("CUSTOM", r, centred); continue; }
         const auto cv = Curve::make (i, i == Curve::pulse ? 1.6 : 8); juce::Path p; const auto q = r.reduced (7, 10);
-        for (int k = 0; k <= 40; ++k) { const float x = (float) k / 40.0f, y = cv.eval (x); const P a (q.getX() + x * q.getWidth(), q.getBottom() - y * q.getHeight()); if (k == 0) p.startNewSubPath (a); else p.lineTo (a); }
+        for (int k = 0; k <= 40; ++k) { const float x = (float) k / 40.0f, y = i == Curve::flat ? 0.5f : cv.eval (x); const P a (q.getX() + x * q.getWidth(), q.getBottom() - y * q.getHeight()); if (k == 0) p.startNewSubPath (a); else p.lineTo (a); }
         g.setColour (c); g.strokePath (p, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
     }
     const auto b = plot(); g.setColour (juce::Colour (0xff050308).withAlpha (0.72f)); g.fillRect (b);
     g.setColour (art::violet.withAlpha (0.16f)); for (int i = 1; i < 4; ++i) g.fillRect (b.getX(), b.getY() + b.getHeight() * (float) i / 4.0f, b.getWidth(), 1.0f);
     bars (g, b);
-    g.setColour (art::text.withAlpha (0.92f)); g.setFont (F (16.5f)); for (int i = 0; i < 3; ++i) g.drawText (juce::String (100 - i * 50) + "%", R (20, b.getY() + b.getHeight() * (float) i * 0.5f - 11, 66, 22), juce::Justification::centredRight);
+    g.setColour (art::text.withAlpha (0.92f)); g.setFont (F (16.5f)); for (int i = 0; i < 3; ++i) g.drawText (juce::String (100 - i * 50) + "%", R (6, b.getY() + b.getHeight() * (float) i * 0.5f - 7 - 2 * (float) i, 66, 20), juce::Justification::centredRight);
     // la curva: exactamente lo que recibe el motor
     juce::Path line; const int N = 309;
     for (int k = 0; k <= N; ++k) { const float x = (float) k / (float) N; const P a = pt ({ x, edit.eval (x) }); if (k == 0) line.startNewSubPath (a); else line.lineTo (a); }
     juce::Path fill (line); fill.lineTo (b.getBottomRight()); fill.lineTo (b.getBottomLeft()); fill.closeSubPath();
-    const bool two = col.a != col.b; const auto c1 = col.a, c2 = two ? col.b : col.a.withRotatedHue (0.07f);
+    const auto c1 = col.a; const auto tint = c1.interpolatedWith (juce::Colour (0xff3fb878), 0.62f);
     { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (fill);
-      juce::ColourGradient h (c2.withMultipliedBrightness (0.9f), b.getX(), 0, c2.withMultipliedBrightness (0.9f), b.getRight(), 0, false); h.addColour (0.3, c1); h.addColour (0.5, c2.interpolatedWith (juce::Colour (0xffff5a2a), 0.25f)); h.addColour (0.72, c1); g.setGradientFill (h); g.setOpacity (0.95f); g.fillRect (b);
-      juce::ColourGradient v (juce::Colours::transparentBlack, 0, b.getY(), juce::Colour (0xe0050308), 0, b.getBottom(), false); v.addColour (0.3, juce::Colour (0x30050308)); g.setGradientFill (v); g.fillRect (b); bars (g, b); }
-    const auto core = c1.interpolatedWith (juce::Colours::white, 0.45f); { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (b.expanded (10, 8).toNearestInt()); art::neonPath (g, line, core, c1, 3.0f, 1.0f); }
-    g.setColour (c1.withAlpha (0.5f)); g.drawRect (b, 1.0f);
-    g.setFont (F (14.0f)); g.setColour (c1.brighter (0.5f).withAlpha (0.95f)); g.drawText (host.hostName (shown.presetKey), b.reduced (8, 5), juce::Justification::topRight);
-    if (edit.empty()) { g.setColour (art::text.withAlpha (0.55f)); g.setFont (F (15.0f, false)); g.drawText ("Full effect. Click to add a point, or pick a shape", b.reduced (14, 8), juce::Justification::centredBottom); }
+      juce::ColourGradient v (tint.withMultipliedBrightness (0.56f), 0, b.getY(), tint.withMultipliedSaturation (0.7f).withMultipliedBrightness (0.13f), 0, b.getBottom(), false); v.addColour (0.45, tint.withMultipliedSaturation (0.8f).withMultipliedBrightness (0.28f)); g.setGradientFill (v); g.fillRect (b);
+      g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.0f), b.getX() + b.getWidth() * 0.35f, 0, juce::Colour (0xff060a12).withAlpha (0.55f), b.getRight(), 0, false)); g.fillRect (b);
+      g.setColour (tint.brighter (0.5f).withAlpha (0.16f)); for (int i = 1; i < 4; ++i) g.fillRect (b.getX(), b.getY() + b.getHeight() * (float) i / 4.0f, b.getWidth(), 1.0f); bars (g, b); }
+    const auto core = c1.interpolatedWith (juce::Colours::white, 0.45f); { juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (b.expanded (10, 8).toNearestInt()); art::neonPath (g, line, core.interpolatedWith (tint, 0.5f), tint, 1.8f, 0.4f); }
+    g.setColour (tint.withAlpha (0.55f)); g.drawRect (b, 1.0f);
+    if (hover.kind == Hit::plot || hover.kind == Hit::point) { g.setFont (F (14.0f)); g.setColour (c1.brighter (0.5f).withAlpha (0.95f)); g.drawText (host.hostName (shown.presetKey), b.reduced (8, 5), juce::Justification::topRight); }
+    if (edit.empty() && hover.kind == Hit::plot) { g.setColour (art::text.withAlpha (0.7f)); g.setFont (F (15.0f, false)); g.drawText ("Full effect. Click to add a point, or pick a shape", b.reduced (14, 8), juce::Justification::centredBottom); }
     if (const float ph = playhead(); ph >= 0)
     {
         const P a = pt ({ ph, edit.eval (ph) }); g.setColour (juce::Colours::white.withAlpha (0.35f)); g.fillRect (a.x, b.getY(), 1.2f, b.getHeight()); g.setColour (c1.withAlpha (0.35f)); g.fillEllipse (R (30, 30).withCentre (a)); g.setColour (juce::Colours::white); g.fillEllipse (R (9, 9).withCentre (a));
@@ -176,30 +177,30 @@ void FxPanel::paintCurve (juce::Graphics& g)
         g.setColour (c1.withAlpha (hot ? 0.5f : 0.28f)); g.fillEllipse (R (r * 3.4f, r * 3.4f).withCentre (a)); g.setColour (c1.interpolatedWith (juce::Colours::white, 0.35f)); g.fillEllipse (R (r * 2, r * 2).withCentre (a)); g.setColour (juce::Colours::white); g.drawEllipse (R (r * 2, r * 2).withCentre (a), 2.0f);
         if (dragPoint == i) { g.setFont (F (15.0f)); g.drawText (juce::String (juce::roundToInt (edit.pts[(size_t) i].y * 100)) + "%", R (60, 18).withCentre ({ juce::jlimit (b.getX() + 30, b.getRight() - 30, a.x), a.y < b.getY() + 30 ? a.y + 24 : a.y - 22 }), centred); }
     }
-    pill (g, sideRect (0), "SMOOTH", art::green, edit.smooth && ! edit.empty(), hover.kind == Hit::smooth); pill (g, sideRect (1), "RANDOM", art::magenta, false, hover.kind == Hit::random); pill (g, sideRect (2), "RESET", art::violet, false, hover.kind == Hit::reset);
+    pill (g, sideRect (0), "SMOOTH", art::green, edit.smooth && ! edit.empty(), hover.kind == Hit::smooth); pill (g, sideRect (1), "RANDOM", art::pink, false, hover.kind == Hit::random); pill (g, sideRect (2), "RESET", art::violet, false, hover.kind == Hit::reset);
 }
 
 void FxPanel::paintKnobs (juce::Graphics& g)
 {
-    art::drawTitle (g, host.hostName (shown.presetKey), { 28, 12, 180, 40 }, col.a);
+    art::drawTitle (g, host.hostName (shown.presetKey), { 20, 14, 168, 40 }, col.a);
     const int md = shown.values.count ("size") ? juce::roundToInt (shown.values.at ("size")) : 0;
     for (int i = 0; i < spec.modes.size(); ++i) drawPill (g, modeRect (i), spec.modes[i], col.a, i == md, hover == Hit { Hit::mode, i }, 14.5f);
     for (int s = 0; s < 6; ++s)
     {
         const int i = page * 6 + s; if (i >= (int) spec.knobs.size()) break; const auto& k = spec.knobs[(size_t) i]; auto it = shown.values.find (k.id); const float v = it != shown.values.end() ? it->second : k.def; const P c = knobAt (s); const bool hot = hover == Hit { Hit::knob, i } || down == Hit { Hit::knob, i };
-        const auto cl = s % 2 == 0 ? col.a : col.b; g.setColour (art::text.withAlpha (0.95f)); g.setFont (F (15.5f)); g.drawText (k.label.toUpperCase(), R (126, 20).withCentre ({ c.x, 81 }), centred);
+        const auto cl = s % 2 == 0 ? col.a : col.b; g.setColour (art::text.withAlpha (0.95f)); g.setFont (F (15.5f)); g.drawText (k.label.toUpperCase(), R (106, 20).withCentre ({ c.x, 76 }), centred);
         const float rr = 47, a0 = -2.05f, a1 = 2.05f, an = a0 + v * (a1 - a0); art::drawKnob (g, c, 41); juce::Path tr; tr.addCentredArc (c.x, c.y, rr, rr, 0, a0, a1, true); g.setColour (juce::Colour (0xff5a5068).withAlpha (0.7f)); g.strokePath (tr, juce::PathStrokeType (1.6f));
         if (v > 0.004f) { juce::Path p; p.addCentredArc (c.x, c.y, rr, rr, 0, a0, an, true); art::neonPath (g, p, cl.interpolatedWith (juce::Colours::white, hot ? 0.45f : 0.25f), cl, 3.4f, hot ? 1.1f : 0.75f); }
         auto at = [&] (float q) { return P (c.x + std::sin (an) * q, c.y - std::cos (an) * q); }; juce::Path m; m.startNewSubPath (at (15)); m.lineTo (at (27)); g.setColour (juce::Colours::white); g.strokePath (m, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        g.setFont (F (16.5f, false)); g.setColour (art::text); g.drawText (k.text (v), R (110, 20).withCentre ({ c.x, 214 }), centred);
-        if (! k.choices.isEmpty()) { g.setColour (cl); juce::Path q; for (float sg : { -1.0f, 1.0f }) { const float x = c.x + sg * 46; q.startNewSubPath (x - sg * 3, 209); q.lineTo (x + sg * 2, 214); q.lineTo (x - sg * 3, 219); } g.strokePath (q, juce::PathStrokeType (1.8f)); }
+        g.setFont (F (16.5f, false)); g.setColour (art::text); g.drawText (k.text (v), R (110, 20).withCentre ({ c.x, 207 }), centred);
+        if (! k.choices.isEmpty()) { g.setColour (cl); juce::Path q; for (float sg : { -1.0f, 1.0f }) { const float x = c.x + sg * 46; q.startNewSubPath (x - sg * 3, 202); q.lineTo (x + sg * 2, 207); q.lineTo (x - sg * 3, 212); } g.strokePath (q, juce::PathStrokeType (1.8f)); }
     }
-    if (spec.knobs.size() > 6) pill (g, { 770, 222, 44, 24 }, juce::String (page + 1) + "/" + juce::String (((int) spec.knobs.size() + 5) / 6), col.a, false, hover.kind == Hit::page);
+    if (spec.knobs.size() > 6) pill (g, { 691, 165, 71, 31 }, juce::String (page + 1) + "/" + juce::String (((int) spec.knobs.size() + 5) / 6), col.a, false, hover.kind == Hit::page);
 }
 
 void FxPanel::paintSteps (juce::Graphics& g)
 {
-    art::drawTitle (g, host.hostName (shown.presetKey), { 28, 12, 180, 40 }, col.a);
+    art::drawTitle (g, host.hostName (shown.presetKey), { 20, 14, 168, 40 }, col.a);
     const int md = shown.values.count ("size") ? juce::roundToInt (shown.values.at ("size")) : 0;
     for (int i = 0; i < spec.modes.size(); ++i) drawPill (g, modeRect (i), spec.modes[i], col.a, i == md, hover == Hit { Hit::mode, i }, 14.5f);
     const auto a = gridArea(); const int C = spec.gridCols, Rr = juce::jmax (1, spec.gridRows); const float cw = a.getWidth() / (float) C, ch = a.getHeight() / (float) Rr;
@@ -217,21 +218,21 @@ void FxPanel::paintSteps (juce::Graphics& g)
             if (val > 0) { g.setColour (cl.withAlpha (c == play ? 1.0f : 0.72f)); g.fillRoundedRectangle (q, 4); static const char* tx[] = { "", "", "REV", "x2", "+12" }; g.setColour (juce::Colours::black.withAlpha (0.85f)); g.setFont (F (14.0f)); if (val < 5) g.drawText (tx[val], q, centred); }
         }
     }
-    if (Rr > 1) { g.setFont (F (13.5f)); for (int r = 0; r < Rr; ++r) { g.setColour (art::text.withAlpha (hover.kind == Hit::cell && hover.j == r ? 1.0f : 0.75f)); g.drawText (spec.rowNames[r], R (22, a.getY() + (float) r * ch, 90, ch), juce::Justification::centredRight); } }
+    if (Rr > 1) { g.setFont (F (13.5f)); for (int r = 0; r < Rr; ++r) { g.setColour (art::text.withAlpha (hover.kind == Hit::cell && hover.j == r ? 1.0f : 0.75f)); g.drawText (spec.rowNames[r], R (14, a.getY() + (float) r * ch, 90, ch), juce::Justification::centredRight); } }
     g.setFont (F (13.5f, false)); g.setColour (art::dim); for (int c = 0; c < C; c += 4) g.drawText (juce::String (C > 16 ? c / 16 + 1 : 1) + "." + juce::String ((c / 4) % 4 + 1), R (a.getX() + (float) c * cw, a.getBottom() + 3, 40, 16), left);
-    if (fxId == "stutter") g.drawText ("Click a step: normal, REV, x2, +12, off", R (300, a.getBottom() + 18, 414, 16), juce::Justification::centredRight);
-    pill (g, sideRect (1), "RANDOM", art::magenta, false, hover.kind == Hit::random); pill (g, sideRect (2), "RESET", art::violet, false, hover.kind == Hit::reset);
+    if (fxId == "stutter") g.drawText ("Click a step: normal, REV, x2, +12, off", R (262, a.getBottom() + 18, 414, 16), juce::Justification::centredRight);
+    pill (g, sideRect (1), "RANDOM", art::pink, false, hover.kind == Hit::random); pill (g, sideRect (2), "RESET", art::violet, false, hover.kind == Hit::reset);
 }
 
 void FxPanel::paintRecorder (juce::Graphics& g)
 {
-    auto& rec = host.processor().recorder; const bool on = rec.isRecording(); art::drawTitle (g, "INSTANT REC", { 28, 12, 300, 40 }, art::red);
-    const P c (88, 122); const float pulse = on ? 0.5f + 0.5f * (float) std::sin (t * 6.0) : 0.0f;
+    auto& rec = host.processor().recorder; const bool on = rec.isRecording(); art::drawTitle (g, "INSTANT REC", { 20, 14, 300, 40 }, art::red);
+    const P c (82, 118); const float pulse = on ? 0.5f + 0.5f * (float) std::sin (t * 6.0) : 0.0f;
     g.setColour (art::red.withAlpha (0.10f + 0.5f * level + 0.1f * pulse)); g.fillEllipse (R (96 + 34 * level, 96 + 34 * level).withCentre (c)); juce::Path ring; ring.addEllipse (R (76, 76).withCentre (c)); art::neonPath (g, ring, art::red.brighter (0.5f), art::red, 2.6f, hover.kind == Hit::rec || on ? 1.2f : 0.7f);
     g.setColour (on ? art::red.brighter (0.3f) : art::red); if (on) g.fillRoundedRectangle (R (28, 28).withCentre (c), 5); else g.fillEllipse (R (40, 40).withCentre (c));
-    g.setFont (F (17.0f)); g.setColour (art::text); g.drawText (on ? juce::String::formatted ("%d:%04.1f", (int) rec.seconds() / 60, std::fmod (rec.seconds(), 60.0)) : juce::String ("REC"), R (38, 172, 100, 22), centred);
-    pill (g, { 34, 200, 108, 30 }, rec.monitor.load() ? "MONITOR ON" : "MONITOR OFF", art::green, rec.monitor.load(), hover.kind == Hit::monitor);
-    const R w (164, 64, 334, 150); g.setColour (juce::Colour (0xff050308).withAlpha (0.75f)); g.fillRoundedRectangle (w, 8); g.setColour (art::red.withAlpha (0.4f)); g.drawRoundedRectangle (w, 8, 1);
+    g.setFont (F (17.0f)); g.setColour (art::text); g.drawText (on ? juce::String::formatted ("%d:%04.1f", (int) rec.seconds() / 60, std::fmod (rec.seconds(), 60.0)) : juce::String ("REC"), R (32, 167, 100, 22), centred);
+    pill (g, { 28, 194, 108, 29 }, rec.monitor.load() ? "MONITOR ON" : "MONITOR OFF", art::green, rec.monitor.load(), hover.kind == Hit::monitor);
+    const R w (152, 64, 304, 150); g.setColour (juce::Colour (0xff050308).withAlpha (0.75f)); g.fillRoundedRectangle (w, 8); g.setColour (art::red.withAlpha (0.4f)); g.drawRoundedRectangle (w, 8, 1);
     auto& takes = rec.getTakes(); const Recorder::Take* show = nullptr; for (auto& k : takes) if (k.active) show = &k;
     const int N = 110; const float step = (w.getWidth() - 16) / (float) N; g.setColour (on ? art::red.brighter (0.2f) : art::pink);
     if (on || show != nullptr) for (int i = 0; i < N; ++i)
@@ -244,8 +245,8 @@ void FxPanel::paintRecorder (juce::Graphics& g)
     if (on) g.drawText (rec.recordPos() >= 0 ? "Recording with FL, from " + barOf (rec.recordPos()) : juce::String ("Recording. It lands at ") + barOf (recordAt()), w.reduced (8, 4), juce::Justification::centredBottom);
     else if (show == nullptr) { g.drawFittedText ("Arm the mic on this mixer track in FL, then press REC. The take goes to " + barOf (recordAt()) + ", ready for effects.", w.reduced (24, 30).toNearestInt(), centred, 4, 1.0f); }
     else g.drawText (show->name + "  on " + barOf (show->pos), w.reduced (8, 4), juce::Justification::centredBottom);
-    const int n = (int) takes.size(); takeScroll = juce::jlimit (0, juce::jmax (0, n - 5), takeScroll);
-    for (int i = 0; i < 5 && i + takeScroll < n; ++i)
+    const int n = (int) takes.size(); takeScroll = juce::jlimit (0, juce::jmax (0, n - 4), takeScroll);
+    for (int i = 0; i < 4 && i + takeScroll < n; ++i)
     {
         const auto& k = takes[(size_t) (n - 1 - i - takeScroll)]; const auto r = takeRect (i); const bool over = hover.i == k.id && hover.kind >= Hit::take; g.setColour (juce::Colour (k.active ? 0xff241018 : 0xff0c0911)); g.fillRoundedRectangle (r, 7); g.setColour ((k.active ? art::red : art::lineC).withAlpha (over ? 1.0f : 0.7f)); g.drawRoundedRectangle (r, 7, 1.1f);
         g.setColour (art::dim); for (int a = 0; a < 6; ++a) g.fillEllipse (r.getX() + 8 + (float) (a % 2) * 5, r.getY() + 8 + (float) (a / 2) * 5, 2.6f, 2.6f);
@@ -256,7 +257,7 @@ void FxPanel::paintRecorder (juce::Graphics& g)
         g.setColour (confirmDel == k.id ? art::red : art::text.withAlpha (0.8f)); if (confirmDel == k.id) { g.setFont (F (12.5f)); g.drawText ("SURE?", r.withTrimmedLeft (256).expanded (4, 0), centred); } else { const float x = r.getX() + 281; g.drawLine (x - 5, py - 5, x + 5, py + 5, 1.7f); g.drawLine (x - 5, py + 5, x + 5, py - 5, 1.7f); }
     }
     if (n == 0) { g.setColour (art::faint); g.setFont (F (15.0f, false)); g.drawFittedText ("Your takes show up here. Each new one replaces the last in the song, and you can go back to any of them.", takeRect (0).withHeight (90).toNearestInt(), juce::Justification::centredLeft, 3, 1.0f); }
-    if (rec.canUndoRemove()) pill (g, { 660, 222, 150, 24 }, "RECOVER TAKE", art::cyan, false, hover.kind == Hit::recUndo);
+    if (rec.canUndoRemove()) pill (g, { 468, 194, 150, 26 }, "RECOVER TAKE", art::cyan, false, hover.kind == Hit::recUndo);
 }
 
 juce::int64 FxPanel::recordAt() const { const auto b = host.hostBars(); return b.getLength() > 0 ? (juce::int64) b.getStart() : host.hostCursor(); }
@@ -386,9 +387,9 @@ R SmartBpm::rect (Hit h) const
 {
     switch (h)
     {
-        case sync: return { 184, 15, 82, 31 }; case number: return { 14, 50, 250, 46 }; case status: return { 8, 102, 262, 20 };
-        case half: return { 14, 126, 36, 23 }; case one: return { 53, 126, 36, 23 }; case twice: return { 92, 126, 36, 23 }; case offset: return { 136, 126, 92, 23 }; case align: return { 231, 126, 35, 23 };
-        case detect: return { 12, 158, 120, 70 }; case tap: return { 148, 158, 118, 70 }; default: return {};
+        case sync: return { 183, 18, 76, 28 }; case number: return { 14, 50, 244, 44 }; case status: return { 8, 96, 256, 18 };
+        case half: return { 14, 117, 37, 21 }; case one: return { 59, 117, 36, 21 }; case twice: return { 102, 117, 36, 21 }; case offset: return { 145, 117, 69, 21 }; case align: return { 222, 117, 36, 21 };
+        case detect: return { 13, 150, 118, 67 }; case tap: return { 145, 150, 115, 67 }; default: return {};
     }
 }
 SmartBpm::Hit SmartBpm::hitAt (P p) const { for (auto h : { sync, number, status, half, one, twice, offset, align, detect, tap }) if (rect (h).contains (p)) return h; return none; }
@@ -418,14 +419,14 @@ void SmartBpm::tick (float dt)
 void SmartBpm::paint (juce::Graphics& g)
 {
     auto& p = host.processor(); const double bpm = p.effectiveBpm(); const bool hostOn = p.hostBpm.load() > 0, follow = ! p.bpmManual.load() && hostOn, off = p.ignoresHost();
-    { juce::Path w; static const float h[] = { 5, 12, 20, 30, 17, 24, 10, 6 }; for (int i = 0; i < 8; ++i) { const float k = h[i] * (1 + 0.25f * beatGlow) * 0.5f; w.startNewSubPath (18.0f + (float) i * 4.3f, 31 - k); w.lineTo (18.0f + (float) i * 4.3f, 31 + k); } art::neonPath (g, w, art::lime, art::green, 2.3f, 0.5f + beatGlow * 0.6f); }
-    g.setFont (F (21.0f, false)); g.setColour (art::text); g.drawText ("SMART BPM", R (62, 15, 122, 31), left);
+    { juce::Path w; static const float h[] = { 5, 12, 20, 30, 17, 24, 10, 6 }; for (int i = 0; i < 8; ++i) { const float k = h[i] * (1 + 0.25f * beatGlow) * 0.5f; w.startNewSubPath (16.0f + (float) i * 4.2f, 32 - k); w.lineTo (16.0f + (float) i * 4.2f, 32 + k); } art::neonPath (g, w, art::lime, art::green, 2.3f, 0.5f + beatGlow * 0.6f); }
+    g.setFont (F (19.0f)); art::neonText (g, "SMART BPM", R (58, 17, 122, 30), juce::Colour (0xffa8d8a0), left, 0.15f);
     drawPill (g, rect (sync), follow ? "SYNC ON" : hostOn ? "MANUAL" : "NO HOST", follow ? art::green : off ? juce::Colour (0xffffb52e) : art::pink, follow || off, hover == sync, 14.5f);
     juce::String n (bpm, 2); if (n.endsWith ("0")) n = n.dropLastCharacters (1); if (n.endsWith ("0")) n = n.dropLastCharacters (2);
-    const auto big = F (46, true, 0.0f); const float nw = (float) juce::GlyphArrangement::getStringWidthInt (big, n), x = 139 - (nw + 52) * 0.5f;
-    if (! box.isVisible()) { g.setFont (big); art::neonText (g, n, { x, 50, nw + 6, 46 }, off ? juce::Colour (0xffffc860) : art::lime, left, hover == number ? 0.8f : 0.5f); g.setFont (F (25, false)); g.setColour (art::text); g.drawText ("BPM", R (x + nw + 9, 58, 50, 34), left); }
-    const int num = juce::jlimit (1, 12, p.sigNum.load()); for (int i = 0; i < num; ++i) { const bool on = lastBeat >= 0 && ((lastBeat % num) + num) % num == i; g.setColour ((i == 0 ? art::pink : art::green).withAlpha (on ? 0.35f + 0.65f * beatGlow : 0.18f)); g.fillRoundedRectangle (R (16, 3.5f).withCentre ({ 139 + ((float) i - (float) (num - 1) * 0.5f) * 21, 99 }), 1.7f); }
-    juce::Colour sc; const auto st = statusText (sc); g.setFont (F (16.5f, false, 0.01f)); g.setColour (hover == status ? sc.brighter (0.5f) : sc); g.drawFittedText (st, rect (status).toNearestInt(), centred, 1, 0.8f);
+    const auto big = F (41, true, 0.0f); const float nw = (float) juce::GlyphArrangement::getStringWidthInt (big, n), x = 133 - (nw + 46) * 0.5f;
+    if (! box.isVisible()) { g.setFont (big); art::neonText (g, n, { x, 50, nw + 6, 44 }, off ? juce::Colour (0xffffc860) : art::lime, left, hover == number ? 0.8f : 0.5f); g.setFont (F (22)); art::neonText (g, "BPM", R (x + nw + 9, 57, 50, 34), art::lime, left, 0.2f); }
+    const int num = juce::jlimit (1, 12, p.sigNum.load()); for (int i = 0; i < num && lastBeat >= 0; ++i) { const bool on = ((lastBeat % num) + num) % num == i; g.setColour ((i == 0 ? art::pink : art::green).withAlpha (on ? 0.35f + 0.65f * beatGlow : 0.18f)); g.fillRoundedRectangle (R (16, 3.5f).withCentre ({ 133 + ((float) i - (float) (num - 1) * 0.5f) * 21, 224 }), 1.7f); }
+    juce::Colour sc; const auto st = statusText (sc); g.setFont (F (15.5f, false, 0.01f)); g.setColour (hover == status ? sc.brighter (0.5f) : sc); g.drawFittedText (st, rect (status).toNearestInt(), centred, 1, 0.8f);
     const double m = p.tempoMult.load(); drawPill (g, rect (half), "1/2", art::cyan, m == 0.5, hover == half, 14); drawPill (g, rect (one), "1x", art::cyan, m == 1.0, hover == one, 14); drawPill (g, rect (twice), "2x", art::cyan, m == 2.0, hover == twice, 14);
     const double o = p.beatOffsetMs.load(); drawPill (g, rect (offset), (o > 0.05 ? "+" : "") + juce::String (o, 1) + " ms", art::violet, std::abs (o) > 0.05, hover == offset, 14); drawPill (g, rect (align), "FIT", art::violet, false, hover == align, 13);
     for (auto h : { detect, tap })
@@ -434,7 +435,7 @@ void SmartBpm::paint (juce::Graphics& g)
         juce::Path i; const float ix = r.getX() + 31, iy = r.getCentreY();
         if (h == detect) { i.startNewSubPath (ix - 17, iy); for (auto q : { P (-9, 0), P (-6, -9), P (-1, 13), P (4, -15), P (8, 6), P (11, 0), P (17, 0) }) i.lineTo (ix + q.x, iy + q.y); }
         else { for (float q : { 9.0f, 15.0f }) i.addCentredArc (ix, iy - 8, q, q, 0, -1.1f, 1.1f, true); i.startNewSubPath (ix, iy - 9); i.lineTo (ix, iy + 15); i.startNewSubPath (ix - 9, iy + 6); i.quadraticTo (ix - 4, iy + 16, ix, iy + 15); i.quadraticTo (ix + 12, iy + 17, ix + 10, iy + 3); i.lineTo (ix, iy + 1); }
-        art::neonPath (g, i, c.brighter (0.5f), c, 2.1f, 0.5f); g.setFont (F (17.5f, true, 0.01f)); g.setColour (art::text); g.drawFittedText (h == detect ? "AUTO\nDETECT" : "TAP\nTEMPO", r.withTrimmedLeft (54).toNearestInt(), centred, 2, 1.0f);
+        art::neonPath (g, i, c.brighter (0.5f), c, 2.1f, 0.5f); g.setFont (F (16.5f, true, 0.01f)); g.setColour (art::text); g.drawFittedText (h == detect ? "AUTO\nDETECT" : "TAP\nTEMPO", r.withTrimmedLeft (54).toNearestInt(), centred, 2, 1.0f);
     }
 }
 
@@ -485,12 +486,12 @@ juce::String SmartBpm::getTooltip()
 //==============================================================================
 FxChain::FxChain (PanelHost& h) : host (h) {}
 const std::vector<FxLayer>* FxChain::layers() const { auto* r = host.processor().timeline.findRegion (host.hostZone()); return r != nullptr ? &r->layers : nullptr; }
-R FxChain::rowRect (int i) const { return { 8, top + (float) i * rowH - scroll, 195, rowH }; }
+R FxChain::rowRect (int i) const { return { 9, top + (float) i * rowH - scroll, 172, rowH }; }
 FxChain::Hit FxChain::hitAt (P p) const
 {
-    if (p.y < top - 2) return p.x > 168 ? Hit { Hit::menu } : Hit { Hit::out };
-    if (p.y > top + listH) { if (p.x > 168) return { Hit::down }; if (p.x > 134) return { Hit::up }; return {}; }
-    if (auto* l = layers()) for (int i = 0; i < (int) l->size(); ++i) if (rowRect (i).contains (p)) { const float x = p.x - 8; return { x < 26 ? Hit::grip : x < 54 ? Hit::dot : x > 164 ? Hit::del : Hit::row, i }; }
+    if (p.y < top - 2) return p.x > 150 ? Hit { Hit::menu } : Hit { Hit::out };
+    if (p.y > top + listH) { if (p.x > 148) return { Hit::down }; if (p.x > 114) return { Hit::up }; return {}; }
+    if (auto* l = layers()) for (int i = 0; i < (int) l->size(); ++i) if (rowRect (i).contains (p)) { const float x = p.x - 9; return { x < 24 ? Hit::grip : x < 50 ? Hit::dot : x > 144 ? Hit::del : Hit::row, i }; }
     return {};
 }
 static bool isOff (const FxLayer& l) { auto it = l.values.find ("off"); return it != l.values.end() && it->second > 0.5f; }
@@ -503,12 +504,12 @@ void FxChain::tick (float dt, float live)
 
 void FxChain::paint (juce::Graphics& g)
 {
-    { const auto c = hover.kind == Hit::out ? art::lime.brighter (0.3f) : art::lime; juce::Path k; k.addRoundedRectangle (-8, -4, 16, 8, 4); for (float s : { -1.0f, 1.0f }) { auto q = k; q.applyTransform (juce::AffineTransform::rotation (-0.78f).translated (26 + s * 5.5f, 25 - s * 5.5f)); art::neonPath (g, q, c, art::green, 2.0f, 0.4f); } }
-    g.setFont (F (21.0f, false)); g.setColour (juce::Colour (0xffffd76a)); g.drawText ("FX CHAIN", R (46, 9, 110, 32), left);
-    { juce::Path v; v.startNewSubPath (177, 22); v.lineTo (185, 30); v.lineTo (193, 22); art::neonPath (g, v, art::pink, art::magenta, 2.4f, hover.kind == Hit::menu ? 1.0f : 0.5f); }
-    const R area (8, top, 195, listH); g.setColour (juce::Colour (0xff070510).withAlpha (0.55f)); g.fillRoundedRectangle (area, 8); g.setColour (art::violet.withAlpha (0.4f)); g.drawRoundedRectangle (area, 8, 1);
+    { const auto c = hover.kind == Hit::out ? art::lime.brighter (0.3f) : art::lime; juce::Path k; k.addRoundedRectangle (-8, -4, 16, 8, 4); for (float s : { -1.0f, 1.0f }) { auto q = k; q.applyTransform (juce::AffineTransform::rotation (-0.78f).translated (26 + s * 5.5f, 31 - s * 5.5f)); art::neonPath (g, q, c, art::green, 2.0f, 0.4f); } }
+    g.setFont (F (19.0f)); art::neonText (g, "FX CHAIN", R (45, 16, 104, 30), art::green, left, 0.25f);
+    { juce::Path v; v.startNewSubPath (161, 27); v.lineTo (168, 34); v.lineTo (175, 27); art::neonPath (g, v, juce::Colour (0xffb9b4bd), art::pink, 2.0f, hover.kind == Hit::menu ? 1.0f : 0.5f); }
+    const R area (9, top, 172, listH); g.setColour (juce::Colour (0xff060608).withAlpha (0.6f)); g.fillRoundedRectangle (area, 8); g.setColour (art::rimC.withAlpha (0.55f)); g.drawRoundedRectangle (area, 8, 1);
     auto* ls = layers();
-    if (ls == nullptr) { g.setFont (F (15.5f, false)); g.setColour (art::text.withAlpha (0.65f)); g.drawFittedText ("Select bars, pick an effect and press APPLY FX. Add more effects and they line up here.", area.reduced (14, 10).toNearestInt(), centred, 6, 1.0f); }
+    if (ls == nullptr) { g.setFont (F (15.5f, false)); g.setColour (art::text.withAlpha (0.65f)); g.drawFittedText ("Select bars, pick an effect and press APPLY FX. Add more effects and they line up here.", area.reduced (9, 10).toNearestInt(), left, 6, 1.0f); }
     else
     {
         juce::Graphics::ScopedSaveState ss (g); g.reduceClipRegion (area.toNearestInt()); const int n = (int) ls->size(); auto& tl = host.processor().timeline; const bool run = tl.uiPlaying.load() || tl.isAuditioning();
@@ -519,15 +520,15 @@ void FxChain::paint (juce::Graphics& g)
             if (sel || mul || i == from) { g.setColour (fc.a.withAlpha (i == from ? 0.3f : mul ? 0.24f : 0.14f)); g.fillRoundedRectangle (r.reduced (3, 2), 7); if (mul) { g.setColour (fc.a); g.drawRoundedRectangle (r.reduced (3, 2), 7, 1); } }
             g.setColour (art::lineC.withAlpha (0.5f)); g.fillRect (r.getX() + 8, r.getBottom() - 0.5f, r.getWidth() - 16, 1.0f);
             g.setColour ((hover == Hit { Hit::grip, i } ? art::text : art::cyan).withAlpha (0.8f)); for (int a = 0; a < 6; ++a) g.fillRect (r.getX() + 9 + (float) (a % 2) * 6, r.getCentreY() - 8 + (float) (a / 2) * 6.5f, 3.0f, 3.0f);
-            const P d (r.getX() + 40, r.getCentreY());
+            const P d (r.getX() + 37, r.getCentreY());
             if (i < n - 1 && from < 0) { g.setColour (fc.a.withAlpha (0.35f * al)); g.fillRect (d.x - 0.8f, d.y + 9, 1.6f, rowH - 18); if (run) { const float q = (float) std::fmod (t * 1.6 + 0.25 * i, 1.0); g.setColour (juce::Colours::white.withAlpha (0.25f + 0.75f * juce::jmin (1.0f, lv * 2))); g.fillEllipse (R (4.5f, 4.5f).withCentre ({ d.x, d.y + 9 + q * (rowH - 18) })); } }
             if (off) { g.setColour (fc.a.withAlpha (0.6f)); g.drawEllipse (R (14, 14).withCentre (d), 1.6f); } else { g.setColour (fc.a.withAlpha (0.3f + (run ? 0.3f * lv : 0))); g.fillEllipse (R (24, 24).withCentre (d)); juce::ColourGradient cg (fc.a.brighter (0.5f), d.x - 4, d.y - 5, fc.b.darker (0.2f), d.x + 6, d.y + 8, false); g.setGradientFill (cg); g.fillEllipse (R (15, 15).withCentre (d)); }
-            g.setColour (art::text.withAlpha (al)); g.setFont (F (17.0f, false, 0.01f)); g.drawFittedText (host.hostName (l.presetKey), r.withTrimmedLeft (58).withTrimmedRight (32).toNearestInt(), left, 1, 0.75f);
-            const float x = r.getRight() - 17, y = r.getCentreY(); g.setColour (hover == Hit { Hit::del, i } ? art::red : art::text.withAlpha (0.9f)); g.drawLine (x - 5.5f, y - 5.5f, x + 5.5f, y + 5.5f, 1.9f); g.drawLine (x - 5.5f, y + 5.5f, x + 5.5f, y - 5.5f, 1.9f);
+            g.setColour (art::text.withAlpha (al)); g.setFont (F (17.0f, false, 0.01f)); g.drawFittedText (host.hostName (l.presetKey), r.withTrimmedLeft (54).withTrimmedRight (28).toNearestInt(), left, 1, 0.75f);
+            const float x = r.getRight() - 15, y = r.getCentreY(); g.setColour (hover == Hit { Hit::del, i } ? art::red : art::text.withAlpha (0.9f)); g.drawLine (x - 5.5f, y - 5.5f, x + 5.5f, y + 5.5f, 1.9f); g.drawLine (x - 5.5f, y + 5.5f, x + 5.5f, y - 5.5f, 1.9f);
         }
     }
-    g.setFont (F (15.5f, false)); g.setColour (art::text.withAlpha (ls != nullptr && ls->size() > 1 ? 0.9f : 0.45f)); g.drawText ("Reorder", R (16, top + listH + 8, 90, 24), left);
-    for (int k = 0; k < 2; ++k) { const float x = k == 0 ? 151.0f : 185.0f, y = top + listH + 20, s = k == 0 ? -1.0f : 1.0f; juce::Path a; a.startNewSubPath (x, y - s * 7); a.lineTo (x, y + s * 7); a.startNewSubPath (x - 5, y + s * 2); a.lineTo (x, y + s * 7); a.lineTo (x + 5, y + s * 2); g.setColour (hover.kind == (k == 0 ? Hit::up : Hit::down) ? art::lime : art::text.withAlpha (ls != nullptr && ls->size() > 1 ? 0.85f : 0.4f)); g.strokePath (a, juce::PathStrokeType (1.9f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
+    g.setFont (F (15.5f, false)); g.setColour (art::text.withAlpha (ls != nullptr && ls->size() > 1 ? 0.9f : 0.45f)); g.drawText ("Reorder", R (17, top + listH + 7, 90, 20), left);
+    for (int k = 0; k < 2; ++k) { const float x = k == 0 ? 131.0f : 165.0f, y = top + listH + 17, s = k == 0 ? -1.0f : 1.0f; juce::Path a; a.startNewSubPath (x, y - s * 7); a.lineTo (x, y + s * 7); a.startNewSubPath (x - 5, y + s * 2); a.lineTo (x, y + s * 7); a.lineTo (x + 5, y + s * 2); g.setColour (hover.kind == (k == 0 ? Hit::up : Hit::down) ? art::lime : art::text.withAlpha (ls != nullptr && ls->size() > 1 ? 0.85f : 0.4f)); g.strokePath (a, juce::PathStrokeType (1.9f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded)); }
 }
 
 exporter::Options FxChain::optionsFor (int row) const

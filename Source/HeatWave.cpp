@@ -51,8 +51,8 @@ namespace
                 for (int d = 0; d < DN; ++d)
                 {
                     const float q = (float) d / (DN - 1); RGB c;
-                    if (q < kEdge) { const float u = q / kEdge, g = u * u * u; const RGB x = lerp (H, R, ss ((u - 0.55f) / 0.45f)); c = { x.r * g, x.g * g, x.b * g }; }
-                    else { const float u = (q - kEdge) / (1 - kEdge); c = lerp (lerp (R, M, ss (u / 0.34f)), C, ss ((u - 0.30f) / 0.62f)); }
+                    if (q < kEdge) { const float u = q / kEdge, g = u * u * u; const RGB k = lerp (R, M, 0.55f), x = lerp ({ M.r * 0.55f + H.r * 0.2f, M.g * 0.55f + H.g * 0.2f, M.b * 0.55f + H.b * 0.2f }, k, ss ((u - 0.55f) / 0.45f)); c = { x.r * g, x.g * g, x.b * g }; }
+                    else { const float u = (q - kEdge) / (1 - kEdge); c = lerp (lerp (lerp (R, M, 0.40f), M, ss (u / 0.20f)), C, ss ((u - 0.30f) / 0.70f) * 0.85f); }
                     o[(size_t) (h * DN + d)] = c;
                 }
             }
@@ -61,6 +61,7 @@ namespace
         return lut;
     }
     inline const RGB* hueRow (float b) { const int h = (int) std::floor (b * HN); return &blobs()[(size_t) ((((h % HN) + HN) % HN) * DN)]; }
+    inline float fiber (int x) { juce::uint32 q = (juce::uint32) x * 374761393u; q = (q ^ (q >> 13)) * 1274126177u; return (float) ((q ^ (q >> 16)) & 0xffff) / 65535.0f; }
     inline juce::uint8 u8 (float v) { return (juce::uint8) (v <= 0 ? 0 : v >= 1 ? 255 : (int) (v * 255.0f + 0.5f)); }
 }
 
@@ -152,15 +153,16 @@ const juce::Image& HeatWave::render (double t, float dt, float head, float live,
     std::fill (rgb.begin(), rgb.end(), 0.0f);
     for (int x = 0; x < W; ++x)
     {
-        float ab = 1.0f + 0.6f * std::abs ((float) x / W - 0.5f);
+        float ab = 0.0f;
         if (head >= 0) { const float d = ((float) x - head) / 22.0f; ab += 3.2f * flash * std::exp (-d * d); }
+        const float f1 = fiber (x), f2 = fiber (x / 3 + 977), fib = 0.78f + 0.32f * (0.55f * f1 + 0.45f * f2), ragged = 1.0f + 0.075f * (f1 - 0.5f) + 0.045f * (f2 - 0.5f);      // hebras verticales, como en la maqueta
         const float yc = mid + (head >= 0 ? live * 1.6f : 0.35f) * std::sin ((float) x * 0.045f + tt * 1.9f);
         for (int ch = 0; ch < 3; ++ch)
         {
             const int xs = juce::jlimit (0, W - 1, x + juce::roundToInt (ch == 0 ? -ab : ch == 2 ? ab : 0.0f));
             const float h = hs[(size_t) xs];
             if (h < 0.004f) continue;
-            const float hp = h * mid * 0.90f * (ch == 2 ? 1.03f : 1.0f), glowR = 9.0f + hp * 0.30f, b = br[(size_t) xs] + 0.012f * std::sin (tt * 0.6f + (float) x * 0.02f);
+            const float hp = h * mid * 0.90f * ragged, glowR = 4.0f + hp * 0.10f, b = br[(size_t) xs] + 0.012f * std::sin (tt * 0.6f + (float) x * 0.02f);
             const float gate = juce::jmin (1.0f, h * 14.0f), deep = juce::jlimit (0.0f, 1.0f, 0.32f + 1.15f * h); const RGB* row = hueRow (b);      // cuanto mas fuerte la voz, mas hondo el nucleo
             const int y0 = juce::jmax (0, (int) (yc - hp - glowR)), y1 = juce::jmin (H - 1, (int) (yc + hp + glowR) + 1);
             for (int y = y0; y <= y1; ++y)
@@ -168,7 +170,7 @@ const juce::Image& HeatWave::render (double t, float dt, float head, float live,
                 const float in = hp - std::abs ((float) y - yc);           // > 0 dentro
                 float q = in < 0 ? kEdge * (1.0f + in / glowR) : kEdge + (1 - kEdge) * deep * (1.0f - std::exp (-in / (3.0f + hp * 0.36f))) * 1.10f;
                 if (q <= 0) continue;
-                rgb[(size_t) ((y * W + x) * 3 + ch)] = (&row[(int) (juce::jmin (1.0f, q) * (DN - 1))].r)[ch] * gate;
+                rgb[(size_t) ((y * W + x) * 3 + ch)] = (&row[(int) (juce::jmin (1.0f, q) * (DN - 1))].r)[ch] * gate * fib;
             }
         }
     }
@@ -236,9 +238,9 @@ const juce::Image& HeatWave::render (double t, float dt, float head, float live,
                 auto s = [&] (int yy, int xx) { return small[(size_t) ((yy * w4 + xx) * 3 + k)]; };
                 const float glow = (s (yA, xA) * (1 - tx) + s (yA, xB) * tx) * (1 - ty) + (s (yB, xA) * (1 - tx) + s (yB, xB) * tx) * ty;
                 const float v = rgb[(size_t) ((y * W + x) * 3 + k)];
-                c[k] = juce::jmin (1.0f, (v + glow * 0.42f * (1.0f - 0.65f * juce::jmin (1.0f, v)))) * edge;
+                c[k] = juce::jmin (1.0f, (v + glow * 0.26f * (1.0f - 0.65f * juce::jmin (1.0f, v)))) * edge;
             }
-            { const juce::uint32 q = (juce::uint32) (x * 374761393 + y * 668265263) * 1274126177u; const float n = 1.0f + 0.16f * ((float) (q >> 24) / 255.0f - 0.5f); for (auto& k : c) k = juce::jmin (1.0f, k * n); }
+            { const juce::uint32 q = (juce::uint32) (x * 374761393 + y * 668265263) * 1274126177u; const float n = 1.0f + 0.30f * ((float) (q >> 24) / 255.0f - 0.5f); for (auto& k : c) k = juce::jmin (1.0f, k * n); }
             const float a = juce::jmax (c[0], c[1], c[2]);
             d[x].setARGB (u8 (juce::jmin (1.0f, a * 1.25f)), u8 (c[0]), u8 (c[1]), u8 (c[2]));      // premultiplicado: rgb <= alfa
         }
